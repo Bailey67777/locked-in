@@ -160,7 +160,8 @@ export default function PlanView() {
                   </span>
                   <button type="button" onClick={() => setOpen({ kind: "task", date, task: item.task })} className="min-w-0 flex-1 self-start pt-[3px] text-left" aria-label={`Change ${item.title}`}>
                     <span className={cn("block text-[12.5px] tabular-nums", current ? "font-semibold text-[var(--accent)]" : "text-muted")}>
-                      {clockOf(item.start)} to {clockOf(end)}
+                      {clockOf(item.start)}
+                      {item.dur > 1 ? ` to ${clockOf(end)}` : ""}
                     </span>
                     <span className={cn("block truncate text-[17px] tracking-[-0.015em] transition-colors", current ? "font-semibold" : "font-medium", done ? "text-muted line-through decoration-1" : "text-ink")}>{item.title}</span>
                   </button>

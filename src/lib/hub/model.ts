@@ -428,7 +428,18 @@ export function planFor(date: string, plan: Plan): PlanTask[] {
     if (plan.rules[id] || e.skip || !e.title || e.start === undefined || !e.dur) continue;
     out.push({ id, title: e.title, start: e.start, dur: e.dur, color: e.color ?? "accent", done: e.done ?? 0, repeats: false, ...(e.icon ? { icon: e.icon } : {}) });
   }
-  return out.sort((a, b) => a.start - b.start || a.title.localeCompare(b.title));
+  return out.sort((a, b) => a.start - b.start || tieRank(a.title) - tieRank(b.title) || a.title.localeCompare(b.title));
+}
+
+/**
+ * When two things start at the same minute: waking up comes first and going to sleep comes last, apart from
+ * reading, which he does in bed and so goes after it.
+ */
+function tieRank(title: string): number {
+  if (/\bwake/i.test(title)) return 0;
+  if (/\bsleep|go to bed|lights out/i.test(title)) return 2;
+  if (/\bread/i.test(title)) return 3;
+  return 1;
 }
 
 /** 450 → "07:30". */
