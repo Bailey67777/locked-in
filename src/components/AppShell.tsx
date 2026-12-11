@@ -1,109 +1,97 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
-import { cn } from "@/lib/cn";
 import { useHub } from "@/lib/hub/store";
-import { AcademicsIcon, CalendarIcon, HabitsIcon, HealthIcon, PlanIcon, SettingsIcon, StatsIcon, TodoIcon } from "./Icons";
-import PlanView from "./PlanView";
-import PlanAutoTick from "./PlanAutoTick";
-import TodoView from "./TodoView";
-import HabitsView from "./HabitsView";
+import { AcademicsIcon, ChevronIcon, HealthIcon, SettingsIcon, StatsIcon } from "./Icons";
+import Book from "./Book";
 import AcademicsView from "./AcademicsView";
 import HealthView from "./HealthView";
 import Morning from "./Morning";
-import CalendarView from "./CalendarView";
 import StatsView from "./StatsView";
 import SettingsView from "./SettingsView";
+import Sheet from "./Sheet";
 
-type Tab = "habits" | "plan" | "todo" | "academics" | "health" | "calendar" | "stats" | "settings";
+type View = "book" | "academics" | "health" | "stats" | "settings";
 
-const TABS: { id: Tab; label: string; Icon: typeof HabitsIcon }[] = [
-  { id: "habits", label: "Habits", Icon: HabitsIcon },
-  { id: "plan", label: "Plan", Icon: PlanIcon },
-  { id: "todo", label: "To do", Icon: TodoIcon },
+const MORE: { id: Exclude<View, "book">; label: string; Icon: typeof AcademicsIcon }[] = [
   { id: "academics", label: "Academics", Icon: AcademicsIcon },
   { id: "health", label: "Health", Icon: HealthIcon },
-  { id: "calendar", label: "Calendar", Icon: CalendarIcon },
   { id: "stats", label: "Stats", Icon: StatsIcon },
   { id: "settings", label: "Settings", Icon: SettingsIcon },
 ];
 
+/**
+ * The app is the book. Everything else (Academics, Health, Stats, Settings) sits behind the "…" on the book's left
+ * page and comes back to the book with the arrow at the top. The day plan lives in Structured now.
+ */
 export default function AppShell() {
   const { loaded, today } = useStore();
   const hub = useHub();
-  const [tab, setTab] = useState<Tab>("habits");
+  const [view, setView] = useState<View>("book");
+  const [more, setMore] = useState(false);
+  const [opened, setOpened] = useState(false);
 
   useEffect(() => {
-    // Back to the tab you were on after a reload (deferred: no synchronous setState in the effect).
+    // Back from approving the WHOOP connection: land on Settings, where it says whether it worked.
     const id = window.setTimeout(() => {
-      try {
-        // Back from approving the WHOOP connection: land on Settings, where it says whether it worked.
-        if (new URLSearchParams(window.location.search).has("whoop")) {
-          window.history.replaceState(null, "", window.location.pathname);
-          return setTab("settings");
-        }
-        const saved = sessionStorage.getItem("locked-in:tab") as Tab | null;
-        if (saved && TABS.some((t) => t.id === saved)) setTab(saved);
-      } catch {
-        /* ignore */
+      if (new URLSearchParams(window.location.search).has("whoop")) {
+        window.history.replaceState(null, "", window.location.pathname);
+        setView("settings");
       }
     }, 0);
     return () => window.clearTimeout(id);
   }, []);
 
-  const go = (t: Tab) => {
-    setTab(t);
-    try {
-      sessionStorage.setItem("locked-in:tab", t);
-    } catch {
-      /* ignore */
-    }
+  const go = (v: View) => {
+    setMore(false);
+    setView(v);
     window.scrollTo({ top: 0 });
   };
+  const onOpened = useCallback(() => setOpened(true), []);
 
   const ready = loaded && today !== "" && hub.loaded && hub.today !== "";
+  if (!ready) return null;
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col">
-      <div className="pt-safe" />
-      {/* In the installed computer app with the title bar hidden: room for the window's buttons, and a place to drag it by. */}
-      <div className="titlebar" />
-      <main className={cn("flex flex-1 flex-col px-5", tab === "habits" ? "pb-[calc(58px+env(safe-area-inset-bottom,0px))]" : "pb-[calc(110px+env(safe-area-inset-bottom,0px))] pt-7")}>
-        {ready && (
-          <>
-            {tab === "habits" && <HabitsView />}
-            {tab === "plan" && <PlanView />}
-            {tab === "todo" && <TodoView />}
-            {tab === "academics" && <AcademicsView />}
-            {tab === "health" && <HealthView />}
-            {tab === "calendar" && <CalendarView />}
-            {tab === "stats" && <StatsView />}
-            {tab === "settings" && <SettingsView />}
-          </>
-        )}
-      </main>
-
-      {ready && <Morning />}
-      {ready && <PlanAutoTick />}
-
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/85 backdrop-blur-xl" aria-label="Sections">
-        <div className="mx-auto flex h-[57px] w-full max-w-[520px] items-center justify-around px-1.5">
-          {TABS.map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => go(id)}
-              aria-label={label}
-              aria-current={tab === id ? "page" : undefined}
-              className={cn("tap flex h-11 w-10 items-center justify-center rounded-full transition-colors", tab === id ? "lit text-[var(--accent)]" : "text-faint hover:text-muted")}
-            >
-              <Icon width={id === "settings" ? 20 : 22} height={id === "settings" ? 20 : 22} strokeWidth={tab === id ? 1.9 : 1.6} />
+    <>
+      {view === "book" ? (
+        <Book onMore={() => setMore(true)} onOpened={onOpened} />
+      ) : (
+        <div className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col">
+          <div className="pt-safe" />
+          <div className="titlebar" />
+          <div className="px-3 pt-2">
+            <button type="button" onClick={() => go("book")} className="tap flex h-10 items-center gap-1 rounded-full pl-1 pr-3 text-[14px] font-medium text-muted" aria-label="Back to the book">
+              <ChevronIcon dir="left" width={18} height={18} />
+              Book
             </button>
-          ))}
+          </div>
+          <main className="flex flex-1 flex-col px-5 pb-[calc(40px+env(safe-area-inset-bottom,0px))] pt-4">
+            {view === "academics" && <AcademicsView />}
+            {view === "health" && <HealthView />}
+            {view === "stats" && <StatsView />}
+            {view === "settings" && <SettingsView />}
+          </main>
         </div>
-        <div className="pb-safe" />
-      </nav>
-    </div>
+      )}
+
+      {opened && <Morning />}
+
+      {more && (
+        <Sheet label="More" onClose={() => setMore(false)}>
+          <ul className="mt-2 divide-y divide-line border-y border-line">
+            {MORE.map(({ id, label, Icon }) => (
+              <li key={id}>
+                <button type="button" onClick={() => go(id)} className="tap flex w-full items-center gap-4 py-3.5 text-left text-[17px] font-medium">
+                  <Icon width={20} height={20} className="text-muted" />
+                  {label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
+      )}
+    </>
   );
 }

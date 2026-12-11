@@ -149,6 +149,7 @@ export function normalizeDay(date: string, raw: unknown): DayRecord {
   if (typeof r.updatedAt === "number") day.updatedAt = r.updatedAt;
   if (typeof r.song === "string" && r.song) day.song = r.song;
   if (typeof r.screenMinutes === "number" && r.screenMinutes >= 0 && r.screenMinutes <= 24 * 60) day.screenMinutes = Math.round(r.screenMinutes);
+  if (typeof r.sleep === "number" && r.sleep >= 0 && r.sleep <= 100) day.sleep = Math.round(r.sleep);
   const plan = asArray<Partial<PlanItem>>(r.plan)
     .filter((p) => typeof p.id === "string" && typeof p.start === "string" && TIME_RE.test(p.start))
     .map((p) => {

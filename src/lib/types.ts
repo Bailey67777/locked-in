@@ -115,6 +115,8 @@ export type DayRecord = {
   answers?: Answers;
   song?: string; // song of the day
   screenMinutes?: number; // phone screen time, typed in by hand
+  /** Last night's sleep score (0–100), typed in on the book's left page. */
+  sleep?: number;
   plan?: PlanItem[];
   submitted?: Submission;
   thumb?: string; // tiny JPEG data URL shown on the calendar
