@@ -117,13 +117,14 @@ function Card({ rated, onClose }: { rated: { date: string; rating: Rating } | nu
  * last night's sleep and this morning's recovery from the WHOOP, today's weather, and today's lessons. A tap
  * anywhere puts it away, on every device, until tomorrow. A rating that arrives later is shown the same way.
  */
-export default function Morning() {
+export default function Morning({ quiet }: { quiet?: boolean }) {
   const { data, today, now, fresh, write } = useHub();
   useWhoopSync();
   // Only once the cloud's copy is in: this device's copy may not know it was already put away elsewhere.
   const unseen = fresh ? unseenRating(data.ratings, today) : null;
   const due = fresh && Boolean(today) && data.morning !== today && new Date(now).getHours() >= FROM_HOUR;
-  if (!unseen && !due) return null;
+  // On a computer nothing comes between you and the book (the WHOOP still syncs above).
+  if (quiet || (!unseen && !due)) return null;
 
   const yesterday = addDays(today, -1);
   const rated = unseen ?? (data.ratings[yesterday] ? { date: yesterday, rating: data.ratings[yesterday] } : null);

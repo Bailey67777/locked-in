@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useHub } from "@/lib/hub/store";
 import { AcademicsIcon, ChevronIcon, HealthIcon, SettingsIcon, StatsIcon } from "./Icons";
-import Book from "./Book";
+import Book, { useWide } from "./Book";
 import AcademicsView from "./AcademicsView";
 import HealthView from "./HealthView";
 import Morning from "./Morning";
@@ -43,6 +43,8 @@ export default function AppShell() {
     return () => window.clearTimeout(id);
   }, []);
 
+  const wide = useWide();
+
   const go = (v: View) => {
     setMore(false);
     setView(v);
@@ -76,7 +78,7 @@ export default function AppShell() {
         </div>
       )}
 
-      {opened && <Morning />}
+      {opened && <Morning quiet={wide} />}
 
       {more && (
         <Sheet label="More" onClose={() => setMore(false)}>

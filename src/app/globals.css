@@ -925,31 +925,6 @@ input[type="date"]::-webkit-date-and-time-value {
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
 }
 
-/* The cover: leather grain, a debossed border, and the name in foil. */
-.cover {
-  background-color: var(--cover);
-  background-image:
-    linear-gradient(to right, rgba(0, 0, 0, 0.35), rgba(255, 255, 255, 0.04) 3.5%, transparent 6%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
-    inset 0 0 60px rgba(0, 0, 0, 0.45),
-    0 40px 80px -30px rgba(0, 0, 0, 0.6),
-    0 12px 24px -12px rgba(0, 0, 0, 0.4);
-}
-.cover-frame {
-  box-shadow:
-    inset 0 0 0 1px rgba(0, 0, 0, 0.35),
-    0 0 0 1px rgba(255, 255, 255, 0.07);
-}
-.foil {
-  background: linear-gradient(115deg, color-mix(in oklab, var(--accent) 70%, white) 0%, var(--accent) 35%, color-mix(in oklab, var(--accent) 60%, black) 55%, color-mix(in oklab, var(--accent) 75%, white) 80%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.5));
-}
-
 /* Opening the cover: it swings open on its spine. */
 @keyframes cover-open {
   to {
@@ -961,21 +936,6 @@ input[type="date"]::-webkit-date-and-time-value {
   transform-origin: left center;
   animation: cover-open 0.75s cubic-bezier(0.55, 0.05, 0.4, 1) forwards;
 }
-/* On a big screen the cover turns right over on the spine, onto where the left page will be. */
-@keyframes cover-open-wide {
-  55% {
-    opacity: 1;
-  }
-  to {
-    transform: perspective(2200px) rotateY(-180deg);
-    opacity: 0;
-  }
-}
-.cover-opening-wide {
-  transform-origin: left center;
-  animation: cover-open-wide 0.75s cubic-bezier(0.55, 0.05, 0.4, 1) forwards;
-}
-
 /* Turning a page: the new page settles in from the side it was turned towards. */
 @keyframes turn-fwd {
   from {
@@ -1000,11 +960,202 @@ input[type="date"]::-webkit-date-and-time-value {
 
 @media (prefers-reduced-motion: reduce) {
   .cover-opening,
-  .cover-opening-wide {
-    animation-duration: 0.01s;
+  .bk-cover,
+  .bk-slide-in,
+  .bk-closed-away,
+  .bk-endpaper {
+    animation-duration: 0.01s !important;
   }
   .turn-fwd,
-  .turn-back {
+  .turn-back,
+  .bk-ink-in {
     animation: none;
   }
+  .bk-leaf {
+    display: none;
+  }
+}
+
+/* ---------- the book on the lawn (pictures from scripts/book-art) ---------- */
+.lawn {
+  background: #1b2b0e url(/book/grass.webp) center / cover no-repeat;
+}
+.lawn-button {
+  color: #f6efdc;
+  background: rgba(8, 16, 4, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(255, 240, 200, 0.22), 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.lawn-button:hover {
+  background: rgba(8, 16, 4, 0.78);
+}
+
+/* Ink on old paper. The pages are a picture, so they are the same by day and by night. */
+.bk-stage .paper {
+  --paper: transparent;
+  --paper-ink: #1c2240;
+  --paper-muted: #7a6d55;
+  --paper-faint: #b7a886;
+  --paper-line: rgba(122, 92, 46, 0.2);
+  --paper-rule: rgba(52, 76, 130, 0.17);
+  --accent: #21407c;
+  --on-accent: #f6eed9;
+  background: transparent;
+  color: var(--paper-ink);
+  color-scheme: light;
+}
+.bk-stage .tick {
+  box-shadow: none;
+}
+.bk-stage .ruled {
+  font-size: 18px;
+}
+.bk-stage .habit-name {
+  font-size: 16.5px;
+}
+.bk-stage .stat {
+  border-width: 1px 0;
+  border-radius: 0;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+.bk-stage ::selection {
+  background: rgba(33, 64, 124, 0.2);
+}
+
+/* shut */
+.bk-closed {
+  transition: filter 0.25s;
+}
+.bk-stage:has(.bk-open-button:hover) .bk-closed {
+  filter: brightness(1.1);
+}
+
+/* opening: the whole book shifts right so the spine lands in the middle, while the cover goes over */
+@keyframes bk-slide-in {
+  from {
+    transform: translateX(-320px);
+    clip-path: inset(0 0 0 680px);
+  }
+  to {
+    transform: none;
+    clip-path: inset(0 0 0 680px);
+  }
+}
+.bk-slide-in {
+  animation: bk-slide-in 1.25s cubic-bezier(0.6, 0.05, 0.3, 1) both;
+}
+@keyframes bk-closed-away {
+  35% {
+    opacity: 0;
+  }
+  to {
+    transform: translateX(320px);
+    opacity: 0;
+  }
+}
+.bk-closed-away {
+  animation: bk-closed-away 1.25s cubic-bezier(0.6, 0.05, 0.3, 1) both;
+}
+.bk-cover {
+  position: absolute;
+  left: 360px;
+  top: 40px;
+  width: 640px;
+  height: 830px;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  animation: bk-cover 1.25s cubic-bezier(0.6, 0.05, 0.3, 1) both;
+}
+.bk-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden;
+  animation: bk-shade 1.25s cubic-bezier(0.6, 0.05, 0.3, 1) both;
+}
+.bk-cover img:last-child {
+  transform: rotateY(180deg);
+}
+@keyframes bk-cover {
+  from {
+    transform: perspective(2600px) translateX(0) rotateY(0deg);
+  }
+  to {
+    transform: perspective(2600px) translateX(320px) rotateY(-180deg);
+  }
+}
+@keyframes bk-shade {
+  50% {
+    filter: brightness(0.7);
+  }
+}
+@keyframes bk-fade {
+  to {
+    opacity: 0;
+  }
+}
+.bk-endpaper {
+  animation: bk-fade 0.55s 0.05s ease forwards;
+}
+
+/* turning a leaf over the spine */
+.bk-leaf {
+  position: absolute;
+  top: 64px;
+  width: 600px;
+  height: 770px;
+  pointer-events: none;
+  transform-style: preserve-3d;
+}
+.bk-leaf div {
+  position: absolute;
+  inset: 0;
+  background: url(/book/open.webp) no-repeat;
+  background-size: 1360px 940px;
+  backface-visibility: hidden;
+  animation: bk-shade 0.7s cubic-bezier(0.5, 0.1, 0.3, 1) both;
+}
+.bk-leaf div:last-child {
+  transform: rotateY(180deg);
+}
+@keyframes bk-leaf-fwd {
+  98% {
+    opacity: 1;
+  }
+  to {
+    transform: perspective(3000px) rotateY(-180deg);
+    opacity: 0;
+  }
+}
+@keyframes bk-leaf-back {
+  98% {
+    opacity: 1;
+  }
+  to {
+    transform: perspective(3000px) rotateY(180deg);
+    opacity: 0;
+  }
+}
+.bk-leaf-fwd {
+  transform-origin: left center;
+  animation: bk-leaf-fwd 0.7s cubic-bezier(0.5, 0.1, 0.3, 1) forwards;
+}
+.bk-leaf-back {
+  transform-origin: right center;
+  animation: bk-leaf-back 0.7s cubic-bezier(0.5, 0.1, 0.3, 1) forwards;
+}
+@keyframes bk-ink-in {
+  0%,
+  45% {
+    opacity: 0;
+  }
+}
+.bk-ink-in {
+  animation: bk-ink-in 0.7s ease backwards;
+}
+
+/* phone: the lawn fades once the cover is away */
+.bk-lawn-away {
+  animation: bk-fade 0.3s 0.46s ease forwards;
 }

@@ -17,6 +17,7 @@ import { cn } from "@/lib/cn";
 import { CheckIcon, ChevronIcon, MoreIcon, PlusIcon } from "./Icons";
 import Sheet from "./Sheet";
 import TodoSettings from "./TodoSettings";
+import Tome from "./Tome";
 
 const OPEN_KEY = "locked-in:book-open";
 const MONTHS = [
@@ -47,7 +48,7 @@ const SHORT_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const stamp = () => Date.now();
 
 /** A computer screen (or an iPad sideways) shows both pages at once; a phone shows one page at a time. */
-function useWide(): boolean {
+export function useWide(): boolean {
   const query = "(min-width: 860px) and (min-height: 600px)";
   const [wide, setWide] = useState(
     () => typeof window !== "undefined" && window.matchMedia(query).matches,
@@ -82,6 +83,7 @@ export default function Book({
     }
   });
   const [opening, setOpening] = useState(false);
+  const [justOpened, setJustOpened] = useState(false);
   const [date, setDate] = useState(today);
   const [side, setSide] = useState<0 | 1>(0); // a phone shows one page: 0 the day, 1 habits and to-dos
   const [turn, setTurn] = useState<"fwd" | "back" | null>(null);
@@ -95,25 +97,36 @@ export default function Book({
     if (!closed) onOpened();
   }, [closed, onOpened]);
 
+  // The pictures are fetched straight away, so the cover never opens onto a blank.
+  useEffect(() => {
+    for (const name of ["grass", "open", "closed", "cover", "endpaper"])
+      new Image().src = `/book/${name}.webp`;
+  }, []);
+
   const open = () => {
     if (opening) return;
     setOpening(true);
     haptic(12);
-    window.setTimeout(() => {
-      setClosed(false);
-      setOpening(false);
-      try {
-        sessionStorage.setItem(OPEN_KEY, "1");
-      } catch {
-        /* ignore */
-      }
-    }, 760);
+    window.setTimeout(
+      () => {
+        setClosed(false);
+        setOpening(false);
+        setJustOpened(true);
+        try {
+          sessionStorage.setItem(OPEN_KEY, "1");
+        } catch {
+          /* ignore */
+        }
+      },
+      wide ? 1250 : 760,
+    );
   };
 
   const go = (d: string, s: 0 | 1, dir: "fwd" | "back") => {
     setDate(d);
     setSide(s);
     setTurn(dir);
+    setJustOpened(false);
   };
   const canNext = wide ? date < last : side === 0 || date < last;
   const canPrev = wide ? date > first : side === 1 || date > first;
@@ -207,223 +220,119 @@ export default function Book({
       onMore={onMore}
     />
   );
-  const right = <ListsPage date={date} showDate={!wide} fit={wide} />;
+  const right = (
+    <ListsPage key={date} date={date} showDate={!wide} fit={wide} />
+  );
   const turnClass =
     turn === "fwd" ? "turn-fwd" : turn === "back" ? "turn-back" : undefined;
 
-  // Wide: the closed book is the right half, sliding to the middle; the cover swings open on the spine.
-  const caseStyle = wide
-    ? {
-        clipPath:
-          closed && !opening
-            ? "inset(-80px -80px -80px 50%)"
-            : "inset(-80px -80px -80px 0)",
-        transition: "clip-path 0.75s cubic-bezier(0.55,0.05,0.4,1)",
-      }
-    : undefined;
-  const slide = wide
-    ? {
-        transform: closed && !opening ? "translateX(-25%)" : "none",
-        transition: "transform 0.75s cubic-bezier(0.55,0.05,0.4,1)",
-      }
-    : undefined;
+  if (wide)
+    return (
+      <Tome
+        date={date}
+        left={left}
+        right={right}
+        closed={closed}
+        opening={opening}
+        justOpened={justOpened}
+        turn={turn}
+        onOpen={open}
+        canPrev={canPrev}
+        canNext={canNext}
+        onPrev={prev}
+        onNext={next}
+        onToday={
+          isToday
+            ? undefined
+            : () => go(today, 0, date < today ? "fwd" : "back")
+        }
+      />
+    );
 
   return (
     <div
-      className="fixed inset-0 flex items-center justify-center overflow-hidden bg-bg"
+      className="lawn fixed inset-0 flex items-center justify-center overflow-hidden"
       style={{
-        paddingTop: wide ? 36 : "calc(env(safe-area-inset-top, 0px) + 10px)",
-        paddingBottom: wide
-          ? 56
-          : "calc(env(safe-area-inset-bottom, 0px) + 26px)",
-        paddingLeft: wide ? 76 : 8,
-        paddingRight: wide ? 76 : 8,
+        paddingTop: "calc(env(safe-area-inset-top, 0px) + 10px)",
+        paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 26px)",
+        paddingLeft: 8,
+        paddingRight: 8,
       }}
     >
-      <div className="titlebar fixed inset-x-0 top-0" />
-      {/* On a big screen the arrows sit on the desk either side of the book, and "Today" underneath it. */}
-      {wide && !closed && (
-        <>
-          <DeskArrow dir="left" enabled={canPrev} onClick={prev} />
-          <DeskArrow dir="right" enabled={canNext} onClick={next} />
-          {!isToday && (
-            <button
-              type="button"
-              onClick={() => go(today, 0, date < today ? "fwd" : "back")}
-              className="tap absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full px-4 py-2 text-[13px] font-medium text-muted hover:text-ink"
-            >
-              Back to today
-            </button>
-          )}
-        </>
-      )}
-      <div
-        className="relative"
-        style={{
-          width: wide ? "min(1180px, 100%)" : "100%",
-          height: wide ? "min(820px, 100%)" : "100%",
-          ...slide,
-        }}
-      >
-        {/* The ribbon hangs out of the bottom of the book on today's page (and while it's shut). */}
-        {(isToday || closed) && (
+      <div className="relative h-full w-full">
+        {/* The ribbon hangs out of the bottom of the book on today's page. */}
+        {isToday && (
           <div
             aria-hidden
             className="ribbon absolute z-0"
-            style={{
-              right: wide ? "9%" : "14%",
-              bottom: wide ? -34 : -22,
-              width: wide ? 15 : 13,
-              height: 80,
-            }}
+            style={{ right: "14%", bottom: -22, width: 13, height: 80 }}
           />
         )}
 
         <div
-          className={cn(
-            "book-case relative z-10 flex h-full w-full",
-            wide ? "rounded-[10px] p-[7px]" : "rounded-[9px] p-[5px]",
-          )}
-          style={caseStyle}
-          onTouchStart={wide ? undefined : onTouchStart}
-          onTouchEnd={wide ? undefined : onTouchEnd}
+          className="book-case relative z-10 flex h-full w-full rounded-[9px] p-[5px]"
+          onTouchStart={onTouchStart}
+          onTouchEnd={onTouchEnd}
         >
-          {wide ? (
-            <>
-              <section
-                key={`l-${date}`}
-                className={cn(
-                  "paper page-left edge-left relative flex min-w-0 flex-1 flex-col rounded-l-[5px] rounded-r-[2px]",
-                  turnClass,
+          <section
+            key={`${date}-${side}`}
+            className={cn(
+              "paper relative flex min-w-0 flex-1 flex-col rounded-[5px]",
+              side === 0 ? "page-left" : "page-right",
+              turnClass,
+            )}
+          >
+            {side === 0 ? left : right}
+            <footer className="flex shrink-0 items-center justify-between px-3 pb-2">
+              {arrow("left")}
+              <div className="flex items-center gap-1.5">
+                {back ?? (
+                  <>
+                    <span
+                      className={cn(
+                        "h-1.5 w-1.5 rounded-full",
+                        side === 0
+                          ? "bg-[var(--paper-ink)]"
+                          : "bg-[var(--paper-faint)]",
+                      )}
+                    />
+                    <span
+                      className={cn(
+                        "h-1.5 w-1.5 rounded-full",
+                        side === 1
+                          ? "bg-[var(--paper-ink)]"
+                          : "bg-[var(--paper-faint)]",
+                      )}
+                    />
+                  </>
                 )}
-              >
-                {left}
-                <div className="h-7 shrink-0" />
-              </section>
-              <section
-                key={`r-${date}`}
-                className={cn(
-                  "paper page-right edge-right relative flex min-w-0 flex-1 flex-col rounded-l-[2px] rounded-r-[5px]",
-                  turnClass,
-                )}
-              >
-                {right}
-                <div className="h-3 shrink-0" />
-              </section>
-            </>
-          ) : (
-            <section
-              key={`${date}-${side}`}
-              className={cn(
-                "paper relative flex min-w-0 flex-1 flex-col rounded-[5px]",
-                side === 0 ? "page-left" : "page-right",
-                turnClass,
-              )}
-            >
-              {side === 0 ? left : right}
-              <footer className="flex shrink-0 items-center justify-between px-3 pb-2">
-                {arrow("left")}
-                <div className="flex items-center gap-1.5">
-                  {back ?? (
-                    <>
-                      <span
-                        className={cn(
-                          "h-1.5 w-1.5 rounded-full",
-                          side === 0
-                            ? "bg-[var(--paper-ink)]"
-                            : "bg-[var(--paper-faint)]",
-                        )}
-                      />
-                      <span
-                        className={cn(
-                          "h-1.5 w-1.5 rounded-full",
-                          side === 1
-                            ? "bg-[var(--paper-ink)]"
-                            : "bg-[var(--paper-faint)]",
-                        )}
-                      />
-                    </>
-                  )}
-                </div>
-                {arrow("right")}
-              </footer>
-            </section>
-          )}
+              </div>
+              {arrow("right")}
+            </footer>
+          </section>
         </div>
-
-        {closed && (
-          <Cover wide={wide} opening={opening} today={today} onOpen={open} />
-        )}
       </div>
+
+      {/* shut: the same blue book, on the same lawn */}
+      {closed && (
+        <div
+          className={cn(
+            "lawn fixed inset-0 z-20 flex items-center justify-center",
+            opening && "bk-lawn-away",
+          )}
+        >
+          <button
+            type="button"
+            onClick={open}
+            aria-label="Open the book"
+            className={cn("w-[min(100%,520px)]", opening && "cover-opening")}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/book/closed.webp" alt="" className="w-full" />
+          </button>
+        </div>
+      )}
     </div>
-  );
-}
-
-function DeskArrow({
-  dir,
-  enabled,
-  onClick,
-}: {
-  dir: "left" | "right";
-  enabled: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={!enabled}
-      aria-label={dir === "left" ? "Previous day" : "Next day"}
-      className={cn(
-        "tap absolute top-1/2 z-20 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full text-muted transition-colors hover:text-ink disabled:opacity-20",
-        dir === "left" ? "left-3" : "right-3",
-      )}
-    >
-      <ChevronIcon dir={dir} width={24} height={24} />
-    </button>
-  );
-}
-
-/* ---------- the cover ---------- */
-
-function Cover({
-  wide,
-  opening,
-  today,
-  onOpen,
-}: {
-  wide: boolean;
-  opening: boolean;
-  today: string;
-  onOpen: () => void;
-}) {
-  const d = parseKey(today);
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label="Open the book"
-      className={cn(
-        "cover absolute z-20 flex flex-col items-center justify-center overflow-hidden text-left",
-        wide
-          ? "inset-y-0 left-1/2 right-0 rounded-r-[10px] rounded-l-[3px]"
-          : "inset-0 rounded-[9px]",
-        opening && (wide ? "cover-opening-wide" : "cover-opening"),
-      )}
-      style={{ backfaceVisibility: "hidden" }}
-    >
-      <div className="cover-frame pointer-events-none absolute inset-[18px] rounded-[6px]" />
-      <div className="flex flex-col items-center">
-        <span className="foil text-[76px] font-bold leading-none tracking-[-0.05em]">
-          Hugo
-        </span>
-        <span className="mt-5 h-px w-14 bg-white/15" />
-        <span className="mt-5 font-mono text-[11.5px] uppercase tracking-[0.32em] text-white/45">
-          {SHORT_DAYS[d.getDay()]} {d.getDate()}{" "}
-          {MONTHS[d.getMonth()].slice(0, 3)}
-        </span>
-      </div>
-    </button>
   );
 }
 
@@ -501,7 +410,7 @@ function DayPage({
           type="button"
           onClick={() => setRating((r) => !r)}
           aria-expanded={rating}
-          className="tap relative flex h-[84px] flex-col justify-between rounded-[14px] border-[1.5px] border-[var(--paper-line)] px-4 py-3 text-left"
+          className="stat tap relative flex h-[84px] flex-col justify-between rounded-[14px] border-[1.5px] border-[var(--paper-line)] px-4 py-3 text-left"
         >
           <span className="text-[12.5px] text-[var(--paper-muted)]">
             Rating
@@ -584,7 +493,7 @@ function Sleep({ date, value }: { date: string; value?: number }) {
     setText(next === undefined ? "" : String(next));
   };
   return (
-    <label className="relative flex h-[84px] cursor-text flex-col justify-between rounded-[14px] border-[1.5px] border-[var(--paper-line)] px-4 py-3">
+    <label className="stat relative flex h-[84px] cursor-text flex-col justify-between rounded-[14px] border-[1.5px] border-[var(--paper-line)] px-4 py-3">
       <span className="text-[12.5px] text-[var(--paper-muted)]">
         Sleep last night
       </span>
@@ -763,7 +672,7 @@ function ListsPage({
             key={h.id}
             className={cn(
               "border-b border-[var(--paper-line)]",
-              fit && "flex h-[28px] shrink-0",
+              fit && "habit-row flex h-[31px] shrink-0",
             )}
           >
             <button
@@ -789,7 +698,7 @@ function ListsPage({
               </span>
               <span
                 className={cn(
-                  "min-w-0 flex-1 truncate text-[15px] font-medium tracking-[-0.01em] transition-colors",
+                  "habit-name min-w-0 flex-1 truncate text-[15px] font-medium tracking-[-0.01em] transition-colors",
                   h.done
                     ? "text-[var(--paper-muted)] line-through decoration-[var(--paper-faint)]"
                     : "",
