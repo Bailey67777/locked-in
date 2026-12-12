@@ -6,15 +6,12 @@ import { useHub } from "@/lib/hub/store";
 import { todoLists, uid, MAX_TODOS } from "@/lib/hub/model";
 import { addDays, parseKey } from "@/lib/dates";
 import { dayProgress } from "@/lib/model";
-import {
-  haptic,
-  playAllDone,
-  playSound,
-  playTodo,
-  playUntick,
-} from "@/lib/sounds";
+import { haptic, playAllDone } from "@/lib/sounds";
+import { loadSfx, setSfxOn, sfx } from "@/lib/sfx";
 import { cn } from "@/lib/cn";
-import { CheckIcon, ChevronIcon, MoreIcon, PlusIcon } from "./Icons";
+import { ChevronIcon, MoreIcon, PlusIcon } from "./Icons";
+import InkBox from "./InkBox";
+import MonthInk from "./MonthInk";
 import Sheet from "./Sheet";
 import TodoSettings from "./TodoSettings";
 import Tome from "./Tome";
@@ -97,6 +94,12 @@ export default function Book({
     if (!closed) onOpened();
   }, [closed, onOpened]);
 
+  const soundsOn = data.settings.soundsOn;
+  useEffect(() => {
+    setSfxOn(soundsOn);
+  }, [soundsOn]);
+  useEffect(() => loadSfx(), []);
+
   // The pictures are fetched straight away, so the cover never opens onto a blank.
   useEffect(() => {
     for (const name of ["grass", "open", "closed", "cover", "endpaper"])
@@ -107,6 +110,7 @@ export default function Book({
     if (opening) return;
     setOpening(true);
     haptic(12);
+    sfx.open();
     window.setTimeout(
       () => {
         setClosed(false);
@@ -122,7 +126,20 @@ export default function Book({
     );
   };
 
+  const shut = () => {
+    sfx.shut();
+    setClosed(true);
+    setJustOpened(false);
+    setTurn(null);
+    try {
+      sessionStorage.removeItem(OPEN_KEY);
+    } catch {
+      /* ignore */
+    }
+  };
+
   const go = (d: string, s: 0 | 1, dir: "fwd" | "back") => {
+    sfx.flip();
     setDate(d);
     setSide(s);
     setTurn(dir);
@@ -241,6 +258,7 @@ export default function Book({
         canNext={canNext}
         onPrev={prev}
         onNext={next}
+        onShut={shut}
         onToday={
           isToday
             ? undefined
@@ -369,7 +387,7 @@ function DayPage({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col px-6 pt-7 sm:px-8 sm:pt-8">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-7 sm:px-8 sm:pt-8">
       <header className="flex shrink-0 items-start justify-between gap-4">
         <button
           type="button"
@@ -397,7 +415,10 @@ function DayPage({
         </button>
         <button
           type="button"
-          onClick={onMore}
+          onClick={() => {
+            sfx.tap();
+            onMore();
+          }}
           aria-label="More"
           className="tap -mr-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--paper-muted)]"
         >
@@ -408,7 +429,10 @@ function DayPage({
       <div className="mt-6 grid shrink-0 grid-cols-2 gap-3">
         <button
           type="button"
-          onClick={() => setRating((r) => !r)}
+          onClick={() => {
+            sfx.tap();
+            setRating((r) => !r);
+          }}
           aria-expanded={rating}
           className="stat tap relative flex h-[84px] flex-col justify-between rounded-[14px] border-[1.5px] border-[var(--paper-line)] px-4 py-3 text-left"
         >
@@ -453,6 +477,7 @@ function DayPage({
                   ratings: { ...x.ratings, day: x.ratings.day === n ? 0 : n },
                 }));
                 haptic(8);
+                sfx.tick();
                 setRating(false);
               }}
               className={cn(
@@ -469,6 +494,13 @@ function DayPage({
       )}
 
       <Journal key={date} date={date} />
+      <MonthInk
+        key={date.slice(0, 7)}
+        date={date}
+        first={first}
+        last={last}
+        onPick={onPick}
+      />
     </div>
   );
 }
@@ -499,7 +531,12 @@ function Sleep({ date, value }: { date: string; value?: number }) {
       </span>
       <input
         value={text}
-        onChange={(e) => setText(e.target.value.replace(/\D/g, "").slice(0, 3))}
+        onChange={(e) => {
+          const v = e.target.value.replace(/\D/g, "").slice(0, 3);
+          if (v.length >= text.length) sfx.write();
+          else sfx.rub();
+          setText(v);
+        }}
         onFocus={() => setFocused(true)}
         onBlur={() => {
           setFocused(false);
@@ -555,6 +592,8 @@ function Journal({ date }: { date: string }) {
       value={text}
       onChange={(e) => {
         const v = e.target.value;
+        if (v.length >= text.length) sfx.write();
+        else sfx.rub();
         setText(v);
         pending.current = v;
         window.clearTimeout(timer.current);
@@ -567,7 +606,7 @@ function Journal({ date }: { date: string }) {
       }}
       aria-label="Journal"
       spellCheck
-      className="ruled mt-6 min-h-[160px] w-full flex-1 resize-none bg-transparent pb-2 text-[16.5px] text-[var(--paper-ink)] outline-none"
+      className="ruled mt-6 min-h-[130px] w-full flex-1 resize-none bg-transparent pb-2 text-[16.5px] text-[var(--paper-ink)] outline-none"
     />
   );
 }
@@ -607,10 +646,9 @@ function ListsPage({
       habits: x.habits.map((h) => (h.id === id ? { ...h, done: !h.done } : h)),
     }));
     haptic(on ? 10 : 6);
-    if (!soundsOn) return;
-    if (!on) return playUntick();
-    playSound(data.settings.habits.find((h) => h.id === id)?.sound);
-    if (done + 1 === total) playAllDone();
+    if (!on) return sfx.untick();
+    sfx.tick();
+    if (done + 1 === total && soundsOn) playAllDone();
   };
 
   // Today's page has everything due (left-overs included); other days, what was written for that day.
@@ -627,13 +665,15 @@ function ListsPage({
   const toggleTodo = (id: string, isDone: boolean) => {
     hub.write(`todos/${id}/done`, isDone ? null : stamp());
     haptic(isDone ? 6 : 10);
-    if (soundsOn) (isDone ? playUntick : playTodo)();
+    if (isDone) sfx.untick();
+    else sfx.strike();
   };
   const add = () => {
     const t = text.trim();
     if (!t || todos.length >= MAX_TODOS) return;
     hub.write(`todos/${uid()}`, { text: t, at: Date.now(), when: "day", date });
     setText("");
+    sfx.strike();
   };
 
   return (
@@ -685,22 +725,12 @@ function ListsPage({
                 fit ? "h-full" : "h-[34px]",
               )}
             >
-              <span
-                data-done={h.done || undefined}
-                className={cn(
-                  "tick flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-[1.6px] transition-colors duration-200",
-                  h.done
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
-                    : "border-[var(--paper-faint)]",
-                )}
-              >
-                {h.done && <CheckIcon width={10} height={10} />}
-              </span>
+              <InkBox done={h.done} size={20} />
               <span
                 className={cn(
                   "habit-name min-w-0 flex-1 truncate text-[15px] font-medium tracking-[-0.01em] transition-colors",
                   h.done
-                    ? "text-[var(--paper-muted)] line-through decoration-[var(--paper-faint)]"
+                    ? "line-through decoration-[var(--accent)] decoration-2"
                     : "",
                 )}
               >
@@ -724,7 +754,10 @@ function ListsPage({
             )}
             <button
               type="button"
-              onClick={() => setEditing(true)}
+              onClick={() => {
+                sfx.tap();
+                setEditing(true);
+              }}
               className="tap text-[12.5px] font-medium text-[var(--paper-muted)] underline decoration-[var(--paper-faint)] underline-offset-4"
             >
               Edit
@@ -746,21 +779,12 @@ function ListsPage({
                 aria-pressed={Boolean(t.done)}
                 className="tap flex min-h-[38px] w-full items-center gap-3 py-1.5 text-left"
               >
+                <InkBox done={Boolean(t.done)} size={20} />
                 <span
                   className={cn(
-                    "flex h-[17px] w-[17px] shrink-0 items-center justify-center rounded-[4px] border-[1.6px] transition-colors",
-                    t.done
-                      ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
-                      : "border-[var(--paper-faint)]",
-                  )}
-                >
-                  {t.done && <CheckIcon width={10} height={10} />}
-                </span>
-                <span
-                  className={cn(
-                    "min-w-0 flex-1 text-[15px] leading-snug",
+                    "todo-text min-w-0 flex-1 text-[15px] leading-snug",
                     Boolean(t.done) &&
-                      "text-[var(--paper-muted)] line-through decoration-[var(--paper-faint)]",
+                      "line-through decoration-[var(--accent)] decoration-2",
                   )}
                 >
                   {t.text}
@@ -789,7 +813,11 @@ function ListsPage({
                 />
                 <input
                   value={text}
-                  onChange={(e) => setText(e.target.value)}
+                  onChange={(e) => {
+                    if (e.target.value.length >= text.length) sfx.write();
+                    else sfx.rub();
+                    setText(e.target.value);
+                  }}
                   placeholder="Add"
                   enterKeyHint="done"
                   aria-label="Add a to-do"

@@ -830,55 +830,37 @@ input[type="date"]::-webkit-date-and-time-value {
   }
 }
 
-/* ---------------------------------------------------------------------------------------------------------------
- * The book: the whole app is one journal. Paper is cream by day and warm charcoal at night, whatever the look; the
- * look's accent is the ribbon, the ticks and the foil on the cover.
- * ------------------------------------------------------------------------------------------------------------- */
+/* The pages are paper by day and by night: black ink, written by hand, ticked in green. */
 :root {
-  --paper: #f7f2e7;
-  --paper-2: #efe8d9;
-  --paper-ink: #201c16;
-  --paper-muted: #8b8274;
-  --paper-faint: #c9bfae;
-  --paper-line: #e2d8c6;
-  --paper-rule: #d9ccb4;
-  --gutter: rgba(70, 50, 20, 0.16);
-  --cover: color-mix(in oklab, var(--accent) 26%, #17120d);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --paper: #1c1a16;
-    --paper-2: #16140f;
-    --paper-ink: #ede6d7;
-    --paper-muted: #8f8676;
-    --paper-faint: #4a443a;
-    --paper-line: #2d2a23;
-    --paper-rule: #36322a;
-    --gutter: rgba(0, 0, 0, 0.55);
-    --cover: color-mix(in oklab, var(--accent) 22%, #0d0b08);
-  }
-}
-:root[data-theme="dark"] {
-  --paper: #1c1a16;
-  --paper-2: #16140f;
-  --paper-ink: #ede6d7;
-  --paper-muted: #8f8676;
-  --paper-faint: #4a443a;
-  --paper-line: #2d2a23;
-  --paper-rule: #36322a;
-  --gutter: rgba(0, 0, 0, 0.55);
-  --cover: color-mix(in oklab, var(--accent) 22%, #0d0b08);
+  --paper: #f6f0de;
+  --paper-2: #ece4cd;
+  --paper-ink: #111009;
+  --paper-muted: #4d473a;
+  --paper-faint: #a89d80;
+  --paper-line: rgba(110, 86, 44, 0.22);
+  --paper-rule: rgba(60, 74, 58, 0.17);
+  --gutter: rgba(90, 70, 40, 0.16);
+  --cover: #123b2a;
 }
 
-/* Inside a page the app's own colours become the paper's, so shared pieces (sheets aside) read as ink on paper. */
 .paper {
   --ink: var(--paper-ink);
   --ink-2: var(--paper-ink);
   --muted: var(--paper-muted);
   --faint: var(--paper-faint);
   --line: var(--paper-line);
+  --accent: #1d6a3b;
+  --on-accent: #fffdf3;
   background-color: var(--paper);
   color: var(--paper-ink);
+  color-scheme: light;
+  font-family: var(--font-hand), "Bradley Hand", cursive;
+}
+.paper .font-mono {
+  font-family: var(--font-hand), "Bradley Hand", cursive;
+}
+.paper * {
+  letter-spacing: 0;
 }
 /* The fold: a soft shadow running into the spine on the inner edge of each page. */
 .page-left {
@@ -920,7 +902,7 @@ input[type="date"]::-webkit-date-and-time-value {
 
 /* The ribbon bookmark on today's page. */
 .ribbon {
-  background: linear-gradient(to right, color-mix(in oklab, var(--accent) 80%, black), var(--accent) 45%, color-mix(in oklab, var(--accent) 85%, black));
+  background: linear-gradient(to right, #6e1420, #94202f 45%, #761723);
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 9px), 0 100%);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
 }
@@ -992,25 +974,20 @@ input[type="date"]::-webkit-date-and-time-value {
 /* Ink on old paper. The pages are a picture, so they are the same by day and by night. */
 .bk-stage .paper {
   --paper: transparent;
-  --paper-ink: #1c2240;
-  --paper-muted: #7a6d55;
-  --paper-faint: #b7a886;
-  --paper-line: rgba(122, 92, 46, 0.2);
-  --paper-rule: rgba(52, 76, 130, 0.17);
-  --accent: #21407c;
-  --on-accent: #f6eed9;
   background: transparent;
-  color: var(--paper-ink);
-  color-scheme: light;
-}
-.bk-stage .tick {
-  box-shadow: none;
 }
 .bk-stage .ruled {
+  font-size: 19.5px;
+}
+/* handwriting reads small: give it a size up on the big pages */
+.bk-stage .todo-text {
   font-size: 18px;
 }
+.bk-stage .stat > span:first-child {
+  font-size: 15px;
+}
 .bk-stage .habit-name {
-  font-size: 16.5px;
+  font-size: 18.5px;
 }
 .bk-stage .stat {
   border-width: 1px 0;
@@ -1019,7 +996,7 @@ input[type="date"]::-webkit-date-and-time-value {
   padding-right: 4px;
 }
 .bk-stage ::selection {
-  background: rgba(33, 64, 124, 0.2);
+  background: rgba(29, 106, 59, 0.2);
 }
 
 /* shut */
@@ -1158,4 +1135,74 @@ input[type="date"]::-webkit-date-and-time-value {
 /* phone: the lawn fades once the cover is away */
 .bk-lawn-away {
   animation: bk-fade 0.3s 0.46s ease forwards;
+}
+
+/* hand-drawn tick boxes: green pen, nothing glows */
+.ink-box-fill {
+  fill: transparent;
+  transition: fill 0.2s;
+}
+.ink-box-line {
+  fill: none;
+  stroke: #1d6a3b;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+.ink-box-done .ink-box-fill {
+  fill: #2e8a50;
+}
+.ink-box-tick {
+  fill: none;
+  stroke: #0d3a1f;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: ink-draw 0.24s ease-out backwards;
+}
+@keyframes ink-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/* the month: each day coloured in by how much got done */
+.month-ink {
+  border-top: 1px solid var(--paper-line);
+}
+.month-day {
+  position: relative;
+  height: 26px;
+  font-size: 15.5px;
+  line-height: 26px;
+  text-align: center;
+  isolation: isolate;
+}
+.month-day::before {
+  content: "";
+  position: absolute;
+  inset: 0 2px;
+  z-index: -1;
+  border-radius: 46% 54% 48% 52% / 55% 48% 52% 45%;
+  background: #2e8a50;
+  opacity: var(--fill);
+}
+.month-day-full {
+  color: #fffdf3;
+  font-weight: 700;
+}
+.month-day-today {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.month-day-here::after {
+  content: "";
+  position: absolute;
+  inset: -2px -1px;
+  border: 1.8px solid var(--paper-ink);
+  border-radius: 52% 48% 55% 45% / 48% 55% 45% 52%;
+  transform: rotate(-4deg);
+}
+.month-day:disabled {
+  opacity: 0.28;
 }

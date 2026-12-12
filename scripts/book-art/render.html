@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;500;700&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&display=block" rel="stylesheet">
 <body><script>
 const S = 2; // device pixels per design pixel
 const which = location.hash.slice(1);
@@ -67,7 +67,8 @@ async function grass(){
   g.globalCompositeOperation='multiply';g.drawImage(lm,0,0,W,H);
   g.globalCompositeOperation='soft-light';g.fillStyle='rgba(255,214,130,.5)';g.fillRect(0,0,W,H);
   g.globalCompositeOperation='source-over';
-  return c.toDataURL('image/jpeg',.84);
+  const soft=canvas(W,H),sg=soft.getContext('2d');sg.drawImage(c,0,0);sg.filter=`blur(${1.7*S}px)`;sg.drawImage(c,0,0);
+  return soft.toDataURL('image/jpeg',.86);
 }
 
 /* ---------- the book ---------- */
@@ -77,20 +78,16 @@ async function leather(){
   // the right-hand part of the hide, clear of its seam
   LEA=texData(a,LT,LT,860,200,1150,1150);LEAN=texData(n,LT,LT,860,200,1150,1150);
 }
-const BLUE=[[6,13,30],[20,40,80],[50,82,140]];
-function leatherAt(x,y){
+const GREEN=[[5,19,13],[17,62,44],[52,112,80]];
+const BROWN=[[22,11,5],[78,42,20],[150,94,52]];
+function leatherAt(x,y,pal=GREEN){
   const j=(((y|0)%LT)*LT+((x|0)%LT))*4;
   const v=clamp(((LEA[j]*.5+LEA[j+1]*.35+LEA[j+2]*.15)-48)/100);
-  const [p,q,t]=v<.5?[BLUE[0],BLUE[1],v*2]:[BLUE[1],BLUE[2],v*2-1];
+  const [p,q,t]=v<.5?[pal[0],pal[1],v*2]:[pal[1],pal[2],v*2-1];
   return [mix(p[0],q[0],t),mix(p[1],q[1],t),mix(p[2],q[2],t),(LEAN[j]/127.5-1)*1.5,-(LEAN[j+1]/127.5-1)*1.5];
 }
-const gold=(x,y,nx,ny)=>{
-  const sweep=.5+.5*Math.sin((x*.9+y*1.4)/230+1.3),grain=noise(x/3,y/3)*.22+noise(x/40,y/9)*.18;
-  const spec=Math.pow(clamp(nx*HV[0]+ny*HV[1]+HV[2]*Math.sqrt(Math.max(0,1-nx*nx-ny*ny))),14);
-  const t=clamp(.16+.55*sweep+grain+.55*spec-.2);
-  const c=t<.5?[mix(104,190,t*2),mix(70,143,t*2),mix(26,62,t*2)]:[mix(190,255,t*2-1),mix(143,236,t*2-1),mix(62,170,t*2-1)];
-  return c;
-};
+/* the cut edges of the leaves: warm cream, each leaf a fine line */
+const leafEdge=(x,y,k)=>{const g=noise(x/2.2,y/2.2)*.1+.95;return [222*k*g,208*k*g,176*k*g]};
 function mask(W,H,draw,blur){const c=canvas(W,H),g=c.getContext('2d');g.scale(S,S);g.fillStyle='#fff';g.strokeStyle='#fff';draw(g);
   const sharp=g.getImageData(0,0,W,H).data;const c2=canvas(W,H),g2=c2.getContext('2d');g2.filter=`blur(${blur*S}px)`;g2.drawImage(c,0,0);
   return [sharp,g2.getImageData(0,0,W,H).data]}
@@ -107,7 +104,6 @@ function shade(W,H,fn){
     const light=1+(d-flat)*.95;
     const sp=Math.pow(Math.max(0,nx*HV[0]+ny*HV[1]+nz*HV[2]),extra[e+3])*extra[e+2]*255;
     let r=px[0][k],gg=px[1][k],b=px[2][k];
-    if(extra[e+4]>0){const au=gold(x/S,y/S,nx,ny),t=extra[e+4];r=mix(r,au[0],t);gg=mix(gg,au[1],t);b=mix(b,au[2],t)}
     const i=k*4;o[i]=r*light+sp;o[i+1]=gg*light+sp;o[i+2]=b*light+sp*.95;o[i+3]=px[3][k]*255;
   }
   g.putImageData(img,0,0);return c;
@@ -130,11 +126,20 @@ function overlap(c,spots){const g=c.getContext('2d'),lc=canvas(c.width,c.height)
 
 const EDGE=(x,y,along)=>{const s=noise(along*1.9,3)*.5+noise(along*.45,11)*.5;return .66+.62*s};
 
-function leatherBoard(x,y,x0,y0,x1,y1,r){
+function leatherBoard(x,y,x0,y0,x1,y1,r,pal=GREEN){
   const d=sdr(x,y,x0,y0,x1,y1,r);if(d>0.5)return null;
-  const l=leatherAt(x*S*.62,y*S*.62),edge=smooth(14,0,-d);
-  const wear=smooth(.52,.8,fbm(x/26,y/26))*edge*.85+smooth(.66,.9,fbm(x/90+4,y/90))*.18;
-  return {h:9*Math.sqrt(clamp(-d/9))+smooth(0,1,clamp(-d/2))*1,r:mix(l[0],128,wear*.55),g:mix(l[1],132,wear*.5),b:mix(l[2],148,wear*.4),a:clamp(.5-d*S),nx:l[3]*.75,ny:l[4]*.75,spec:.2,gloss:16,d};
+  const l=leatherAt(x*S*.62,y*S*.62,pal),edge=smooth(14,0,-d);
+  const wear=smooth(.52,.8,fbm(x/26,y/26))*edge*.85+smooth(.66,.9,fbm(x/90+4,y/90))*.16;
+  return {h:9*Math.sqrt(clamp(-d/9))+smooth(0,1,clamp(-d/2))*1,r:mix(l[0],150,wear*.42),g:mix(l[1],146,wear*.4),b:mix(l[2],120,wear*.34),a:clamp(.5-d*S),nx:l[3]*.75,ny:l[4]*.75,spec:.17,gloss:16,d};
+}
+/* lay brown leather over part of a board (spine strip, corners), standing a little proud of the cloth */
+function patch(p,x,y,inside){
+  if(inside<=0)return;const l=leatherAt(x*S*.7+300,y*S*.7+500,BROWN),t=clamp(inside*S);
+  const wear=smooth(.55,.82,fbm(x/19+8,y/19))*.45;
+  p.r=mix(p.r,mix(l[0],182,wear),t);p.g=mix(p.g,mix(l[1],140,wear),t);p.b=mix(p.b,mix(l[2],98,wear),t);
+  p.h+=1.4*clamp(inside/2.5);p.spec=.24;p.nx=l[3]*.8;p.ny=l[4]*.8;
+  const stitch=Math.max(0,1-Math.abs(inside-6)/1.1)*(((x+y)%13+13)%13<8?1:0);
+  if(stitch){p.r=mix(p.r,205,stitch*.55);p.g=mix(p.g,180,stitch*.55);p.b=mix(p.b,135,stitch*.55);p.h-=.7*stitch}
 }
 function paperColour(x,y,edgeDist){
   const m=fbm(x/120,y/120)-.5,f=noise(x/1.1,y/1.1)-.5,fib=noise(x/9,y/2)-.5;
@@ -147,12 +152,13 @@ function paperColour(x,y,edgeDist){
 async function openBook(){
   await leather();
   const W=1360*S,H=940*S,GX=680;
-  const tool=mask(W,H,g=>{g.lineWidth=1.6;g.strokeRect(47,45,1266,822);g.lineWidth=.8;g.strokeRect(53,51,1254,810)},.9);
+  const tool=mask(W,H,g=>{g.lineWidth=2.2;g.strokeRect(48,46,1264,820)},1.1);
   const body=shade(W,H,(x,y,ix,iy)=>{
     const board=leatherBoard(x,y,36,34,1324,878,14);if(!board)return null;
     let p=board;
-    const i=(iy*W+ix)*4;const tm=tool[0][i+3]/255;
-    if(tm>0){p.metal=tm*.9;p.spec=.5;p.gloss=30}p.h-=tool[1][i+3]/255*1.6;
+    const i=(iy*W+ix)*4;
+    const t=tool[1][i+3]/255;p.h-=t*2.4;p.r*=1-t*.28;p.g*=1-t*.28;p.b*=1-t*.28;
+    patch(p,x,y,Math.max(94-((x-36)+(y-34)),94-((1324-x)+(y-34)),94-((x-36)+(878-y)),94-((1324-x)+(878-y))));
     const side=x<GX?-1:1,u=Math.abs(x-GX);           // u: distance from the spine
     const outer=600,top=64,bot=834;
     // the stacked page edges that show outside the top leaf
@@ -164,9 +170,9 @@ async function openBook(){
       if(!onTop){
         const along = (y>bot? y-bot : u-outer);
         const stripe=EDGE(x,y,along*1.35);
-        const au=gold(x*3,y*3,0,0);
-        const k=stripe*(1.18-smooth(9,17,along)*.5);
-        p={h:13+22*rise-along*1.5,r:au[0]*k*.96,g:au[1]*k*.93,b:au[2]*k*.82,a:1,spec:.35,gloss:9,nx:side*.1};
+        const k=(.6+.4*stripe)*(1.3-smooth(9,17,along)*.45);
+        const [er,eg,eb]=leafEdge(x,y,k);
+        p={h:13+22*rise-along*1.5,r:er,g:eg,b:eb,a:1,spec:.05,gloss:9,nx:side*.1};
       }else{
         const ed=Math.min(outer-u,y-top,bot-y);
         const col=paperColour(x,y,ed);
@@ -181,7 +187,7 @@ async function openBook(){
   });
   const c=dropShadow(W,H,36,34,1324,878,body),g=c.getContext('2d');g.scale(S,S);
   // the thread line down the spine and a silk ribbon out of the bottom
-  const sp=g.createLinearGradient(GX-7,0,GX+7,0);sp.addColorStop(0,'rgba(60,38,10,0)');sp.addColorStop(.5,'rgba(60,38,10,.42)');sp.addColorStop(1,'rgba(60,38,10,0)');g.fillStyle=sp;g.fillRect(GX-7,64,14,770);
+  const sp=g.createLinearGradient(GX-7,0,GX+7,0);sp.addColorStop(0,'rgba(50,36,14,0)');sp.addColorStop(.5,'rgba(50,36,14,.4)');sp.addColorStop(1,'rgba(50,36,14,0)');g.fillStyle=sp;g.fillRect(GX-7,64,14,770);
   const rib=(w,fill)=>{g.strokeStyle=fill;g.lineWidth=w;g.lineCap='butt';g.beginPath();g.moveTo(GX+1,836);g.bezierCurveTo(GX+4,874,GX-22,892,GX-12,926);g.stroke()};
   g.save();g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=14;g.shadowOffsetX=9;g.shadowOffsetY=12;rib(17,'#6e1420');g.restore();rib(11,'#8b1d2b');rib(3,'rgba(255,170,160,.28)');
   g.setTransform(1,0,0,1,0,0);
@@ -189,49 +195,54 @@ async function openBook(){
   return c.toDataURL('image/webp',.92);
 }
 
-/* gold tooling on the front board (design px, board at 40,40 640x830) */
+/* blind tooling: lines pressed into the cloth, no metal */
 function coverArt(g){
-  const x=40,y=40,w=640,h=830,cx=x+w/2+16;
-  const rect=(i,lw)=>{g.lineWidth=lw;g.strokeRect(x+i+32,y+i,w-2*i-32,h-2*i)};
-  rect(30,4.5);rect(40,1.4);rect(58,1.4);
-  const dia=(a,b,s)=>{g.beginPath();g.moveTo(a,b-s);g.lineTo(a+s,b);g.lineTo(a,b+s);g.lineTo(a-s,b);g.closePath();g.fill()};
-  for(const [a,b,sx,sy] of [[x+90,y+58,1,1],[x+w-58,y+58,-1,1],[x+90,y+h-58,1,-1],[x+w-58,y+h-58,-1,-1]]){
-    dia(a+sx*22,b+sy*22,11);g.lineWidth=2.4;
-    for(const r of [46,62]){g.beginPath();g.moveTo(a+sx*r,b);g.arc(a,b,r,sx>0?0:Math.PI,sy>0?Math.PI/2:-Math.PI/2,sx*sy<0);g.stroke()}
-    for(let k=1;k<6;k++){const t=k/6*Math.PI/2;dia(a+sx*Math.cos(t)*54,b+sy*Math.sin(t)*54,3.4)}
-    dia(a+sx*78,b+sy*14,4);dia(a+sx*14,b+sy*78,4);
-  }
-  g.textAlign='center';g.textBaseline='alphabetic';
-  g.font="700 148px 'Space Grotesk'";g.letterSpacing='-5px';g.fillText('Hugo',cx-2,y+368);
-  g.letterSpacing='0px';g.lineWidth=1.6;g.beginPath();g.moveTo(cx-120,y+414);g.lineTo(cx-20,y+414);g.moveTo(cx+20,y+414);g.lineTo(cx+120,y+414);g.stroke();dia(cx,y+414,8);
-  g.font="500 25px 'Space Grotesk'";g.letterSpacing='9px';g.fillText('JOURNAL',cx+4,y+470);
-  g.letterSpacing='0px';dia(cx,y+h-112,7);dia(cx-28,y+h-112,4);dia(cx+28,y+h-112,4);
+  const x=40,y=40,w=640,h=830;
+  const rect=(i,lw)=>{g.lineWidth=lw;g.strokeRect(x+i+44,y+i,w-2*i-44,h-2*i)};
+  rect(30,5);rect(43,1.8);
 }
+const LABEL=[188,228,548,452];          // the pasted paper label: x0,y0,x1,y1
 function coverPixel(x,y,ix,iy,W,art){
   const p=leatherBoard(x,y,40,40,680,870,14);if(!p)return null;
   const u=x-40,i=(iy*W+ix)*4;
+  const press=art[1][i+3]/255;p.h-=press*3.4;p.r*=1-press*.34;p.g*=1-press*.34;p.b*=1-press*.34;
+  // leather spine and corners
+  patch(p,x,y,Math.max(78-u,118-((680-x)+(y-40)),118-((680-x)+(870-y))));
   // spine: rounded back with raised bands, and the hinge groove beside it
   if(u<46){const t=clamp(u/46);p.h*=Math.sin(t*1.45+.12);
-    for(const by of [118,250,580,712])p.h+=4.5*Math.exp(-Math.pow((y-40-by)/7,2));
-    p.r*=.86;p.g*=.86;p.b*=.88}
+    for(const by of [118,250,580,712])p.h+=5*Math.exp(-Math.pow((y-40-by)/7,2));
+    p.r*=.88;p.g*=.88;p.b*=.88}
   p.h-=6*Math.exp(-Math.pow((u-56)/6,2));
-  const am=art[0][i+3]/255;p.h-=art[1][i+3]/255*2.6;
-  if(am>0){p.metal=am;p.spec=.75;p.gloss=26;p.nx*=.45;p.ny*=.45}
-  if(u<46)for(const by of [108,128,240,260,570,590,702,722]){const t=smooth(2,0,Math.abs(y-40-by));if(t>0){p.metal=Math.max(p.metal||0,t*.9);p.spec=.6}}
-  const vig=1.12-.34*Math.hypot((x-300)/640,(y-260)/830);p.r*=vig;p.g*=vig;p.b*=vig;
+  const ld=sdr(x,y,...LABEL,7);
+  if(ld<.5){ // the label, a shade proud of the board, browned at its edges
+    const col=paperColour(x*1.3,y*1.3,-ld*2.6),t=clamp(.5-ld*S);
+    p.r=mix(p.r,col[0],t);p.g=mix(p.g,col[1],t);p.b=mix(p.b,col[2],t);p.h+=1.3*t;p.nx*=1-t*.9;p.ny*=1-t*.9;p.spec*=1-t;
+  } else if(ld<6){const k=1-.3*smooth(6,0,ld);p.r*=k;p.g*=k;p.b*=k}
+  const vig=1.14-.36*Math.hypot((x-300)/640,(y-260)/830);p.r*=vig;p.g*=vig;p.b*=vig;
   return p;
+}
+function writeLabel(c){
+  const g=c.getContext('2d');g.save();g.scale(S,S);g.globalCompositeOperation='multiply';
+  const [x0,y0,x1,y1]=LABEL,cx=(x0+x1)/2;
+  g.strokeStyle='rgba(40,34,24,.75)';g.lineWidth=2;g.strokeRect(x0+14,y0+14,x1-x0-28,y1-y0-28);g.lineWidth=.9;g.strokeRect(x0+20,y0+20,x1-x0-40,y1-y0-40);
+  g.fillStyle='#14120e';g.textAlign='center';g.textBaseline='alphabetic';
+  g.font="700 132px 'Caveat'";g.fillText('Hugo',cx,y0+134);
+  g.strokeStyle='#14120e';g.lineWidth=2.4;g.lineCap='round';g.beginPath();g.moveTo(cx-92,y0+156);g.quadraticCurveTo(cx-10,y0+148,cx+96,y0+153);g.stroke();
+  g.font="500 40px 'Caveat'";g.fillText('journal',cx+3,y0+194);
+  g.restore();
 }
 async function closedBook(shadow){
   await leather();
   const W=720*S,H=940*S;
   const art=mask(W,H,coverArt,1.3);
   const front=shade(W,H,(x,y,ix,iy)=>coverPixel(x,y,ix,iy,W,art));
+  writeLabel(front);
   if(!shadow){const c=canvas(640*S,830*S);c.getContext('2d').drawImage(front,-40*S,-40*S);return c.toDataURL('image/webp',.93)}
   const body=shade(W,H,(x,y)=>{
     // the back board, then the gilt leaves between the boards
     const leaves=sdr(x,y,60,48,690,884,6);
-    if(leaves<=0){const along=Math.max(x-680,y-870,0);const au=gold(x*3,y*3,0,0);const k=EDGE(x,y,(x-680>y-870?x:y)*1.2)*(1-.25*smooth(8,14,along));
-      return {h:8,r:au[0]*k*.95,g:au[1]*k*.92,b:au[2]*k*.8,a:1,spec:.3,gloss:9}}
+    if(leaves<=0){const along=Math.max(x-680,y-870,0);const k=(.45+.55*EDGE(x,y,(x-680>y-870?x:y)*1.2))*(1-.22*smooth(8,14,along));
+      const [er,eg,eb]=leafEdge(x,y,k);return {h:8,r:er,g:eg,b:eb,a:1,spec:.05,gloss:9}}
     const b=leatherBoard(x,y,46,54,700,894,14);if(b){b.r*=.8;b.g*=.8;b.b*=.82}return b;
   });
   const bg=body.getContext('2d');bg.save();bg.shadowColor='rgba(0,0,0,.6)';bg.shadowBlur=14*S;bg.shadowOffsetX=5*S;bg.shadowOffsetY=7*S;bg.drawImage(front,0,0);bg.restore();
@@ -245,23 +256,23 @@ async function closedBook(shadow){
 async function endpaper(){
   await leather();
   const W=640*S,H=830*S;
-  const fill=mask(W,H,g=>{g.lineWidth=1.4;g.strokeRect(14,14,612,802)},.8);
+  const fill=mask(W,H,g=>{g.lineWidth=2;g.strokeRect(14,14,612,802)},1);
   return shade(W,H,(x,y,ix,iy)=>{
     const p=leatherBoard(x,y,0,0,640,830,14);if(!p)return null;
-    const i=(iy*W+ix)*4,t=fill[0][i+3]/255;if(t){p.metal=t;p.spec=.5}
+    const i=(iy*W+ix)*4,t=fill[1][i+3]/255;p.h-=t*2.4;p.r*=1-t*.3;p.g*=1-t*.3;p.b*=1-t*.3;
     const d=sdr(x,y,30,30,610,800,3);
-    if(d<=0){ // blue endpaper with a small gold lattice
+    if(d<=0){ // green endpaper with a small cream lattice
       const u=((x+y)%46+46)%46, w=((x-y)%46+46)%46, line=Math.max(smooth(1.3,.3,Math.min(u,46-u)),smooth(1.3,.3,Math.min(w,46-w)));
       const du=Math.min(Math.abs(u-23),23), dw=Math.min(Math.abs(w-23),23), dot=smooth(4.2,2.6,du+dw);
       const base=fbm(x/140,y/140), f=(noise(x/1.2,y/1.2)-.5)*9;
-      let r=mix(13,24,base)+f, g=mix(27,45,base)+f, b=mix(55,86,base)+f;
-      const t=Math.max(line*.3,dot*.62); r=mix(r,186,t); g=mix(g,150,t); b=mix(b,84,t);
+      let r=mix(14,24,base)+f, g=mix(46,66,base)+f, b=mix(33,49,base)+f;
+      const t=Math.max(line*.3,dot*.62); r=mix(r,224,t); g=mix(g,214,t); b=mix(b,182,t);
       return {h:p.h-1.5,r,g,b,a:1}}
     return p;
   }).toDataURL('image/webp',.92);
 }
 (async()=>{
-  await document.fonts.load("700 100px 'Space Grotesk'");await document.fonts.load("500 30px 'Space Grotesk'");
+  await document.fonts.load("700 100px 'Caveat'");await document.fonts.load("500 30px 'Caveat'");
   const jobs={grass,open:openBook,closed:()=>closedBook(true),cover:()=>closedBook(false),endpaper};
   const url=await jobs[which]();
   const pre=document.createElement('pre');pre.id='out';pre.textContent=url;document.body.appendChild(pre);

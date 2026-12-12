@@ -40,6 +40,7 @@ export default function Tome({
   onPrev,
   onNext,
   onToday,
+  onShut,
 }: {
   date: string;
   left: React.ReactNode;
@@ -54,6 +55,7 @@ export default function Tome({
   onPrev: () => void;
   onNext: () => void;
   onToday?: () => void;
+  onShut: () => void;
 }) {
   const scale = useScale();
   const shut = closed && !opening;
@@ -187,6 +189,13 @@ export default function Tome({
         <>
           <LawnArrow dir="left" enabled={canPrev} onClick={onPrev} />
           <LawnArrow dir="right" enabled={canNext} onClick={onNext} />
+          <button
+            type="button"
+            onClick={onShut}
+            className="lawn-button tap absolute bottom-4 left-4 z-20 rounded-full px-4 py-2 text-[14px]"
+          >
+            Close book
+          </button>
           {onToday && (
             <button
               type="button"

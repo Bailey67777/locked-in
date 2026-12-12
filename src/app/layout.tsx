@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Manrope, Space_Grotesk } from "next/font/google";
+import { Geist_Mono, Kalam, Manrope, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import { AppProviders } from "@/lib/store";
 import { HubProvider } from "@/lib/hub/store";
@@ -12,6 +12,9 @@ const sans = Manrope({ subsets: ["latin"], variable: "--font-sans-face", display
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
 // The seasons' typeface (Settings → Appearance). Not preloaded: only a device on a season look fetches it.
 const grotesk = Space_Grotesk({ subsets: ["latin"], display: "swap", preload: false, variable: "--font-space-grotesk" });
+
+// The hand the journal is written in.
+const hand = Kalam({ subsets: ["latin"], weight: ["300", "400", "700"], display: "swap", variable: "--font-hand" });
 
 export const metadata: Metadata = {
   title: "Hugo",
@@ -41,7 +44,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable} ${grotesk.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" className={`${sans.variable} ${mono.variable} ${grotesk.variable} ${hand.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>

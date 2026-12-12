@@ -35,7 +35,7 @@ export const soundName = (id: string | undefined) => SOUNDS.find((s) => s.id ===
 let ctx: AudioContext | null = null;
 let unlocked = false;
 
-function audio(): AudioContext | null {
+export function audio(): AudioContext | null {
   if (typeof window === "undefined") return null;
   if (!ctx) {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
