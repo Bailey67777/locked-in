@@ -806,11 +806,12 @@ def card():
     """A card lying on the lawn, a few blades of grass over its edges: the book's buttons are written on it.
     The frame is 210x130 stage px with the 140x64 card in the middle."""
     s = reset()
-    lights(s, sun=3.6, ambient=0.6, sun_angle=10)
+    lights(s, sun=2.6, ambient=0.45, sun_angle=10)
     ortho(s, 0, 0, 210, 130, res=4)
     catcher(s)
     random.seed(8)
-    stock = paper("card", "#f0e9d6", "#b9965a", 0.05, mottle=0.08, browned=0.3)
+    # a weathered, dull stock: it must never be brighter than the pages of the book
+    stock = paper("card", "#aca286", "#6f5f3c", 0.1, mottle=0.2, browned=0.6)
     o = slab("card", (35, 33, 175, 97), 3, 0.17, 0.035, stock, step=1.5, round_px=3)
     a = o.data.attributes.new("edge", "FLOAT", "POINT")
     a.data.foreach_set("value", [min(v.co.x - X(35), X(175) - v.co.x, v.co.y - Y(97), Y(33) - v.co.y) * 100 for v in o.data.vertices])

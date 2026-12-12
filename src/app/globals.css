@@ -1082,12 +1082,12 @@ input[type="date"]::-webkit-date-and-time-value {
 .bk-card {
   position: absolute;
   z-index: 2;
-  width: 140px;
-  height: 64px;
+  width: 118px;
+  height: 54px;
   cursor: pointer;
-  color: #14110c;
+  color: #15120b;
   font-family: var(--font-hand), cursive;
-  font-size: 19px;
+  font-size: 17px;
   white-space: nowrap;
   -webkit-text-stroke: 0.35px currentColor;
 }
@@ -1095,17 +1095,17 @@ input[type="date"]::-webkit-date-and-time-value {
   content: "";
   position: absolute;
   z-index: -1;
-  left: -35px;
-  top: -33px;
-  width: 210px;
-  height: 130px;
+  left: -29.5px;
+  top: -28px;
+  width: 177px;
+  height: 110px;
   pointer-events: none;
   background: url(/book/card.webp) center / 100% 100% no-repeat;
   transition: filter 0.2s;
 }
 .bk-card:hover::before,
 .bk-card:focus-visible::before {
-  filter: brightness(1.08);
+  filter: brightness(1.14);
 }
 .bk-card:focus-visible {
   outline: none;
@@ -1114,12 +1114,12 @@ input[type="date"]::-webkit-date-and-time-value {
   transform: translateY(1px);
 }
 .bk-card-random {
-  left: -116px;
-  top: 708px;
+  left: -98px;
+  top: 728px;
 }
 .bk-card-close {
-  left: -116px;
-  top: 800px;
+  left: -98px;
+  top: 802px;
 }
 .bk-card-today {
   left: 1336px;
