@@ -7,12 +7,12 @@ APP="$OUT/Hugo.app"
 rm -rf "$OUT" && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$OUT/AppIcon.iconset"
 swiftc -swift-version 5 -O -o "$APP/Contents/MacOS/Hugo" Hugo.swift -framework Cocoa -framework WebKit
 cp Info.plist "$APP/Contents/Info.plist"
-# The icon: the app's own sun, with the margin macOS icons have.
+# The icon: the journal on its lawn, with the margin macOS icons have.
 (cd .. && node -e '
-import("./scripts/logo.mjs").then(async ({ logoSvg }) => {
+import("./scripts/gen-icons.mjs").then(async ({ art }) => {
   const sharp = (await import("sharp")).default;
-  const art = await sharp(Buffer.from(logoSvg({ size: 1024 }))).resize(824, 824).png().toBuffer();
-  await sharp({ create: { width: 1024, height: 1024, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([{ input: art, left: 100, top: 100 }]).png().toFile(process.argv[1]);
+  const tile = await art(824, 1.02, { radius: 230 });
+  await sharp({ create: { width: 1024, height: 1024, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([{ input: tile, left: 100, top: 100 }]).png().toFile(process.argv[1]);
 });' "$OUT/icon-1024.png")
 for s in 16 32 128 256 512; do
   sips -z $s $s "$OUT/icon-1024.png" --out "$OUT/AppIcon.iconset/icon_${s}x${s}.png" >/dev/null

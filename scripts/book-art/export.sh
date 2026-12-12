@@ -24,6 +24,8 @@ if [ -f "$R/card.png" ]; then
     "$T/clean.png" -compose over -composite "$T/card.png"
   cwebp -quiet -q 90 -alpha_q 95 "$T/card.png" -o "$P/card.webp"
 fi
+# the icon's book, cleaned of the renderer's veil; scripts/gen-icons.mjs sets it on the lawn
+[ -f "$R/icon_book.png" ] && magick "$R/icon_book.png" -channel A -level 9%,100% +channel -strip "$(dirname "$0")/icon-book.png"
 for n in cover endpaper; do [ -f "$R/$n.png" ] && cwebp -quiet -q 86 -alpha_q 92 "$R/$n.png" -o "$P/$n.webp"; done
 if [ -f "$R/grass.png" ]; then
   magick "$R/grass.png" -modulate 90,100,100 \( -size 2720x1768 radial-gradient:white-'#808080' \) -compose multiply -composite "$T/grass.png"

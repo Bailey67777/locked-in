@@ -257,7 +257,7 @@ The round arrow button on Habits opens his own Claude chat for changing the day'
 
 `mac/` holds a small native wrapper (Swift, AppKit + WKWebView): the site in a window of its own with no browser
 around it and no title strip, only the window's buttons over the page. `mac/build.sh` compiles it with the Command
-Line Tools, makes the icon from `scripts/logo.mjs`, signs it locally and installs `/Applications/Hugo.app`.
+Line Tools, makes the icon from `scripts/gen-icons.mjs`, signs it locally and installs `/Applications/Hugo.app`.
 
 ## Plan
 

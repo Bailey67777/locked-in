@@ -1,7 +1,7 @@
 """
 The journal, modelled and path-traced in Blender from photo-scanned materials (all CC0 / OFL).
   blender -b --factory-startup --disable-autoexec -P book.py -- <assets dir> <out dir> <what...>
-what: open closed cover endpaper grass card
+what: open closed cover endpaper grass card icon
 One Blender unit is 100 px of the 1360x940 stage that src/components/Tome.tsx lays text over.
 """
 import bpy, sys, os, math, random, subprocess
@@ -462,8 +462,8 @@ def sampler(path, rect, soften=1):
 FRONT = (360, 40, 1000, 870)  # the front board of the shut book, on the stage
 
 
-def front_board(shear=None):
-    blind, foil = masks()
+def front_board(shear=None, art=masks, corner=62):
+    blind, foil = art()
     mat = leather("front", *GREEN, mask=(blind, foil))
     sb, sf = sampler(blind, FRONT, 3), sampler(foil, FRONT, 2)
     top = 0.96
@@ -482,15 +482,28 @@ def front_board(shear=None):
     thread = plain("thread", "#b9ab86", 0.55, sheen=0.3)
     stitches((FRONT[0] + 58, FRONT[1], FRONT[2], FRONT[3]), 16, 11, top - 0.004, thread, shear=shear)
     metal = plain("pewter", "#8d8778", 0.36, metal=1.0, bump=0.5, bump_scale=14)
-    brass_corner(FRONT[2] + 2, FRONT[1] - 2, -1, 1, top - 0.01, metal, shear=shear)
-    brass_corner(FRONT[2] + 2, FRONT[3] + 2, -1, -1, top - 0.01, metal, shear=shear)
+    brass_corner(FRONT[2] + 2, FRONT[1] - 2, -1, 1, top - 0.01, metal, size=corner, shear=shear)
+    brass_corner(FRONT[2] + 2, FRONT[3] + 2, -1, -1, top - 0.01, metal, size=corner, shear=shear)
 
 
 # ----------------------------------------------------------------------------------------------- the pieces
-def closed_book():
+def icon_masks():
+    """The app icon's cover: one bold initial in a silver frame, so it still reads at 32 px."""
+    W, H = 1280, 1660
+    blind, foil = f"{OUT}/icon_blind.png", f"{OUT}/icon_foil.png"
+    subprocess.run(["magick", "-size", f"{W}x{H}", "xc:black", "-fill", "none", "-stroke", "white", "-strokewidth", "14",
+                    "-draw", f"roundrectangle 162,66 {W - 66},{H - 66} 22,22", "-depth", "8", blind], check=True)
+    subprocess.run(["magick", "-size", f"{W}x{H}", "xc:black", "-fill", "none", "-stroke", "white", "-strokewidth", "20",
+                    "-draw", f"roundrectangle 206,110 {W - 110},{H - 110} 14,14",
+                    "-font", f"{ASSETS}/PinyonScript.ttf", "-fill", "white", "-strokewidth", "30", "-pointsize", "780",
+                    "-gravity", "center", "-annotate", "+48+0", "H", "-depth", "8", foil], check=True)
+    return blind, foil
+
+
+def closed_book(name="closed", frame=(320, 0, 1040, 940), art=masks, corner=62, res=2):
     s = reset()
     lights(s, sun=3.4, ambient=0.55)
-    ortho(s, 320, 0, 1040, 940)
+    ortho(s, *frame, res=res)
     catcher(s)
     random.seed(3)
 
@@ -508,10 +521,14 @@ def closed_book():
         o = slab("leaf", rect, 5, z + 0.016, 0.014, random.choice(leaves), step=12, round_px=3, shear=shear)
         a = o.data.attributes.new("edge", "FLOAT", "POINT")
         a.data.foreach_set("value", [40.0] * len(o.data.vertices))
-    front_board(shear)
+    front_board(shear, art, corner)
     silk = plain("silk", "#560a15", 0.34, sheen=0.8, bump=0.25, bump_scale=60)
     ribbon([(690, 850, 0.45), (692, 874, 0.42), (698, 896, 0.04), (690, 915, 0.02), (700, 934, 0.02)], silk)
-    render(s, "closed")
+    render(s, name)
+
+
+def icon():
+    closed_book("icon_book", (160, -33, 1200, 1007), icon_masks, corner=108, res=1.2)
 
 
 def cover():
@@ -824,7 +841,7 @@ def card():
     render(s, "card")
 
 
-JOBS = {"open": open_book, "closed": closed_book, "cover": cover, "endpaper": endpaper, "grass": lawn, "card": card}
+JOBS = {"open": open_book, "closed": closed_book, "cover": cover, "endpaper": endpaper, "grass": lawn, "card": card, "icon": icon}
 os.makedirs(OUT, exist_ok=True)
 for name in WHAT:
     JOBS[name]()
