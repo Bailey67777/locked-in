@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import { ChevronIcon } from "./Icons";
 
 /**
- * The book on a computer: a photographed-looking blue leather journal lying on the lawn. The pictures in
+ * The book on a computer: a green leather journal lying on the lawn, path-traced in Blender. The pictures in
  * public/book are rendered by scripts/book-art, on a 1360×940 stage; everything here is placed on that stage
  * and the whole stage is scaled to the window, so the writing always sits exactly on the paper.
  */

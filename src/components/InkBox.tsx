@@ -37,3 +37,20 @@ export default function InkBox({
     </svg>
   );
 }
+
+/** A circle drawn round a choice with the same pen. */
+export function InkRing() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 40 40"
+      preserveAspectRatio="none"
+      className="ink-ring"
+    >
+      <path
+        pathLength={1}
+        d="M26 5.5 C15 1.5 4.5 9 4 19.5 C3.5 30 12 36.5 22 36 C32 35.5 37.5 28 36.5 18.5 C35.6 9.5 28 4 17.5 5"
+      />
+    </svg>
+  );
+}

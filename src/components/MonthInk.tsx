@@ -24,7 +24,7 @@ const MONTHS = [
 const two = (n: number) => String(n).padStart(2, "0");
 
 /**
- * The month, drawn into the foot of the day's page: each day is coloured in green by how many of the
+ * The month, small, in the top corner of the day's page: each day's square is painted green by how many of the
  * non-negotiables were done. Tap a day to turn to it.
  */
 export default function MonthInk({
@@ -44,17 +44,6 @@ export default function MonthInk({
   const days = new Date(y, m, 0).getDate();
   const lead = (parseKey(`${month}-01`).getDay() + 6) % 7; // Monday first
 
-  const cells = Array.from({ length: days }, (_, i) => {
-    const key = `${month}-${two(i + 1)}`;
-    const written = key <= today && (data.days[key] || key === today);
-    const pct = written ? dayProgress(getDay(key)).pct : null;
-    return { key, n: i + 1, pct };
-  });
-  const counted = cells.filter((c) => c.pct !== null);
-  const average = counted.length
-    ? Math.round(counted.reduce((a, c) => a + (c.pct ?? 0), 0) / counted.length)
-    : null;
-
   const step = (by: number) => {
     const d = new Date(y, m - 1 + by, 1);
     setMonth(`${d.getFullYear()}-${two(d.getMonth() + 1)}`);
@@ -68,7 +57,7 @@ export default function MonthInk({
         onClick={() => step(by)}
         disabled={off}
         aria-label={by < 0 ? "Previous month" : "Next month"}
-        className="tap flex h-6 w-6 items-center justify-center text-[20px] leading-none disabled:opacity-20"
+        className="tap flex h-7 w-7 items-center justify-center text-[22px] leading-none disabled:opacity-0"
       >
         {by < 0 ? "‹" : "›"}
       </button>
@@ -76,63 +65,50 @@ export default function MonthInk({
   };
 
   return (
-    <div className="month-ink shrink-0 pt-3">
-      <div className="flex items-baseline justify-between">
-        <div className="flex items-center gap-1">
-          {arrow(-1)}
-          <span className="min-w-[92px] text-center text-[18px] font-bold leading-none">
-            {MONTHS[m - 1]}
-          </span>
-          {arrow(1)}
-        </div>
-        {average !== null && (
-          <span className="text-[13.5px] text-[var(--paper-muted)]">
-            {average}% of non-negotiables
-          </span>
-        )}
+    <div className="month-ink shrink-0">
+      <div className="flex items-center justify-between">
+        {arrow(-1)}
+        <span className="month-name fancy">{MONTHS[m - 1]}</span>
+        {arrow(1)}
       </div>
-      <div className="mt-1.5 grid grid-cols-7 gap-x-1.5 gap-y-1">
+      <div className="month-grid">
         {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
-          <span
-            key={i}
-            className="text-center text-[12px] leading-4 text-[var(--paper-muted)]"
-          >
+          <span key={i} className="month-head">
             {d}
           </span>
         ))}
         {Array.from({ length: lead }, (_, i) => (
           <span key={`gap-${i}`} />
         ))}
-        {cells.map((c) => {
-          const off = c.key < first || c.key > last;
+        {Array.from({ length: days }, (_, i) => {
+          const key = `${month}-${two(i + 1)}`;
+          const written = key <= today && (data.days[key] || key === today);
+          const pct = written ? dayProgress(getDay(key)).pct : null;
           return (
             <button
-              key={c.key}
+              key={key}
               type="button"
-              disabled={off}
+              disabled={key < first || key > last}
               onClick={() => {
-                if (c.key === date) return;
+                if (key === date) return;
                 sfx.tap();
-                onPick(c.key);
+                onPick(key);
               }}
-              aria-label={`${c.n} ${MONTHS[m - 1]}${c.pct === null ? "" : `, ${c.pct}% done`}`}
-              aria-current={c.key === date ? "date" : undefined}
+              aria-label={`${i + 1} ${MONTHS[m - 1]}${pct === null ? "" : `, ${pct}% done`}`}
+              aria-current={key === date ? "date" : undefined}
               className={cn(
                 "month-day tap",
-                c.key === date && "month-day-here",
-                c.key === today && "month-day-today",
-                (c.pct ?? 0) >= 60 && "month-day-full",
+                key === date && "month-day-here",
+                key === today && "month-day-today",
+                (pct ?? 0) >= 55 && "month-day-full",
               )}
               style={
                 {
-                  "--fill":
-                    c.pct === null || c.pct === 0
-                      ? 0
-                      : 0.14 + (c.pct / 100) * 0.86,
+                  "--fill": pct ? 0.16 + (pct / 100) * 0.84 : 0,
                 } as React.CSSProperties
               }
             >
-              <span className="relative">{c.n}</span>
+              <span className="relative">{i + 1}</span>
             </button>
           );
         })}

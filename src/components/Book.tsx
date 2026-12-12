@@ -9,8 +9,8 @@ import { dayProgress } from "@/lib/model";
 import { haptic, playAllDone } from "@/lib/sounds";
 import { loadSfx, setSfxOn, sfx } from "@/lib/sfx";
 import { cn } from "@/lib/cn";
-import { ChevronIcon, MoreIcon, PlusIcon } from "./Icons";
-import InkBox from "./InkBox";
+import { ChevronIcon, PlusIcon } from "./Icons";
+import InkBox, { InkRing } from "./InkBox";
 import MonthInk from "./MonthInk";
 import Sheet from "./Sheet";
 import TodoSettings from "./TodoSettings";
@@ -43,6 +43,12 @@ const WEEKDAYS = [
 const SHORT_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /** The time a to-do was ticked (only ever called from a tap). */
 const stamp = () => Date.now();
+
+/** A name typed all in capitals is unreadable in a joined hand: write it as words. */
+const inHand = (s: string) =>
+  s === s.toUpperCase() && /[A-Z]{3}/.test(s)
+    ? s.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase())
+    : s;
 
 /** A computer screen (or an iPad sideways) shows both pages at once; a phone shows one page at a time. */
 export function useWide(): boolean {
@@ -374,7 +380,6 @@ function DayPage({
   const day = getDay(date);
   const d = parseKey(date);
   const picker = useRef<HTMLInputElement>(null);
-  const [rating, setRating] = useState(false);
 
   const pick = () => {
     const el = picker.current;
@@ -387,81 +392,58 @@ function DayPage({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-7 sm:px-8 sm:pt-8">
-      <header className="flex shrink-0 items-start justify-between gap-4">
-        <button
-          type="button"
-          onClick={pick}
-          className="relative text-left"
-          aria-label="Go to a day"
-        >
-          <div className="text-[34px] font-bold leading-none tracking-[-0.04em]">
-            {WEEKDAYS[d.getDay()]}
-          </div>
-          <div className="mt-2 font-mono text-[12.5px] text-[var(--paper-muted)]">
-            {d.getDate()} {MONTHS[d.getMonth()]} {d.getFullYear()}
-          </div>
-          <input
-            ref={picker}
-            type="date"
-            value={date}
-            min={first}
-            max={last}
-            onChange={(e) => onPick(e.target.value)}
-            tabIndex={-1}
-            aria-hidden
-            className="pointer-events-none absolute inset-0 opacity-0"
-          />
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            sfx.tap();
-            onMore();
-          }}
-          aria-label="More"
-          className="tap -mr-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--paper-muted)]"
-        >
-          <MoreIcon width={20} height={20} />
-        </button>
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-6 sm:px-8 sm:pt-3">
+      <header className="flex shrink-0 items-start justify-between gap-2">
+        <div className="min-w-0 pt-1">
+          <button
+            type="button"
+            onClick={pick}
+            className="relative block text-left"
+            aria-label="Go to a day"
+          >
+            <div className="day-name fancy">{WEEKDAYS[d.getDay()]}</div>
+            <div className="day-date">
+              {d.getDate()} {MONTHS[d.getMonth()]} {d.getFullYear()}
+            </div>
+            <input
+              ref={picker}
+              type="date"
+              value={date}
+              min={first}
+              max={last}
+              onChange={(e) => onPick(e.target.value)}
+              tabIndex={-1}
+              aria-hidden
+              className="pointer-events-none absolute inset-0 opacity-0"
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              sfx.tap();
+              onMore();
+            }}
+            className="ink-link tap mt-3"
+          >
+            more
+          </button>
+        </div>
+        <MonthInk
+          key={date.slice(0, 7)}
+          date={date}
+          first={first}
+          last={last}
+          onPick={onPick}
+        />
       </header>
 
-      <div className="mt-6 grid shrink-0 grid-cols-2 gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            sfx.tap();
-            setRating((r) => !r);
-          }}
-          aria-expanded={rating}
-          className="stat tap relative flex h-[84px] flex-col justify-between rounded-[14px] border-[1.5px] border-[var(--paper-line)] px-4 py-3 text-left"
-        >
-          <span className="text-[12.5px] text-[var(--paper-muted)]">
-            Rating
-          </span>
-          <span className="flex items-baseline gap-1 tabular-nums">
-            <span
-              className={cn(
-                "text-[30px] font-bold leading-none tracking-[-0.03em]",
-                !day.ratings.day && "text-[var(--paper-faint)]",
-              )}
-            >
-              {day.ratings.day || "–"}
-            </span>
-            <span className="text-[14px] text-[var(--paper-muted)]">/10</span>
-          </span>
-          {typeof claude === "number" && (
-            <span className="absolute right-3.5 top-3 font-mono text-[11px] text-[var(--paper-muted)]">
-              Claude {claude.toFixed(2)}
-            </span>
-          )}
-        </button>
-        <Sleep key={date} date={date} value={day.sleep} />
-      </div>
+      <div className="page-rule" />
 
-      {rating && (
+      {/* a printed scale, with the day's mark ringed in pen */}
+      <div className="entry">
+        <span className="entry-label fancy">Rating</span>
         <div
-          className="mt-3 grid shrink-0 grid-cols-10 gap-1"
+          className="flex flex-1 justify-between"
           role="radiogroup"
           aria-label="Rate the day"
         >
@@ -478,29 +460,23 @@ function DayPage({
                 }));
                 haptic(8);
                 sfx.tick();
-                setRating(false);
               }}
-              className={cn(
-                "tap flex aspect-square items-center justify-center rounded-full text-[14px] font-semibold tabular-nums",
-                day.ratings.day === n
-                  ? "bg-[var(--accent)] text-[var(--on-accent)]"
-                  : "border border-[var(--paper-line)]",
-              )}
+              className="rate tap"
             >
               {n}
+              {day.ratings.day === n && <InkRing />}
             </button>
           ))}
         </div>
+      </div>
+      {typeof claude === "number" && (
+        <div className="shrink-0 text-right text-[14px] text-[var(--paper-muted)]">
+          Claude gave it {claude.toFixed(2)}
+        </div>
       )}
+      <Sleep key={`sleep-${date}`} date={date} value={day.sleep} />
 
-      <Journal key={date} date={date} />
-      <MonthInk
-        key={date.slice(0, 7)}
-        date={date}
-        first={first}
-        last={last}
-        onPick={onPick}
-      />
+      <Journal key={`journal-${date}`} date={date} />
     </div>
   );
 }
@@ -525,10 +501,8 @@ function Sleep({ date, value }: { date: string; value?: number }) {
     setText(next === undefined ? "" : String(next));
   };
   return (
-    <label className="stat relative flex h-[84px] cursor-text flex-col justify-between rounded-[14px] border-[1.5px] border-[var(--paper-line)] px-4 py-3">
-      <span className="text-[12.5px] text-[var(--paper-muted)]">
-        Sleep last night
-      </span>
+    <label className="entry cursor-text">
+      <span className="entry-label fancy">Sleep</span>
       <input
         value={text}
         onChange={(e) => {
@@ -546,10 +520,10 @@ function Sleep({ date, value }: { date: string; value?: number }) {
           e.key === "Enter" && (e.target as HTMLInputElement).blur()
         }
         inputMode="numeric"
-        placeholder="–"
         aria-label="Sleep score last night"
-        className="w-full bg-transparent text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums outline-none placeholder:text-[var(--paper-faint)]"
+        className="sleep-line"
       />
+      <span className="entry-note">last night</span>
     </label>
   );
 }
@@ -606,7 +580,7 @@ function Journal({ date }: { date: string }) {
       }}
       aria-label="Journal"
       spellCheck
-      className="ruled mt-6 min-h-[130px] w-full flex-1 resize-none bg-transparent pb-2 text-[16.5px] text-[var(--paper-ink)] outline-none"
+      className="ruled mt-3 min-h-[160px] w-full flex-1 resize-none bg-transparent pb-2 text-[16.5px] text-[var(--paper-ink)] outline-none"
     />
   );
 }
@@ -679,7 +653,8 @@ function ListsPage({
   return (
     <div
       className={cn(
-        "flex min-h-0 flex-1 flex-col px-6 pt-7 sm:px-8 sm:pt-8",
+        "flex min-h-0 flex-1 flex-col px-6 pt-7 sm:px-8",
+        fit ? "sm:pt-2" : "sm:pt-8",
         fit ? "overflow-hidden" : "overflow-y-auto",
       )}
     >
@@ -691,18 +666,16 @@ function ListsPage({
               {MONTHS[d.getMonth()].slice(0, 3)}
             </div>
           )}
-          <h2 className="text-[22px] font-bold leading-none tracking-[-0.035em]">
-            Non-negotiables
-          </h2>
+          <h2 className="section-title fancy">Non-negotiables</h2>
         </div>
         <span className="font-mono text-[12.5px] tabular-nums text-[var(--paper-muted)]">
-          {done}/{total}
+          {done} of {total}
         </span>
       </header>
 
       <ul
         className={cn(
-          "mt-4 border-t border-[var(--paper-line)]",
+          "mt-2 border-t border-[var(--paper-line)]",
           fit ? "flex min-h-0 flex-col overflow-y-auto" : "shrink-0",
         )}
         style={fit ? { flex: "0 1 auto" } : undefined}
@@ -712,7 +685,7 @@ function ListsPage({
             key={h.id}
             className={cn(
               "border-b border-[var(--paper-line)]",
-              fit && "habit-row flex h-[31px] shrink-0",
+              fit && "habit-row flex h-[30px] shrink-0",
             )}
           >
             <button
@@ -727,14 +700,9 @@ function ListsPage({
             >
               <InkBox done={h.done} size={20} />
               <span
-                className={cn(
-                  "habit-name min-w-0 flex-1 truncate text-[15px] font-medium tracking-[-0.01em] transition-colors",
-                  h.done
-                    ? "line-through decoration-[var(--accent)] decoration-2"
-                    : "",
-                )}
+                className={cn("habit-name min-w-0 flex-1 truncate text-[15px]")}
               >
-                {h.name}
+                {inHand(h.name)}
               </span>
             </button>
           </li>
@@ -742,10 +710,8 @@ function ListsPage({
       </ul>
 
       <div className="flex shrink-0 flex-col">
-        <div className="mt-6 flex shrink-0 items-end justify-between gap-4">
-          <h2 className="text-[22px] font-bold leading-none tracking-[-0.035em]">
-            To do
-          </h2>
+        <div className="mt-4 flex shrink-0 items-end justify-between gap-4">
+          <h2 className="section-title fancy">To do</h2>
           <div className="flex items-center gap-3">
             {left > 0 && (
               <span className="font-mono text-[12.5px] tabular-nums text-[var(--paper-muted)]">
@@ -767,8 +733,8 @@ function ListsPage({
 
         <ul
           className={cn(
-            "mt-4 border-t border-[var(--paper-line)]",
-            fit && "max-h-[180px] overflow-y-auto",
+            "mt-1 border-t border-[var(--paper-line)]",
+            fit && "max-h-[150px] overflow-y-auto",
           )}
         >
           {todos.map((t) => (
@@ -777,7 +743,7 @@ function ListsPage({
                 type="button"
                 onClick={() => toggleTodo(t.id, Boolean(t.done))}
                 aria-pressed={Boolean(t.done)}
-                className="tap flex min-h-[38px] w-full items-center gap-3 py-1.5 text-left"
+                className="tap flex min-h-[34px] w-full items-center gap-3 py-0.5 text-left"
               >
                 <InkBox done={Boolean(t.done)} size={20} />
                 <span
@@ -804,7 +770,7 @@ function ListsPage({
                   e.preventDefault();
                   add();
                 }}
-                className="flex h-[40px] items-center gap-3"
+                className="flex h-[34px] items-center gap-3"
               >
                 <PlusIcon
                   width={17}
