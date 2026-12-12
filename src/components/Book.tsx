@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useHub } from "@/lib/hub/store";
-import { todoLists, uid } from "@/lib/hub/model";
+import { todoLists, uid, MAX_TODOS } from "@/lib/hub/model";
 import { addDays, parseKey } from "@/lib/dates";
 import { dayProgress } from "@/lib/model";
 import {
@@ -585,7 +585,9 @@ function Sleep({ date, value }: { date: string; value?: number }) {
   };
   return (
     <label className="relative flex h-[84px] cursor-text flex-col justify-between rounded-[14px] border-[1.5px] border-[var(--paper-line)] px-4 py-3">
-      <span className="text-[12.5px] text-[var(--paper-muted)]">Sleep last night</span>
+      <span className="text-[12.5px] text-[var(--paper-muted)]">
+        Sleep last night
+      </span>
       <input
         value={text}
         onChange={(e) => setText(e.target.value.replace(/\D/g, "").slice(0, 3))}
@@ -720,7 +722,7 @@ function ListsPage({
   };
   const add = () => {
     const t = text.trim();
-    if (!t) return;
+    if (!t || todos.length >= MAX_TODOS) return;
     hub.write(`todos/${uid()}`, { text: t, at: Date.now(), when: "day", date });
     setText("");
   };
@@ -800,10 +802,7 @@ function ListsPage({
         ))}
       </ul>
 
-      <div
-        className={cn("flex min-h-0 flex-col", !fit && "shrink-0")}
-        style={fit ? { flex: "1 1 0", minHeight: 150 } : undefined}
-      >
+      <div className="flex shrink-0 flex-col">
         <div className="mt-6 flex shrink-0 items-end justify-between gap-4">
           <h2 className="text-[22px] font-bold leading-none tracking-[-0.035em]">
             To do
@@ -827,7 +826,7 @@ function ListsPage({
         <ul
           className={cn(
             "mt-4 border-t border-[var(--paper-line)]",
-            fit && "min-h-0 overflow-y-auto",
+            fit && "max-h-[180px] overflow-y-auto",
           )}
         >
           {todos.map((t) => (
@@ -865,7 +864,7 @@ function ListsPage({
               </button>
             </li>
           ))}
-          {date >= today && (
+          {date >= today && todos.length < MAX_TODOS && (
             <li className="sticky bottom-0 border-b border-[var(--paper-line)] bg-[var(--paper)]">
               <form
                 onSubmit={(e) => {

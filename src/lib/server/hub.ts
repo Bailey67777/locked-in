@@ -119,7 +119,7 @@ const DATA_KEY = process.env.NEXT_PUBLIC_DATA_KEY || "default";
 /** The only places the connector may read. */
 const READABLE = /^(hub\/(settings|days|stares|grades|todos|ratings|goy|whoop|plan)(\/|$)|hub\/photos\/\d{4}-\d{2}-\d{2}$|settings\/habits$|days\/\d{4}-\d{2}-\d{2}\/habits$)/;
 /** The only places it may write, each a specific child (never a whole parent). */
-const WRITABLE = /^hub\/(days\/\d{4}-\d{2}-\d{2}\/claude|plan\/rules\/[^/]+|plan\/days\/\d{4}-\d{2}-\d{2}\/[^/]+|grades\/[^/]+|todos\/[^/]+(\/done)?|settings\/exams\/[^/]+|ratings\/\d{4}-\d{2}-\d{2})$/;
+const WRITABLE = /^hub\/(days\/\d{4}-\d{2}-\d{2}\/claude|plan\/rules\/[^/]+|plan\/days\/\d{4}-\d{2}-\d{2}\/[^/]+|grades\/[^/]+|todos\/[^/]+\/done|settings\/exams\/[^/]+|ratings\/\d{4}-\d{2}-\d{2})$/;
 
 export function allowed(method: "GET" | "PUT" | "PATCH" | "DELETE", path: string): boolean {
   if (path.split("/").some((part) => !part || part === "." || part === "..")) return false;
@@ -461,7 +461,6 @@ export function renderProgress({ today, days, data, records, defs }: ProgressInp
 
 const DATE_SCHEMA = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "YYYY-MM-DD, Europe/London. Defaults to today." };
 const SUBJECT_SCHEMA = { type: "string", enum: SUBJECT_IDS, description: "maths includes Further Maths; econ is Economics." };
-const WHEN = ["today", "tomorrow", "later"];
 
 type ToolDef = {
   name: string;
@@ -583,16 +582,6 @@ export const TOOLS: ToolDef[] = [
     ["id"],
   ),
   tool("list_todos", "Read to-dos", "Hugo's three to-do lists (today, tomorrow, for a while) with the id each item needs for complete_todo.", {}, [], { readOnly: true }),
-  tool(
-    "add_todo",
-    "Add a to-do",
-    "Add a to-do. Use it when Hugo asks to be reminded of something.",
-    {
-      text: { type: "string", maxLength: 300, description: "The to-do, short and in his words." },
-      when: { type: "string", enum: WHEN, description: "today, tomorrow, or later (the undated \"for a while\" list)." },
-    },
-    ["text", "when"],
-  ),
   tool(
     "complete_todo",
     "Tick a to-do",
@@ -780,17 +769,6 @@ async function listTodos(args: Args, { db, today }: Ctx): Promise<string> {
   return [`# To-dos on ${dayLabel(today)}`, "", ...renderTodos(londonTodoLists(data.todos, today), today)].join("\n");
 }
 
-async function addTodo(args: Args, { db, now, today }: Ctx): Promise<string> {
-  only(args, ["text", "when"]);
-  const text = oneLine(textArg(args, "text", 300));
-  const when = args.when;
-  if (typeof when !== "string" || !WHEN.includes(when)) throw new ToolError(`when must be one of: ${WHEN.join(", ")}.`);
-  const id = uid();
-  if (when === "later") await db.put(`hub/todos/${id}`, { text, when: "later", at: now });
-  else await db.put(`hub/todos/${id}`, { text, when: "day", date: when === "today" ? today : addDays(today, 1), at: now });
-  return `Added to ${when === "later" ? "the for-a-while list" : when}: "${text}" (id ${id}).`;
-}
-
 async function completeTodo(args: Args, { db, now }: Ctx): Promise<string> {
   only(args, ["id", "done"]);
   const id = typeof args.id === "string" ? args.id.trim() : "";
@@ -923,7 +901,6 @@ const HANDLERS = new Map<string, (args: Args, ctx: Ctx) => Promise<string>>([
   ["set_plan_task", setPlanTask],
   ["remove_plan_task", removePlanTask],
   ["list_todos", listTodos],
-  ["add_todo", addTodo],
   ["complete_todo", completeTodo],
 ]);
 

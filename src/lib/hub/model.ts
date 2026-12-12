@@ -315,6 +315,9 @@ export type TodoLists = { today: TodoWithId[]; tomorrow: TodoWithId[]; later: To
  * plus whatever was ticked today. Tomorrow: everything dated after today. For a while: the undated list. A ticked
  * item stays on its list, greyed, until the end of the day it was ticked.
  */
+/** A day holds three to-dos at most, so he has to choose. The "for a while" list is not capped. */
+export const MAX_TODOS = 3;
+
 export function todoLists(todos: Record<string, Todo>, today: string): TodoLists {
   const [from, to] = dayBounds(today);
   const tickedToday = (t: Todo) => Boolean(t.done && t.done >= from && t.done < to);

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useHub } from "@/lib/hub/store";
-import { uid } from "@/lib/hub/model";
+import { MAX_TODOS, todoLists, uid } from "@/lib/hub/model";
 import { addDays, formatDayMonth } from "@/lib/dates";
 import { cn } from "@/lib/cn";
 import { CloseIcon } from "./Icons";
@@ -21,9 +21,11 @@ export default function TodoSettings() {
   const [when, setWhen] = useState<When>("today");
   const tomorrow = addDays(today, 1);
 
+  const full = when !== "later" && todoLists(data.todos, today)[when].length >= MAX_TODOS;
+
   const add = () => {
     const t = text.trim();
-    if (!t) return;
+    if (!t || full) return;
     write(`todos/${uid()}`, { text: t, at: Date.now(), ...(when === "later" ? { when: "later" } : { when: "day", date: when === "today" ? today : tomorrow }) });
     setText("");
   };
@@ -45,7 +47,7 @@ export default function TodoSettings() {
       >
         <div className="flex gap-2">
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a to-do" enterKeyHint="done" className="field min-w-0 flex-1" aria-label="New to-do" />
-          <button type="submit" className="btn h-auto px-5" disabled={!text.trim()}>
+          <button type="submit" className="btn h-auto px-5" disabled={!text.trim() || full}>
             Add
           </button>
         </div>
@@ -56,6 +58,7 @@ export default function TodoSettings() {
             </button>
           ))}
         </div>
+        {full && <p className="mt-2 px-1 text-[13px] text-muted">That day already has {MAX_TODOS}.</p>}
       </form>
       {open.length > 0 && (
         <ul className="mt-3 divide-y divide-line border-y border-line">

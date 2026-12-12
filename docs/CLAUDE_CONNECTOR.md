@@ -45,7 +45,6 @@ Dates are `YYYY-MM-DD` and "today" is the date in London. Subjects are `maths` (
 | `add_grade` | Records a grade (A* to U) for a subject, with an optional label and mark. |
 | `set_exam` | Adds an exam or changes its date, matched by title. Leaving the date out removes it. |
 | `list_todos` | Reads the three to-do lists: today, tomorrow, for a while. |
-| `add_todo` | Adds a to-do for today, tomorrow or later. |
 | `complete_todo` | Ticks a to-do off, or unticks it. |
 
 ## For whoever maintains it
