@@ -41,6 +41,8 @@ export default function Tome({
   onNext,
   onToday,
   onShut,
+  closing,
+  onRandom,
 }: {
   date: string;
   left: React.ReactNode;
@@ -56,9 +58,12 @@ export default function Tome({
   onNext: () => void;
   onToday?: () => void;
   onShut: () => void;
+  closing: boolean;
+  onRandom: () => void;
 }) {
   const scale = useScale();
   const shut = closed && !opening;
+  const swinging = opening || closing;
 
   return (
     <div className="lawn fixed inset-0 overflow-hidden">
@@ -73,14 +78,20 @@ export default function Tome({
       >
         {/* the open book, with the writing on it (only its right half shows while the cover swings away) */}
         {!shut && (
-          <div className={cn("absolute inset-0", opening && "bk-slide-in")}>
+          <div
+            className={cn(
+              "absolute inset-0",
+              opening && "bk-slide-in",
+              closing && "bk-slide-out",
+            )}
+          >
             <img
               src="/book/open.webp"
               alt=""
               draggable={false}
               className="pointer-events-none absolute inset-0 h-full w-full select-none"
             />
-            {!opening && (
+            {!swinging && (
               <div
                 key={`l-${date}`}
                 className={cn(
@@ -143,7 +154,7 @@ export default function Tome({
         )}
 
         {/* the shut book, and its cover swinging open on the spine */}
-        {closed && (
+        {(closed || closing) && (
           <>
             <img
               src="/book/closed.webp"
@@ -152,11 +163,15 @@ export default function Tome({
               className={cn(
                 "bk-closed pointer-events-none absolute top-0 select-none",
                 opening && "bk-closed-away",
+                closing && "bk-closed-back",
               )}
               style={{ left: 320, width: 720, height: H }}
             />
-            {opening ? (
-              <div className="bk-cover" aria-hidden>
+            {swinging ? (
+              <div
+                className={cn("bk-cover", closing && "bk-cover-back")}
+                aria-hidden
+              >
                 <img src="/book/cover.webp" alt="" />
                 <img src="/book/endpaper.webp" alt="" />
               </div>
@@ -165,12 +180,18 @@ export default function Tome({
                 type="button"
                 onClick={onOpen}
                 aria-label="Open the book"
-                autoFocus
                 className="bk-open-button absolute cursor-pointer rounded-[14px]"
                 style={{ left: 360, top: 40, width: 640, height: 830 }}
               />
             )}
           </>
+        )}
+
+        {/* a paper tag tucked into the top of the book */}
+        {!closed && !swinging && (
+          <button type="button" onClick={onRandom} className="bk-tag tap">
+            random entry
+          </button>
         )}
 
         {/* the endpaper settling away to show the first page */}
@@ -185,7 +206,7 @@ export default function Tome({
         )}
       </div>
 
-      {!closed && (
+      {!closed && !closing && (
         <>
           <LawnArrow dir="left" enabled={canPrev} onClick={onPrev} />
           <LawnArrow dir="right" enabled={canNext} onClick={onNext} />

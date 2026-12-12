@@ -947,7 +947,9 @@ input[type="date"]::-webkit-date-and-time-value {
   .cover-opening,
   .bk-cover,
   .bk-slide-in,
+  .bk-slide-out,
   .bk-closed-away,
+  .bk-closed-back,
   .bk-endpaper {
     animation-duration: 0.01s !important;
   }
@@ -987,7 +989,11 @@ input[type="date"]::-webkit-date-and-time-value {
 .bk-closed {
   transition: filter 0.25s;
 }
-.bk-stage:has(.bk-open-button:hover) .bk-closed {
+.bk-open-button:focus-visible {
+  outline: none;
+}
+.bk-stage:has(.bk-open-button:hover) .bk-closed,
+.bk-stage:has(.bk-open-button:focus-visible) .bk-closed {
   filter: brightness(1.1);
 }
 
@@ -1055,6 +1061,39 @@ input[type="date"]::-webkit-date-and-time-value {
   to {
     opacity: 0;
   }
+}
+
+/* shutting: the same swing, backwards */
+.bk-slide-out {
+  animation: bk-slide-in 1.15s cubic-bezier(0.6, 0.05, 0.3, 1) reverse both;
+}
+.bk-closed-back {
+  animation: bk-closed-away 1.15s cubic-bezier(0.6, 0.05, 0.3, 1) reverse both;
+}
+.bk-cover.bk-cover-back {
+  animation: bk-cover 1.15s cubic-bezier(0.6, 0.05, 0.3, 1) reverse both;
+}
+.bk-lawn-back {
+  animation: bk-fade 0.42s ease reverse both;
+}
+
+/* a paper tag tucked into the top of the book, to open it anywhere */
+.bk-tag {
+  position: absolute;
+  left: 118px;
+  top: 4px;
+  z-index: 2;
+  padding: 4px 18px 10px;
+  border-radius: 5px 5px 2px 2px;
+  background: linear-gradient(#f1e9d2, #ddcfaa);
+  box-shadow:
+    0 3px 8px rgba(0, 0, 0, 0.45),
+    inset 0 0 14px rgba(120, 90, 40, 0.18);
+  color: #14110c;
+  font-family: var(--font-fancy), "Snell Roundhand", cursive;
+  font-size: 27px;
+  line-height: 1.2;
+  transform: rotate(-1.5deg);
 }
 .bk-endpaper {
   animation: bk-fade 0.55s 0.05s ease forwards;
@@ -1160,10 +1199,6 @@ input[type="date"]::-webkit-date-and-time-value {
   line-height: 1.05;
   white-space: nowrap;
 }
-.day-date {
-  margin-top: 2px;
-  font-size: 19px;
-}
 .ink-link {
   font-size: 17px;
   color: var(--paper-muted);
@@ -1186,7 +1221,7 @@ input[type="date"]::-webkit-date-and-time-value {
   border-bottom: 1px solid var(--paper-line);
 }
 .entry-label {
-  min-width: 76px;
+  min-width: 138px;
   font-size: 36px;
   line-height: 1;
 }
@@ -1194,14 +1229,23 @@ input[type="date"]::-webkit-date-and-time-value {
   font-size: 17px;
   color: var(--paper-muted);
 }
-.sleep-line {
-  width: 96px;
+.number-line {
+  width: 78px;
   border-bottom: 1.5px dotted rgba(40, 30, 14, 0.55);
   background: transparent;
   text-align: center;
-  font-size: 30px;
-  line-height: 1.2;
+  font-size: 26px;
+  line-height: 1.3;
   outline: none;
+}
+.number-line:focus {
+  border-bottom-color: #1d6a3b;
+}
+.entry-pair {
+  justify-content: space-between;
+}
+.entry-pair .entry-label {
+  min-width: 0;
 }
 .rate {
   position: relative;
@@ -1229,11 +1273,77 @@ input[type="date"]::-webkit-date-and-time-value {
   line-height: 1;
 }
 .paper .habit-name {
-  font-size: 19px;
-  line-height: 30px;
+  font-size: 18px;
+  line-height: 22px;
 }
 .paper .todo-text {
   font-size: 19px;
+}
+
+/* the non-negotiables in two columns, filling their half of the page */
+.habit-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 18px;
+}
+.habit-row > button {
+  min-width: 0;
+}
+
+/* the to-dos, written straight onto their lines */
+.list-title {
+  margin-top: 8px;
+  font-size: 30px;
+  line-height: 1.1;
+}
+.todo-line {
+  display: flex;
+  min-height: 33px;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--paper-line);
+}
+.todo-line input {
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  outline: none;
+}
+.todo-line input::placeholder {
+  color: rgba(40, 30, 14, 0.32);
+}
+.todo-line:focus-within {
+  border-bottom-color: #1d6a3b;
+}
+.todo-done {
+  color: var(--paper-muted);
+  text-decoration: line-through;
+  text-decoration-color: #1d6a3b;
+  text-decoration-thickness: 1.6px;
+}
+.new-mark {
+  width: 19px;
+  flex-shrink: 0;
+  text-align: center;
+  font-size: 21px;
+  color: var(--paper-muted);
+}
+.todo-cross {
+  flex-shrink: 0;
+  padding: 6px;
+  color: var(--paper-muted);
+  opacity: 0;
+}
+.todo-line:hover .todo-cross,
+.todo-line:focus-within .todo-cross,
+.todo-cross:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .todo-cross {
+    opacity: 0.45;
+  }
 }
 .paper .ruled {
   font-size: 22px;
@@ -1317,8 +1427,8 @@ input[type="date"]::-webkit-date-and-time-value {
   font-size: 13px;
 }
 .bk-stage .habit-name {
-  font-size: 21.5px;
-  line-height: 30px;
+  font-size: 19px;
+  line-height: 21px;
 }
 .bk-stage .todo-text {
   font-size: 21px;
@@ -1342,11 +1452,18 @@ input[type="date"]::-webkit-date-and-time-value {
     gap: 8px;
   }
   .entry-label {
-    min-width: 62px;
-    font-size: 29px;
+    min-width: 98px;
+    font-size: 27px;
   }
   .rate {
-    width: 22px;
-    font-size: 18px;
+    width: 19px;
+    font-size: 17px;
+  }
+  .number-line {
+    width: 56px;
+    font-size: 22px;
+  }
+  .entry-note {
+    display: none;
   }
 }

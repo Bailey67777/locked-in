@@ -141,18 +141,24 @@ function stroke(name: "write" | "erase", gain: number, dur: number) {
 }
 
 export const sfx = {
-  /** The cover: leather taken in the hand, a creak, the first leaves, and the board landing on the grass. */
+  /** The cover: leather taken in the hand, the first leaves, and the board landing softly on the grass. */
   open() {
-    play("leather", { gain: 0.9 });
-    play("creak", { at: 0.08, gain: 0.22, rate: 0.9 });
-    play("flip1", { at: 0.42, gain: 0.55 });
-    play("land", { at: 1.0, gain: 0.42, tone: 2600, rate: 0.85 });
+    play("leather", { gain: 0.75 });
+    play("creak", { at: 0.1, gain: 0.05, rate: 0.8, tone: 1400 });
+    play("cloth", { at: 0.25, gain: 0.3, rate: 0.75 });
+    play("flip1", { at: 0.45, gain: 0.6 });
+    play("flip3", { at: 0.62, gain: 0.3, rate: 0.85 });
+    play("land", { at: 1.02, gain: 0.4, tone: 1800, rate: 0.8 });
   },
-  /** Shutting it: leaves, leather and the clap. */
+  /** Shutting it, timed to the swing: the board lifts, the leaves settle, then one deep, padded thud. */
   shut() {
-    play("flip2", { gain: 0.6 });
-    play("close", { at: 0.14, gain: 0.75, rate: 0.9 });
-    play("leather", { at: 0.16, gain: 0.4 });
+    play("leather", { gain: 0.45, rate: 0.9 });
+    play("flip2", { at: 0.18, gain: 0.45 });
+    play("flip3", { at: 0.34, gain: 0.3, rate: 0.8 });
+    play("cloth", { at: 0.55, gain: 0.3, rate: 0.7 });
+    play("close", { at: 0.98, gain: 0.9, rate: 0.68, tone: 2200 });
+    play("land", { at: 1.0, gain: 0.75, rate: 0.6, tone: 900 });
+    play("cloth", { at: 1.06, gain: 0.14, rate: 0.9, dur: 0.25 });
   },
   /** A leaf going over. */
   flip() {

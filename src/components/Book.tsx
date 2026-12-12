@@ -3,34 +3,18 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useHub } from "@/lib/hub/store";
-import { todoLists, uid, MAX_TODOS } from "@/lib/hub/model";
+import { todoLists, uid, MAX_TODOS, type TodoWithId } from "@/lib/hub/model";
 import { addDays, parseKey } from "@/lib/dates";
-import { dayProgress } from "@/lib/model";
+import { dayHasEntry, dayProgress } from "@/lib/model";
 import { haptic, playAllDone } from "@/lib/sounds";
 import { loadSfx, setSfxOn, sfx } from "@/lib/sfx";
 import { cn } from "@/lib/cn";
-import { ChevronIcon, PlusIcon } from "./Icons";
+import { ChevronIcon, CloseIcon } from "./Icons";
 import InkBox, { InkRing } from "./InkBox";
 import MonthInk from "./MonthInk";
-import Sheet from "./Sheet";
-import TodoSettings from "./TodoSettings";
 import Tome from "./Tome";
 
 const OPEN_KEY = "locked-in:book-open";
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 const WEEKDAYS = [
   "Sunday",
   "Monday",
@@ -43,6 +27,7 @@ const WEEKDAYS = [
 const SHORT_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /** The time a to-do was ticked (only ever called from a tap). */
 const stamp = () => Date.now();
+const anyOf = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
 /** A name typed all in capitals is unreadable in a joined hand: write it as words. */
 const inHand = (s: string) =>
@@ -86,6 +71,7 @@ export default function Book({
     }
   });
   const [opening, setOpening] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [justOpened, setJustOpened] = useState(false);
   const [date, setDate] = useState(today);
   const [side, setSide] = useState<0 | 1>(0); // a phone shows one page: 0 the day, 1 habits and to-dos
@@ -133,15 +119,20 @@ export default function Book({
   };
 
   const shut = () => {
-    sfx.shut();
-    setClosed(true);
+    if (closing) return;
+    setClosing(true);
     setJustOpened(false);
     setTurn(null);
-    try {
-      sessionStorage.removeItem(OPEN_KEY);
-    } catch {
-      /* ignore */
-    }
+    sfx.shut();
+    window.setTimeout(() => {
+      setClosed(true);
+      setClosing(false);
+      try {
+        sessionStorage.removeItem(OPEN_KEY);
+      } catch {
+        /* ignore */
+      }
+    }, wide ? 1150 : 420);
   };
 
   const go = (d: string, s: 0 | 1, dir: "fwd" | "back") => {
@@ -167,6 +158,14 @@ export default function Book({
     if (!d || d === date) return;
     const clamped = d < first ? first : d > last ? last : d;
     go(clamped, 0, clamped > date ? "fwd" : "back");
+  };
+
+  // Open the book anywhere: some other day that has something written in it.
+  const random = () => {
+    const written = Object.keys(data.days).filter(
+      (k) => k !== date && k <= today && dayHasEntry(data.days[k]),
+    );
+    if (written.length) jump(anyOf(written));
   };
 
   // Arrow keys turn the pages (not while writing).
@@ -241,10 +240,11 @@ export default function Book({
       last={last}
       onPick={jump}
       onMore={onMore}
+      onRandom={wide ? undefined : random}
     />
   );
   const right = (
-    <ListsPage key={date} date={date} showDate={!wide} fit={wide} />
+    <ListsPage key={date} date={date} showDay={!wide} fit={wide} />
   );
   const turnClass =
     turn === "fwd" ? "turn-fwd" : turn === "back" ? "turn-back" : undefined;
@@ -265,6 +265,8 @@ export default function Book({
         onPrev={prev}
         onNext={next}
         onShut={shut}
+        closing={closing}
+        onRandom={random}
         onToday={
           isToday
             ? undefined
@@ -338,11 +340,12 @@ export default function Book({
       </div>
 
       {/* shut: the same blue book, on the same lawn */}
-      {closed && (
+      {(closed || closing) && (
         <div
           className={cn(
             "lawn fixed inset-0 z-20 flex items-center justify-center",
             opening && "bk-lawn-away",
+            closing && "bk-lawn-back",
           )}
         >
           <button
@@ -368,12 +371,14 @@ function DayPage({
   last,
   onPick,
   onMore,
+  onRandom,
 }: {
   date: string;
   first: string;
   last: string;
   onPick: (d: string) => void;
   onMore: () => void;
+  onRandom?: () => void;
 }) {
   const { getDay, updateDay } = useStore();
   const claude = useHub().data.ratings[date]?.score;
@@ -402,9 +407,6 @@ function DayPage({
             aria-label="Go to a day"
           >
             <div className="day-name fancy">{WEEKDAYS[d.getDay()]}</div>
-            <div className="day-date">
-              {d.getDate()} {MONTHS[d.getMonth()]} {d.getFullYear()}
-            </div>
             <input
               ref={picker}
               type="date"
@@ -427,6 +429,15 @@ function DayPage({
           >
             more
           </button>
+          {onRandom && (
+            <button
+              type="button"
+              onClick={onRandom}
+              className="ink-link tap mt-2 block"
+            >
+              random entry
+            </button>
+          )}
         </div>
         <MonthInk
           key={date.slice(0, 7)}
@@ -439,51 +450,111 @@ function DayPage({
 
       <div className="page-rule" />
 
-      {/* a printed scale, with the day's mark ringed in pen */}
-      <div className="entry">
-        <span className="entry-label fancy">Rating</span>
-        <div
-          className="flex flex-1 justify-between"
-          role="radiogroup"
-          aria-label="Rate the day"
-        >
-          {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-            <button
-              key={n}
-              type="button"
-              role="radio"
-              aria-checked={day.ratings.day === n}
-              onClick={() => {
-                updateDay(date, (x) => ({
-                  ...x,
-                  ratings: { ...x.ratings, day: x.ratings.day === n ? 0 : n },
-                }));
-                haptic(8);
-                sfx.tick();
-              }}
-              className="rate tap"
-            >
-              {n}
-              {day.ratings.day === n && <InkRing />}
-            </button>
-          ))}
-        </div>
+      {/* printed scales, with the day's marks ringed in pen */}
+      <Scale
+        label="Day"
+        name="Rate the day"
+        value={day.ratings.day}
+        onPick={(n) =>
+          updateDay(date, (x) => ({ ...x, ratings: { ...x.ratings, day: n } }))
+        }
+      />
+      <Scale
+        label="Happiness"
+        name="Happiness"
+        value={day.ratings.happy}
+        onPick={(n) =>
+          updateDay(date, (x) => ({ ...x, ratings: { ...x.ratings, happy: n } }))
+        }
+      />
+      <div className="entry entry-pair">
+        <NumberEntry
+          key={`steps-${date}`}
+          label="Steps"
+          note="of 10,000"
+          aria="Steps, out of 10,000"
+          max={100000}
+          value={day.steps}
+          onSave={(n) => updateDay(date, (x) => ({ ...x, steps: n }))}
+        />
+        <NumberEntry
+          key={`sleep-${date}`}
+          label="Sleep"
+          aria="Sleep score last night"
+          max={100}
+          value={day.sleep}
+          onSave={(n) => updateDay(date, (x) => ({ ...x, sleep: n }))}
+        />
       </div>
       {typeof claude === "number" && (
         <div className="shrink-0 text-right text-[14px] text-[var(--paper-muted)]">
           Claude gave it {claude.toFixed(2)}
         </div>
       )}
-      <Sleep key={`sleep-${date}`} date={date} value={day.sleep} />
 
       <Journal key={`journal-${date}`} date={date} />
     </div>
   );
 }
 
-/** Last night's sleep score, typed in. Saved when you leave the box. */
-function Sleep({ date, value }: { date: string; value?: number }) {
-  const { updateDay } = useStore();
+/** One to ten, printed, with the chosen number ringed. Tap it again to rub the ring out. */
+function Scale({
+  label,
+  name,
+  value,
+  onPick,
+}: {
+  label: string;
+  name: string;
+  value: number;
+  onPick: (n: number) => void;
+}) {
+  return (
+    <div className="entry">
+      <span className="entry-label fancy">{label}</span>
+      <div
+        className="flex flex-1 justify-between"
+        role="radiogroup"
+        aria-label={name}
+      >
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={value === n}
+            onClick={() => {
+              onPick(value === n ? 0 : n);
+              haptic(8);
+              sfx.tick();
+            }}
+            className="rate tap"
+          >
+            {n}
+            {value === n && <InkRing />}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A number written on a dotted line. Saved when you leave it. */
+function NumberEntry({
+  label,
+  note,
+  aria,
+  max,
+  value,
+  onSave,
+}: {
+  label: string;
+  note?: string;
+  aria: string;
+  max: number;
+  value?: number;
+  onSave: (n: number | undefined) => void;
+}) {
   const [text, setText] = useState(value === undefined ? "" : String(value));
   const [focused, setFocused] = useState(false);
   const [seen, setSeen] = useState(value);
@@ -492,21 +563,20 @@ function Sleep({ date, value }: { date: string; value?: number }) {
     setText(value === undefined ? "" : String(value));
   }
   const save = () => {
-    const n =
-      text.trim() === ""
-        ? undefined
-        : Math.max(0, Math.min(100, Math.round(Number(text))));
-    const next = n === undefined || Number.isNaN(n) ? undefined : n;
-    if (next !== value) updateDay(date, (x) => ({ ...x, sleep: next }));
+    const next =
+      text === "" ? undefined : Math.min(max, Math.round(Number(text)));
+    if (next !== value) onSave(next);
     setText(next === undefined ? "" : String(next));
   };
   return (
-    <label className="entry cursor-text">
-      <span className="entry-label fancy">Sleep</span>
+    <label className="flex cursor-text items-center gap-2.5">
+      <span className="entry-label fancy">{label}</span>
       <input
         value={text}
         onChange={(e) => {
-          const v = e.target.value.replace(/\D/g, "").slice(0, 3);
+          const v = e.target.value
+            .replace(/\D/g, "")
+            .slice(0, String(max).length);
           if (v.length >= text.length) sfx.write();
           else sfx.rub();
           setText(v);
@@ -520,10 +590,10 @@ function Sleep({ date, value }: { date: string; value?: number }) {
           e.key === "Enter" && (e.target as HTMLInputElement).blur()
         }
         inputMode="numeric"
-        aria-label="Sleep score last night"
-        className="sleep-line"
+        aria-label={aria}
+        className="number-line"
       />
-      <span className="entry-note">last night</span>
+      {note && <span className="entry-note">{note}</span>}
     </label>
   );
 }
@@ -588,17 +658,16 @@ function Journal({ date }: { date: string }) {
 /* ---------- the right page: non-negotiables and to-dos ---------- */
 
 /**
- * On a big screen (fit) the page never scrolls: the habits take the room they need, the to-do list the rest (it
- * scrolls inside if it's long, and the habits give way only on a very short window). On a phone it's a page of its
- * own and simply scrolls.
+ * On a big screen (fit) the page is halved: the non-negotiables in two columns on top, the to-dos underneath. On a
+ * phone it's a page of its own, one column, and simply scrolls.
  */
 function ListsPage({
   date,
-  showDate,
+  showDay,
   fit,
 }: {
   date: string;
-  showDate: boolean;
+  showDay: boolean;
   fit: boolean;
 }) {
   const { today, getDay, updateDay, data } = useStore();
@@ -607,8 +676,6 @@ function ListsPage({
   const day = getDay(date);
   const { done, total } = dayProgress(day);
   const future = date > today;
-  const [text, setText] = useState("");
-  const [editing, setEditing] = useState(false);
   const d = parseKey(date);
 
   const toggleHabit = (id: string) => {
@@ -626,186 +693,279 @@ function ListsPage({
   };
 
   // Today's page has everything due (left-overs included); other days, what was written for that day.
-  const todos = (
+  const lists = todoLists(hub.data.todos, today);
+  const forDay =
     date === today
-      ? todoLists(hub.data.todos, today).today
+      ? lists.today
       : Object.entries(hub.data.todos)
           .filter(([, t]) => t.when !== "later" && t.date === date)
           .map(([id, t]) => ({ id, ...t }))
-          .sort((a, b) => a.at - b.at)
-  ).sort((a, b) => Number(Boolean(a.done)) - Number(Boolean(b.done)));
-  const left = todos.filter((t) => !t.done).length;
+          .sort((a, b) => a.at - b.at);
+  // The undated list is a standing one: it isn't part of a day that has gone.
+  const misc = date >= today ? lists.later : null;
+  const left = [...forDay, ...(misc ?? [])].filter((t) => !t.done).length;
 
-  const toggleTodo = (id: string, isDone: boolean) => {
-    hub.write(`todos/${id}/done`, isDone ? null : stamp());
-    haptic(isDone ? 6 : 10);
-    if (isDone) sfx.untick();
+  const toggleTodo = (t: TodoWithId) => {
+    hub.write(`todos/${t.id}/done`, t.done ? null : stamp());
+    haptic(t.done ? 6 : 10);
+    if (t.done) sfx.untick();
     else sfx.strike();
   };
-  const add = () => {
-    const t = text.trim();
-    if (!t || todos.length >= MAX_TODOS) return;
-    hub.write(`todos/${uid()}`, { text: t, at: Date.now(), when: "day", date });
-    setText("");
+  const addTodo = (text: string, when: "day" | "later") => {
+    hub.write(`todos/${uid()}`, {
+      text,
+      at: stamp(),
+      when,
+      ...(when === "day" ? { date } : {}),
+    });
     sfx.strike();
   };
+  const lines = (list: TodoWithId[]) =>
+    list.map((t) => (
+      <TodoLine
+        key={t.id}
+        todo={t}
+        since={
+          date === today && t.when !== "later" && t.date && t.date < today
+            ? SHORT_DAYS[parseKey(t.date).getDay()]
+            : undefined
+        }
+        onToggle={() => toggleTodo(t)}
+        onRename={(text) => hub.write(`todos/${t.id}/text`, text)}
+        onRemove={() => {
+          sfx.untick();
+          hub.write(`todos/${t.id}`, null);
+        }}
+      />
+    ));
 
   return (
     <div
       className={cn(
         "flex min-h-0 flex-1 flex-col px-6 pt-7 sm:px-8",
-        fit ? "sm:pt-2" : "sm:pt-8",
-        fit ? "overflow-hidden" : "overflow-y-auto",
+        fit ? "overflow-hidden sm:pt-1" : "overflow-y-auto sm:pt-8",
       )}
     >
-      <header className="flex shrink-0 items-end justify-between gap-4">
-        <div>
-          {showDate && (
-            <div className="mb-2 font-mono text-[12.5px] text-[var(--paper-muted)]">
-              {SHORT_DAYS[d.getDay()]} {d.getDate()}{" "}
-              {MONTHS[d.getMonth()].slice(0, 3)}
-            </div>
-          )}
-          <h2 className="section-title fancy">Non-negotiables</h2>
-        </div>
-        <span className="font-mono text-[12.5px] tabular-nums text-[var(--paper-muted)]">
-          {done} of {total}
-        </span>
-      </header>
-
-      <ul
+      <section
         className={cn(
-          "mt-2 border-t border-[var(--paper-line)]",
-          fit ? "flex min-h-0 flex-col overflow-y-auto" : "shrink-0",
+          "flex flex-col",
+          fit ? "min-h-0 grow basis-0" : "shrink-0",
         )}
-        style={fit ? { flex: "0 1 auto" } : undefined}
       >
-        {day.habits.map((h) => (
-          <li
-            key={h.id}
-            className={cn(
-              "border-b border-[var(--paper-line)]",
-              fit && "habit-row flex h-[30px] shrink-0",
+        <header className="flex shrink-0 items-end justify-between gap-4">
+          <div>
+            {showDay && (
+              <div className="mb-1 text-[15px] text-[var(--paper-muted)]">
+                {WEEKDAYS[d.getDay()]}
+              </div>
             )}
-          >
-            <button
-              type="button"
-              onClick={() => toggleHabit(h.id)}
-              disabled={future}
-              aria-pressed={h.done}
-              className={cn(
-                "tap flex w-full items-center gap-3 text-left disabled:active:scale-100",
-                fit ? "h-full" : "h-[34px]",
-              )}
-            >
-              <InkBox done={h.done} size={20} />
-              <span
-                className={cn("habit-name min-w-0 flex-1 truncate text-[15px]")}
-              >
-                {inHand(h.name)}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      <div className="flex shrink-0 flex-col">
-        <div className="mt-4 flex shrink-0 items-end justify-between gap-4">
-          <h2 className="section-title fancy">To do</h2>
-          <div className="flex items-center gap-3">
-            {left > 0 && (
-              <span className="font-mono text-[12.5px] tabular-nums text-[var(--paper-muted)]">
-                {left} left
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                sfx.tap();
-                setEditing(true);
-              }}
-              className="tap text-[12.5px] font-medium text-[var(--paper-muted)] underline decoration-[var(--paper-faint)] underline-offset-4"
-            >
-              Edit
-            </button>
+            <h2 className="section-title fancy">Non-negotiables</h2>
           </div>
-        </div>
+          <span className="text-[15px] text-[var(--paper-muted)]">
+            {done} of {total}
+          </span>
+        </header>
 
         <ul
           className={cn(
             "mt-1 border-t border-[var(--paper-line)]",
-            fit && "max-h-[150px] overflow-y-auto",
+            fit && "habit-grid min-h-0 flex-1",
           )}
+          style={
+            fit
+              ? {
+                  gridTemplateRows: `repeat(${Math.ceil(total / 2)}, minmax(0, 1fr))`,
+                }
+              : undefined
+          }
         >
-          {todos.map((t) => (
-            <li key={t.id} className="border-b border-[var(--paper-line)]">
+          {day.habits.map((h) => (
+            <li
+              key={h.id}
+              className={cn(
+                "border-b border-[var(--paper-line)]",
+                fit && "habit-row flex min-h-0",
+              )}
+            >
               <button
                 type="button"
-                onClick={() => toggleTodo(t.id, Boolean(t.done))}
-                aria-pressed={Boolean(t.done)}
-                className="tap flex min-h-[34px] w-full items-center gap-3 py-0.5 text-left"
-              >
-                <InkBox done={Boolean(t.done)} size={20} />
-                <span
-                  className={cn(
-                    "todo-text min-w-0 flex-1 text-[15px] leading-snug",
-                    Boolean(t.done) &&
-                      "line-through decoration-[var(--accent)] decoration-2",
-                  )}
-                >
-                  {t.text}
-                </span>
-                {date === today && t.date && t.date < today && !t.done && (
-                  <span className="shrink-0 font-mono text-[11px] text-[var(--paper-muted)]">
-                    {SHORT_DAYS[parseKey(t.date).getDay()]}
-                  </span>
+                onClick={() => toggleHabit(h.id)}
+                disabled={future}
+                aria-pressed={h.done}
+                className={cn(
+                  "tap flex w-full items-center gap-2.5 text-left disabled:active:scale-100",
+                  fit ? "h-full" : "min-h-[36px] py-0.5",
                 )}
+              >
+                <InkBox done={h.done} size={19} />
+                <span className="habit-name line-clamp-2 min-w-0 flex-1">
+                  {inHand(h.name)}
+                </span>
               </button>
             </li>
           ))}
-          {date >= today && todos.length < MAX_TODOS && (
-            <li className="sticky bottom-0 border-b border-[var(--paper-line)] bg-[var(--paper)]">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  add();
-                }}
-                className="flex h-[34px] items-center gap-3"
-              >
-                <PlusIcon
-                  width={17}
-                  height={17}
-                  className="shrink-0 text-[var(--paper-faint)]"
-                />
-                <input
-                  value={text}
-                  onChange={(e) => {
-                    if (e.target.value.length >= text.length) sfx.write();
-                    else sfx.rub();
-                    setText(e.target.value);
-                  }}
-                  placeholder="Add"
-                  enterKeyHint="done"
-                  aria-label="Add a to-do"
-                  className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[var(--paper-faint)]"
-                />
-              </form>
-            </li>
-          )}
-          {date < today && !todos.length && (
-            <li className="py-3 text-[14px] text-[var(--paper-faint)]">–</li>
-          )}
         </ul>
-      </div>
-      <div className="h-4 shrink-0" />
+      </section>
 
-      {editing && (
-        <Sheet label="To do" onClose={() => setEditing(false)}>
-          <div className="mt-3">
-            <TodoSettings />
-          </div>
-        </Sheet>
-      )}
+      <section
+        className={cn(
+          "flex flex-col",
+          fit ? "min-h-0 grow basis-0 pt-3" : "mt-6 shrink-0 pb-4",
+        )}
+      >
+        <header className="flex shrink-0 items-end justify-between gap-4 border-b-[1.5px] border-[rgba(40,30,14,0.5)]">
+          <h2 className="section-title fancy">To do</h2>
+          {left > 0 && (
+            <span className="text-[15px] text-[var(--paper-muted)]">
+              {left} left
+            </span>
+          )}
+        </header>
+        <div className={cn(fit && "min-h-0 flex-1 overflow-y-auto")}>
+          <h3 className="list-title fancy">
+            {date === today
+              ? "Today"
+              : date === addDays(today, 1)
+                ? "Tomorrow"
+                : "That day"}
+          </h3>
+          <ul>
+            {lines(forDay)}
+            {date >= today && forDay.length < MAX_TODOS && (
+              <NewLine
+                label="Add a to-do"
+                onAdd={(text) => addTodo(text, "day")}
+              />
+            )}
+            {date < today && !forDay.length && (
+              <li className="todo-line text-[var(--paper-muted)]">nothing</li>
+            )}
+          </ul>
+          {misc && (
+            <>
+              <h3 className="list-title fancy">Miscellaneous</h3>
+              <ul>
+                {lines(misc)}
+                <NewLine
+                  label="Add a miscellaneous to-do"
+                  onAdd={(text) => addTodo(text, "later")}
+                />
+              </ul>
+            </>
+          )}
+        </div>
+      </section>
     </div>
+  );
+}
+
+/** A to-do on its line: tick the box, or write over the words. Rub them all out, or cross the line, to remove it. */
+function TodoLine({
+  todo,
+  since,
+  onToggle,
+  onRename,
+  onRemove,
+}: {
+  todo: TodoWithId;
+  since?: string;
+  onToggle: () => void;
+  onRename: (text: string) => void;
+  onRemove: () => void;
+}) {
+  const [text, setText] = useState(todo.text);
+  const [focused, setFocused] = useState(false);
+  const [seen, setSeen] = useState(todo.text);
+  if (todo.text !== seen && !focused) {
+    setSeen(todo.text);
+    setText(todo.text);
+  }
+  const save = () => {
+    const t = text.trim();
+    if (!t) onRemove();
+    else if (t !== todo.text) onRename(t);
+  };
+  return (
+    <li className="todo-line group">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-pressed={Boolean(todo.done)}
+        aria-label={`Done: ${todo.text}`}
+        className="tap flex shrink-0 items-center self-stretch"
+      >
+        <InkBox done={Boolean(todo.done)} size={19} />
+      </button>
+      <input
+        value={text}
+        onChange={(e) => {
+          if (e.target.value.length >= text.length) sfx.write();
+          else sfx.rub();
+          setText(e.target.value);
+        }}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false);
+          save();
+        }}
+        onKeyDown={(e) =>
+          e.key === "Enter" && (e.target as HTMLInputElement).blur()
+        }
+        aria-label="To-do"
+        enterKeyHint="done"
+        className={cn("todo-text", Boolean(todo.done) && "todo-done")}
+      />
+      {since && (
+        <span className="shrink-0 text-[13px] text-[var(--paper-muted)]">
+          {since}
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={`Remove ${todo.text}`}
+        className="todo-cross tap"
+      >
+        <CloseIcon width={13} height={13} />
+      </button>
+    </li>
+  );
+}
+
+/** The empty line at the foot of a list. */
+function NewLine({
+  label,
+  onAdd,
+}: {
+  label: string;
+  onAdd: (text: string) => void;
+}) {
+  const [text, setText] = useState("");
+  const add = () => {
+    const t = text.trim();
+    if (!t) return;
+    setText("");
+    onAdd(t);
+  };
+  return (
+    <li className="todo-line">
+      <span aria-hidden className="new-mark">
+        +
+      </span>
+      <input
+        value={text}
+        onChange={(e) => {
+          if (e.target.value.length >= text.length) sfx.write();
+          else sfx.rub();
+          setText(e.target.value);
+        }}
+        onBlur={add}
+        onKeyDown={(e) => e.key === "Enter" && add()}
+        aria-label={label}
+        enterKeyHint="done"
+        placeholder="write one…"
+        className="todo-text"
+      />
+    </li>
   );
 }

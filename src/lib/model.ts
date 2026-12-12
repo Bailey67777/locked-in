@@ -150,6 +150,7 @@ export function normalizeDay(date: string, raw: unknown): DayRecord {
   if (typeof r.song === "string" && r.song) day.song = r.song;
   if (typeof r.screenMinutes === "number" && r.screenMinutes >= 0 && r.screenMinutes <= 24 * 60) day.screenMinutes = Math.round(r.screenMinutes);
   if (typeof r.sleep === "number" && r.sleep >= 0 && r.sleep <= 100) day.sleep = Math.round(r.sleep);
+  if (typeof r.steps === "number" && r.steps >= 0 && r.steps <= 100000) day.steps = Math.round(r.steps);
   const plan = asArray<Partial<PlanItem>>(r.plan)
     .filter((p) => typeof p.id === "string" && typeof p.start === "string" && TIME_RE.test(p.start))
     .map((p) => {
@@ -450,6 +451,8 @@ export function dayHasEntry(day: DayRecord | undefined): boolean {
     day.ratings.health > 0 ||
     day.ratings.happy > 0 ||
     hasJournal(day) ||
+    day.sleep !== undefined ||
+    day.steps !== undefined ||
     Boolean(day.academic) ||
     Boolean(day.answers) ||
     Boolean(day.song?.trim()) ||
