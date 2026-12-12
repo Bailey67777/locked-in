@@ -810,7 +810,7 @@ function ListsPage({
       <section
         className={cn(
           "flex flex-col",
-          fit ? "min-h-0 grow basis-0 pt-3" : "mt-6 shrink-0 pb-4",
+          fit ? "min-h-0 grow basis-0 pt-1" : "mt-6 shrink-0 pb-4",
         )}
       >
         <header className="flex shrink-0 items-end justify-between gap-4 border-b-[1.5px] border-[rgba(40,30,14,0.5)]">

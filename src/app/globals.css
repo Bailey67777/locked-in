@@ -1433,6 +1433,13 @@ input[type="date"]::-webkit-date-and-time-value {
 .bk-stage .todo-text {
   font-size: 21px;
 }
+.bk-stage .todo-line {
+  min-height: 28px;
+}
+.bk-stage .list-title {
+  margin-top: 3px;
+  font-size: 28px;
+}
 .bk-stage .ruled {
   font-size: 24px;
 }
