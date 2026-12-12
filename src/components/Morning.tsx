@@ -3,11 +3,9 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useHub } from "@/lib/hub/store";
-import { lessonsFor, unseenRating } from "@/lib/hub/model";
-import { useCalendarDay } from "@/lib/hub/calendar";
+import { unseenRating } from "@/lib/hub/model";
 import { useWeather, weatherWord } from "@/lib/hub/weather";
 import { sleepLength, useWhoopSync } from "@/lib/hub/whoop";
-import { SUBJECT_META } from "@/lib/hub/subjects";
 import { dayTitle } from "@/lib/hub/time";
 import { addDays, formatLong } from "@/lib/dates";
 import { lockScroll } from "@/lib/scrollLock";
@@ -54,10 +52,6 @@ function Row({ name, children }: { name: string; children: React.ReactNode }) {
 
 function Card({ rated, onClose }: { rated: { date: string; rating: Rating } | null; onClose: () => void }) {
   const { data, today } = useHub();
-  const settings = data.settings;
-  const { events, error } = useCalendarDay(settings.calendarUrl, today);
-  const waiting = Boolean(settings.calendarUrl) && events === null && !error;
-  const lessons = lessonsFor(today, settings.calendarUrl && events === null && error ? { ...settings, calendarUrl: "" } : settings, events);
   const weather = useWeather(today);
   const whoop = data.whoop[today];
 
@@ -90,18 +84,6 @@ function Card({ rated, onClose }: { rated: { date: string; rating: Rating } | nu
           <Row name="Weather">{weather ? `${weatherWord(weather.code)} · ${weather.high}° / ${weather.low}°${weather.code < 51 && weather.rain >= 40 ? ` · ${weather.rain}% rain` : ""}` : "–"}</Row>
         </ul>
 
-        <div className="label mt-9">Lessons</div>
-        <ul className="mt-2 divide-y divide-line border-y border-line">
-          {lessons.length ? (
-            lessons.map((l) => (
-              <Row key={l.key} name={SUBJECT_META[l.subject].name}>
-                {l.start ? `${l.start}${l.end && l.end !== l.start ? `–${l.end}` : ""}` : ""}
-              </Row>
-            ))
-          ) : (
-            <li className="py-[13px] text-center text-[15px] text-faint">{waiting ? "…" : "–"}</li>
-          )}
-        </ul>
         <button type="button" onClick={onClose} className="sr-only">
           Close
         </button>
@@ -114,7 +96,7 @@ function Card({ rated, onClose }: { rated: { date: string; rating: Rating } | nu
 
 /**
  * The morning card: the first time the app is opened each day it shows yesterday's rating from Claude (out of ten),
- * last night's sleep and this morning's recovery from the WHOOP, today's weather, and today's lessons. A tap
+ * last night's sleep and this morning's recovery from the WHOOP and today's weather. A tap
  * anywhere puts it away, on every device, until tomorrow. A rating that arrives later is shown the same way.
  */
 export default function Morning({ quiet }: { quiet?: boolean }) {

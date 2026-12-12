@@ -898,8 +898,9 @@ input[type="date"]::-webkit-date-and-time-value {
 
 /* Ruled lines for the journal, scrolling with the writing. Line height and ruling must match. */
 .ruled {
-  line-height: 32px;
-  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 31px, var(--paper-rule) 31px, var(--paper-rule) 32px);
+  --rule-h: calc(32px * var(--fit, 1));
+  line-height: var(--rule-h);
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--rule-h) - 1px), var(--paper-rule) calc(var(--rule-h) - 1px), var(--paper-rule) var(--rule-h));
   background-attachment: local;
 }
 
@@ -1077,23 +1078,37 @@ input[type="date"]::-webkit-date-and-time-value {
   animation: bk-fade 0.42s ease reverse both;
 }
 
-/* a paper tag tucked into the top of the book, to open it anywhere */
-.bk-tag {
+/* slips of paper tucked into the sides of the book */
+.bk-slip {
   position: absolute;
-  left: 118px;
-  top: 4px;
   z-index: 2;
-  padding: 4px 18px 10px;
-  border-radius: 5px 5px 2px 2px;
-  background: linear-gradient(#f1e9d2, #ddcfaa);
+  padding: 6px 18px 8px;
+  border-radius: 2px 3px 2px 3px;
+  background: linear-gradient(100deg, #ddcfaa, #f1e9d2 40%, #e8ddbd);
   box-shadow:
-    0 3px 8px rgba(0, 0, 0, 0.45),
+    0 3px 7px rgba(0, 0, 0, 0.45),
     inset 0 0 14px rgba(120, 90, 40, 0.18);
   color: #14110c;
-  font-family: var(--font-fancy), "Snell Roundhand", cursive;
-  font-size: 27px;
+  font-family: var(--font-hand), cursive;
+  font-size: 20px;
   line-height: 1.2;
-  transform: rotate(-1.5deg);
+  white-space: nowrap;
+  -webkit-text-stroke: 0.28px currentColor;
+}
+.bk-slip-random {
+  right: 1268px;
+  top: 722px;
+  transform: rotate(-3deg);
+}
+.bk-slip-close {
+  right: 1272px;
+  top: 778px;
+  transform: rotate(1.5deg);
+}
+.bk-slip-today {
+  left: 1268px;
+  top: 778px;
+  transform: rotate(2.5deg);
 }
 .bk-endpaper {
   animation: bk-fade 0.55s 0.05s ease forwards;
@@ -1199,6 +1214,10 @@ input[type="date"]::-webkit-date-and-time-value {
   line-height: 1.05;
   white-space: nowrap;
 }
+.day-date {
+  margin-top: 1px;
+  font-size: 18px;
+}
 .ink-link {
   font-size: 17px;
   color: var(--paper-muted);
@@ -1272,45 +1291,97 @@ input[type="date"]::-webkit-date-and-time-value {
   font-size: 42px;
   line-height: 1;
 }
-.paper .habit-name {
-  font-size: 18px;
-  line-height: 22px;
+/* the two columns, and the line down the middle */
+.column-head {
+  flex-shrink: 0;
+  border-bottom: 1.5px solid rgba(40, 30, 14, 0.5);
 }
-.paper .todo-text {
-  font-size: 19px;
+.habit-column {
+  flex: 1;
+}
+.col-line {
+  flex-shrink: 0;
+  width: 5px;
+  margin: 8px 11px 4px;
+  border-left: 1.5px solid rgba(40, 30, 14, 0.5);
+  border-right: 0.7px solid rgba(40, 30, 14, 0.4);
+}
+.fit-list {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+}
+.fit-list > * {
+  flex-shrink: 0;
 }
 
-/* the non-negotiables in two columns, filling their half of the page */
-.habit-grid {
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 18px;
+.habit-row {
+  position: relative;
+  display: flex;
+  flex: 1 0 auto;
+  min-height: calc(34px * var(--fit, 1));
+  max-height: 44px;
+  align-items: center;
+  border-bottom: 1px solid var(--paper-line);
 }
-.habit-row > button {
-  min-width: 0;
+.paper .habit-name {
+  padding-block: 2px;
+  font-size: calc(18px * var(--fit, 1));
+  line-height: 1.15;
+}
+.fit-list .ink-box {
+  width: calc(19px * var(--fit, 1));
+  height: calc(19px * var(--fit, 1));
 }
 
 /* the to-dos, written straight onto their lines */
 .list-title {
-  margin-top: 8px;
-  font-size: 30px;
-  line-height: 1.1;
+  margin-top: calc(10px * var(--fit, 1));
+  font-size: calc(23px * var(--fit, 1));
+  line-height: 1.25;
+  text-decoration: underline;
+  text-decoration-color: rgba(40, 30, 14, 0.45);
+  text-underline-offset: 5px;
 }
 .todo-line {
+  position: relative;
   display: flex;
-  min-height: 33px;
+  min-height: calc(32px * var(--fit, 1));
   align-items: center;
   gap: 10px;
   border-bottom: 1px solid var(--paper-line);
 }
-.todo-line input {
+.paper .todo-text {
+  font-size: calc(19px * var(--fit, 1));
+  line-height: 1.2;
+}
+.wrap-field {
+  display: grid;
   min-width: 0;
   flex: 1;
+  padding-block: 3px;
+  padding-right: 12px;
+  overflow-wrap: anywhere;
+}
+.wrap-field::after {
+  content: attr(data-value) " ";
+  visibility: hidden;
+  white-space: pre-wrap;
+  grid-area: 1 / 1;
+}
+.wrap-field textarea {
+  min-width: 0;
+  grid-area: 1 / 1;
+  resize: none;
+  overflow: hidden;
+  padding: 0;
   background: transparent;
+  text-decoration: inherit;
   outline: none;
 }
-.todo-line input::placeholder {
+.wrap-field textarea::placeholder {
   color: rgba(40, 30, 14, 0.32);
 }
 .todo-line:focus-within {
@@ -1323,30 +1394,42 @@ input[type="date"]::-webkit-date-and-time-value {
   text-decoration-thickness: 1.6px;
 }
 .new-mark {
-  width: 19px;
+  width: calc(19px * var(--fit, 1));
   flex-shrink: 0;
   text-align: center;
-  font-size: 21px;
+  font-size: calc(21px * var(--fit, 1));
   color: var(--paper-muted);
 }
-.todo-cross {
-  flex-shrink: 0;
-  padding: 6px;
+.row-cross {
+  position: absolute;
+  right: -7px;
+  padding: 7px;
   color: var(--paper-muted);
   opacity: 0;
 }
-.todo-line:hover .todo-cross,
-.todo-line:focus-within .todo-cross,
-.todo-cross:focus-visible {
+.habit-row:hover .row-cross,
+.todo-line:hover .row-cross,
+.todo-line:focus-within .row-cross,
+.row-cross:focus-visible,
+.row-sure {
   opacity: 1;
 }
+.row-sure {
+  right: 0;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #efe6cc;
+  font-size: 15px;
+  color: #8c1f1f;
+}
 @media (hover: none) {
-  .todo-cross {
-    opacity: 0.45;
+  .row-cross {
+    opacity: 0.4;
   }
 }
+
 .paper .ruled {
-  font-size: 22px;
+  font-size: calc(22px * var(--fit, 1));
 }
 
 /* the month, in the corner: each day's square painted green by how much got done */
@@ -1426,22 +1509,20 @@ input[type="date"]::-webkit-date-and-time-value {
 .bk-stage .month-head {
   font-size: 13px;
 }
+.bk-stage .habit-column {
+  flex: 0 0 318px;
+}
+.bk-stage .section-title {
+  font-size: 40px;
+}
 .bk-stage .habit-name {
-  font-size: 19px;
-  line-height: 21px;
+  font-size: calc(18px * var(--fit, 1));
 }
 .bk-stage .todo-text {
-  font-size: 21px;
-}
-.bk-stage .todo-line {
-  min-height: 28px;
-}
-.bk-stage .list-title {
-  margin-top: 3px;
-  font-size: 28px;
+  font-size: calc(19.5px * var(--fit, 1));
 }
 .bk-stage .ruled {
-  font-size: 24px;
+  font-size: calc(24px * var(--fit, 1));
 }
 
 @media (max-width: 420px) {

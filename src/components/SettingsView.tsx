@@ -4,10 +4,6 @@ import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { useHub } from "@/lib/hub/store";
 import { useVault } from "@/lib/hub/useVault";
-import { fetchEvents } from "@/lib/hub/calendar";
-import { dayBounds } from "@/lib/hub/time";
-import { SUBJECT_META, subjectFromTitle } from "@/lib/hub/subjects";
-import { addDays } from "@/lib/dates";
 import { DATA_KEY } from "@/lib/firebase";
 import { soundName } from "@/lib/sounds";
 import { useEditBank } from "@/lib/edits";
@@ -16,13 +12,9 @@ import { cloudConfigured } from "@/lib/firebase";
 import { cn } from "@/lib/cn";
 import { ChevronIcon } from "./Icons";
 import HabitSheet from "./HabitSheet";
-import TimetableSheet from "./TimetableSheet";
 import CodeSheet from "./CodeSheet";
 import TodoSettings from "./TodoSettings";
 import WhoopSettings from "./WhoopSettings";
-
-const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
-const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** One group of settings: a line that opens. Everything is shut until it's wanted, so the page is a short list. */
 function Section({ title, aside, open: startOpen = false, children }: { title: string; aside?: string; open?: boolean; children: React.ReactNode }) {
@@ -60,34 +52,11 @@ export default function SettingsView() {
   const hub = useHub();
   const vault = useVault();
   const school = hub.data.settings;
-  const [day, setDay] = useState<number | null>(null);
   const [passcode, setPasscode] = useState<"create" | "unlock" | "change" | null>(null);
-  // null = not being edited: the box shows the saved link, and leaving it changes nothing. This device's copy may
-  // be behind the cloud's, so a link is only ever saved when it was typed here.
-  const [calDraft, setCal] = useState<string | null>(null);
-  const cal = calDraft ?? school.calendarUrl;
-  const [calStatus, setCalStatus] = useState<string | null>(null);
   const [claude, setClaude] = useState<string | null>(null);
   // null = not being edited (the box shows the saved link, and leaving it changes nothing).
   const [chatDraft, setChat] = useState<string | null>(null);
   const [claudeLink, setClaudeLink] = useState<string | null>(null);
-
-  const saveCalendar = async () => {
-    if (calDraft === null) return;
-    const url = calDraft.trim();
-    setCal(null);
-    if (url !== school.calendarUrl) hub.write("settings/calendarUrl", url || null);
-    if (!url) return setCalStatus(null);
-    setCalStatus("Checking…");
-    try {
-      const [from] = dayBounds(hub.today);
-      const events = await fetchEvents(url, from, dayBounds(addDays(hub.today, 13))[1]);
-      const lessons = events.filter((e) => subjectFromTitle(e.title)).length;
-      setCalStatus(`${lessons} lesson${lessons === 1 ? "" : "s"} in the next two weeks`);
-    } catch (e) {
-      setCalStatus(e instanceof Error ? e.message : "Couldn't load it.");
-    }
-  };
 
   /**
    * The link that connects Claude to the app. The server only hands it to this app, never puts it in the page.
@@ -187,44 +156,6 @@ export default function SettingsView() {
             ))}
           </select>
         </label>
-      </Section>
-
-      <Section title="Lessons" aside={school.calendarUrl ? "From your calendar" : undefined}>
-        <ul className="divide-y divide-line border-y border-line">
-          {DAY_ORDER.map((d) => {
-            const lessons = school.timetable[String(d)] ?? [];
-            return (
-              <li key={d}>
-                <button type="button" onClick={() => setDay(d)} className="tap flex w-full items-center gap-3 py-3.5 text-left">
-                  <span className="w-12 shrink-0 text-[17px] font-medium tracking-[-0.01em]">{DAY_SHORT[d]}</span>
-                  <span className="flex min-w-0 flex-1 items-center gap-1">
-                    {lessons.map((l) => (
-                      <span key={l.id} className="h-4 w-[3px] shrink-0 rounded-full" style={{ background: SUBJECT_META[l.subject].color }} />
-                    ))}
-                  </span>
-                  <span className="font-mono text-[12px] tabular-nums text-muted">{lessons.length ? `${lessons[0].start}–${lessons[lessons.length - 1].end}` : "–"}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="mt-3 flex gap-2">
-          <input value={cal} onChange={(e) => setCal(e.target.value)} onBlur={() => void saveCalendar()} onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()} placeholder="Or a calendar link (.ics)" className="field min-w-0 flex-1 text-[14px]" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} aria-label="Calendar link" />
-          {cal && (
-            <button
-              type="button"
-              className="btn-quiet h-auto rounded-xl bg-surface px-3 text-[13px]"
-              onClick={() => {
-                setCal(null);
-                setCalStatus(null);
-                hub.write("settings/calendarUrl", null);
-              }}
-            >
-              Clear
-            </button>
-          )}
-        </div>
-        {calStatus && <p className="mt-2 px-1 text-[12.5px] text-muted">{calStatus}</p>}
       </Section>
 
       <Section title="Photos">
@@ -342,7 +273,6 @@ export default function SettingsView() {
       <p className="mt-12 text-center font-mono text-[10.5px] uppercase tracking-[0.2em] text-faint">Hugo</p>
 
       {editing && <HabitSheet habitId={editing} onClose={() => setEditing(null)} />}
-      {day !== null && <TimetableSheet day={day} onClose={() => setDay(null)} />}
       {passcode && <CodeSheet mode={passcode} onClose={() => setPasscode(null)} />}
     </div>
   );

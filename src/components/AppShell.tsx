@@ -3,26 +3,24 @@
 import { useCallback, useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useHub } from "@/lib/hub/store";
-import { AcademicsIcon, ChevronIcon, HealthIcon, SettingsIcon, StatsIcon } from "./Icons";
+import { ChevronIcon, HealthIcon, SettingsIcon, StatsIcon } from "./Icons";
 import Book, { useWide } from "./Book";
-import AcademicsView from "./AcademicsView";
 import HealthView from "./HealthView";
 import Morning from "./Morning";
 import StatsView from "./StatsView";
 import SettingsView from "./SettingsView";
 import Sheet from "./Sheet";
 
-type View = "book" | "academics" | "health" | "stats" | "settings";
+type View = "book" | "health" | "stats" | "settings";
 
-const MORE: { id: Exclude<View, "book">; label: string; Icon: typeof AcademicsIcon }[] = [
-  { id: "academics", label: "Academics", Icon: AcademicsIcon },
+const MORE: { id: Exclude<View, "book">; label: string; Icon: typeof HealthIcon }[] = [
   { id: "health", label: "Health", Icon: HealthIcon },
   { id: "stats", label: "Stats", Icon: StatsIcon },
   { id: "settings", label: "Settings", Icon: SettingsIcon },
 ];
 
 /**
- * The app is the book. Everything else (Academics, Health, Stats, Settings) sits behind the "…" on the book's left
+ * The app is the book. Everything else (Health, Stats, Settings) sits behind the "…" on the book's left
  * page and comes back to the book with the arrow at the top. The day plan lives in Structured now.
  */
 export default function AppShell() {
@@ -70,7 +68,6 @@ export default function AppShell() {
             </button>
           </div>
           <main className="flex flex-1 flex-col px-5 pb-[calc(40px+env(safe-area-inset-bottom,0px))] pt-4">
-            {view === "academics" && <AcademicsView />}
             {view === "health" && <HealthView />}
             {view === "stats" && <StatsView />}
             {view === "settings" && <SettingsView />}

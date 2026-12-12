@@ -12,8 +12,9 @@ import { ChevronIcon } from "./Icons";
 const W = 1360;
 const H = 940;
 
+// (1480: the book and the slips of paper sticking out of its sides)
 const scaleNow = () =>
-  Math.min((window.innerWidth - 96) / 1300, window.innerHeight / 930, 1.35);
+  Math.min((window.innerWidth - 40) / 1480, window.innerHeight / 930, 1.35);
 
 function useScale() {
   const [scale, setScale] = useState(scaleNow);
@@ -187,11 +188,33 @@ export default function Tome({
           </>
         )}
 
-        {/* a paper tag tucked into the top of the book */}
+        {/* slips of paper tucked into the sides of the book */}
         {!closed && !swinging && (
-          <button type="button" onClick={onRandom} className="bk-tag tap">
-            random entry
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={onRandom}
+              className="bk-slip bk-slip-random tap"
+            >
+              random entry
+            </button>
+            <button
+              type="button"
+              onClick={onShut}
+              className="bk-slip bk-slip-close tap"
+            >
+              close book
+            </button>
+            {onToday && (
+              <button
+                type="button"
+                onClick={onToday}
+                className="bk-slip bk-slip-today tap"
+              >
+                back to today
+              </button>
+            )}
+          </>
         )}
 
         {/* the endpaper settling away to show the first page */}
@@ -210,22 +233,6 @@ export default function Tome({
         <>
           <LawnArrow dir="left" enabled={canPrev} onClick={onPrev} />
           <LawnArrow dir="right" enabled={canNext} onClick={onNext} />
-          <button
-            type="button"
-            onClick={onShut}
-            className="lawn-button tap absolute bottom-4 left-4 z-20 rounded-full px-4 py-2 text-[14px]"
-          >
-            Close book
-          </button>
-          {onToday && (
-            <button
-              type="button"
-              onClick={onToday}
-              className="lawn-button tap absolute bottom-4 right-4 z-20 rounded-full px-4 py-2 text-[13px] font-medium"
-            >
-              Back to today
-            </button>
-          )}
         </>
       )}
     </div>

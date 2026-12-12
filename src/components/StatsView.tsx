@@ -3,14 +3,11 @@
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { average, chartDays, habitRates } from "@/lib/stats";
-import { formatShort, lastNDays } from "@/lib/dates";
+import { formatShort } from "@/lib/dates";
 import { useHub } from "@/lib/hub/store";
-import { averageRating, beforeAndNow, photoDays, staresOn } from "@/lib/hub/model";
-import { SUBJECT_IDS, SUBJECT_META } from "@/lib/hub/subjects";
+import { averageRating, photoDays } from "@/lib/hub/model";
 import RandomRecording from "./RandomRecording";
 import RandomBody from "./RandomBody";
-import { ArrowIcon } from "./Icons";
-import SubjectMark from "./SubjectMark";
 
 function Big({ label, value, unit = "%", sub }: { label: string; value: number | string | null; unit?: string; sub?: string }) {
   return (
@@ -55,7 +52,6 @@ export default function StatsView() {
   const [body, setBody] = useState(false);
   const hub = useHub();
   const study = hub.data;
-  const stares = lastNDays(today, 30).reduce((n, d) => n + staresOn(d, study.stares), 0);
   const photoCount = photoDays(study.photos).length;
   // Claude's day ratings, averaged. The habit percentage stays underneath, small.
   const rated = (n: number) => {
@@ -123,34 +119,6 @@ export default function StatsView() {
 
       {best.length > 0 && <HabitRows title="Best three, last 30 days" rows={best} />}
       {worst.length > 0 && <HabitRows title="Worst three" rows={worst} />}
-
-      <h2 className="mt-14 text-[28px] font-bold leading-none tracking-[-0.035em]">Academics</h2>
-
-      <ul className="mt-5 divide-y divide-line border-y border-line">
-        {SUBJECT_IDS.map((s) => {
-          const { before, now: current } = beforeAndNow(s, study.grades, study.settings.shiftDate);
-          // A subject is listed once it has a grade: three empty rows say nothing.
-          if (!before && !current) return null;
-          return (
-            <li key={s} className="flex items-center gap-3 py-3.5">
-              <SubjectMark subject={s} height={16} />
-              <span className="min-w-0 flex-1 truncate text-[16px]">{SUBJECT_META[s].name}</span>
-              <span className="flex shrink-0 items-center gap-2 text-[16px] font-semibold tabular-nums">
-                {before && current && <span className="text-muted">{before.grade || before.score}</span>}
-                {before && current && <ArrowIcon width={13} height={13} className="text-faint" />}
-                <span>
-                  {(current ?? before)?.grade || (current ?? before)?.score}
-                  {(current ?? before)?.grade && <span className="font-normal text-muted"> / {SUBJECT_META[s].top}</span>}
-                </span>
-              </span>
-            </li>
-          );
-        })}
-        <li className="flex items-center justify-between gap-3 py-3.5">
-          <span className="text-[16px]">Wall stares, last 30 days</span>
-          <span className="font-mono text-[13px] tabular-nums text-ink-2">{stares}</span>
-        </li>
-      </ul>
 
       {random && <RandomRecording onClose={() => setRandom(false)} />}
       {body && <RandomBody onClose={() => setBody(false)} />}
