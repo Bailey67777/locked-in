@@ -1126,20 +1126,6 @@ input[type="date"]::-webkit-date-and-time-value {
   top: 800px;
 }
 
-/* the line for a new non-negotiable keeps out of the way until it's wanted */
-.add-habit {
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-.habit-column:hover .add-habit,
-.add-habit:focus-within {
-  opacity: 1;
-}
-@media (hover: none) {
-  .add-habit {
-    opacity: 0.45;
-  }
-}
 .bk-endpaper {
   animation: bk-fade 0.55s 0.05s ease forwards;
 }
@@ -1428,9 +1414,6 @@ input[type="date"]::-webkit-date-and-time-value {
 .new-mark {
   width: calc(19px * var(--fit, 1));
   flex-shrink: 0;
-  text-align: center;
-  font-size: calc(21px * var(--fit, 1));
-  color: var(--paper-muted);
 }
 .row-cross {
   position: absolute;
@@ -1558,10 +1541,6 @@ input[type="date"]::-webkit-date-and-time-value {
 }
 
 @media (max-width: 420px) {
-  /* a touch smaller, so the longest non-negotiable clears its × */
-  .paper .habit-name {
-    font-size: calc(17px * var(--fit, 1));
-  }
   .day-date {
     font-size: 15px;
     white-space: nowrap;

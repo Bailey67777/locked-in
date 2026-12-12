@@ -6,7 +6,7 @@ import { useHub } from "@/lib/hub/store";
 import { todoLists, uid, MAX_TODOS, type TodoWithId } from "@/lib/hub/model";
 import { addDays, parseKey } from "@/lib/dates";
 import { dayHasEntry, dayProgress } from "@/lib/model";
-import { haptic, playAllDone, SOUND_IDS } from "@/lib/sounds";
+import { haptic, playAllDone } from "@/lib/sounds";
 import { loadSfx, setSfxOn, sfx } from "@/lib/sfx";
 import { cn } from "@/lib/cn";
 import { ChevronIcon, CloseIcon } from "./Icons";
@@ -763,14 +763,11 @@ function ColumnHead({
 }
 
 function Habits({ date, day }: { date: string; day: string | null }) {
-  const { today, getDay, updateDay, updateSettings, data } = useStore();
+  const { today, getDay, updateDay, data } = useStore();
   const soundsOn = data.settings.soundsOn;
   const record = getDay(date);
   const { done, total } = dayProgress(record);
   const future = date > today;
-  // The list itself is changed from today's page (or tomorrow's): days gone by keep what they had.
-  const editable = date >= today;
-  const [sure, setSure] = useState<string | null>(null);
   const box = useFit<HTMLUListElement>();
 
   const toggle = (id: string) => {
@@ -786,33 +783,13 @@ function Habits({ date, day }: { date: string; day: string | null }) {
     sfx.tick();
     if (done + 1 === total && soundsOn) playAllDone();
   };
-  const add = (name: string) => {
-    updateSettings((s) => {
-      const used = new Set(s.habits.map((h) => h.sound));
-      const sound = SOUND_IDS.find((id) => !used.has(id)) ?? SOUND_IDS[0];
-      return { ...s, habits: [...s.habits, { id: uid(), name, sound }] };
-    });
-    sfx.strike();
-  };
-  const remove = (id: string) => {
-    updateSettings((s) => ({
-      ...s,
-      habits: s.habits.filter((h) => h.id !== id),
-      habitsArchive: [
-        ...(s.habitsArchive ?? []),
-        ...s.habits.filter((h) => h.id === id),
-      ],
-    }));
-    setSure(null);
-    sfx.untick();
-  };
 
   return (
     <section className="habit-column flex min-h-0 min-w-0 flex-col">
       <ColumnHead title="Non-negotiables" day={day} aside={`${done}/${total}`} />
       <ul ref={box} className="fit-list">
         {record.habits.map((h) => (
-          <li key={h.id} className="habit-row" onMouseLeave={() => setSure(null)}>
+          <li key={h.id} className="habit-row">
             <button
               type="button"
               onClick={() => toggle(h.id)}
@@ -823,26 +800,8 @@ function Habits({ date, day }: { date: string; day: string | null }) {
               <InkBox done={h.done} size={19} />
               <span className="habit-name min-w-0 flex-1">{inHand(h.name)}</span>
             </button>
-            {editable && total > 1 && (
-              <button
-                type="button"
-                onClick={() => (sure === h.id ? remove(h.id) : setSure(h.id))}
-                onBlur={() => setSure(null)}
-                aria-label={
-                  sure === h.id
-                    ? `Yes, remove ${h.name} for good`
-                    : `Remove ${h.name}`
-                }
-                className={cn("row-cross tap", sure === h.id && "row-sure")}
-              >
-                {sure === h.id ? "remove?" : <CloseIcon width={12} height={12} />}
-              </button>
-            )}
           </li>
         ))}
-        {editable && (
-          <NewLine label="Add a non-negotiable" className="add-habit" onAdd={add} />
-        )}
       </ul>
     </section>
   );
@@ -1028,12 +987,10 @@ function TodoLine({
 function NewLine({
   label,
   hint,
-  className,
   onAdd,
 }: {
   label: string;
-  hint?: string;
-  className?: string;
+  hint: string;
   onAdd: (text: string) => void;
 }) {
   const [text, setText] = useState("");
@@ -1044,10 +1001,9 @@ function NewLine({
     onAdd(t);
   };
   return (
-    <li className={cn("todo-line new-line", className)}>
-      <span aria-hidden className="new-mark">
-        +
-      </span>
+    <li className="todo-line new-line">
+      {/* holds the words in line with the to-dos above, where their boxes are */}
+      <span aria-hidden className="new-mark" />
       <WrapField
         value={text}
         onChange={setText}
