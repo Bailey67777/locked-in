@@ -109,7 +109,7 @@ export default function Book({
 
   // The pictures are fetched straight away, so the cover never opens onto a blank.
   useEffect(() => {
-    for (const name of ["grass", "open", "closed", "cover", "endpaper"])
+    for (const name of ["grass", "open", "closed", "cover", "endpaper", "card"])
       new Image().src = `/book/${name}.webp`;
   }, []);
 
@@ -840,7 +840,9 @@ function Habits({ date, day }: { date: string; day: string | null }) {
             )}
           </li>
         ))}
-        {editable && <NewLine label="Add a non-negotiable" hint="add one…" onAdd={add} />}
+        {editable && (
+          <NewLine label="Add a non-negotiable" className="add-habit" onAdd={add} />
+        )}
       </ul>
     </section>
   );
@@ -1026,10 +1028,12 @@ function TodoLine({
 function NewLine({
   label,
   hint,
+  className,
   onAdd,
 }: {
   label: string;
-  hint: string;
+  hint?: string;
+  className?: string;
   onAdd: (text: string) => void;
 }) {
   const [text, setText] = useState("");
@@ -1040,7 +1044,7 @@ function NewLine({
     onAdd(t);
   };
   return (
-    <li className="todo-line new-line">
+    <li className={cn("todo-line new-line", className)}>
       <span aria-hidden className="new-mark">
         +
       </span>

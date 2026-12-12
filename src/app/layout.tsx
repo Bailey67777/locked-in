@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Nothing_You_Could_Do, Manrope, Pinyon_Script, Space_Grotesk } from "next/font/google";
+import { Geist_Mono, Nothing_You_Could_Do, Manrope, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import { AppProviders } from "@/lib/store";
 import { HubProvider } from "@/lib/hub/store";
@@ -15,7 +15,6 @@ const grotesk = Space_Grotesk({ subsets: ["latin"], display: "swap", preload: fa
 
 // The journal is written with a pen: an everyday hand, and copperplate for the headings.
 const hand = Nothing_You_Could_Do({ subsets: ["latin"], weight: "400", display: "swap", variable: "--font-hand" });
-const fancy = Pinyon_Script({ subsets: ["latin"], weight: "400", display: "swap", variable: "--font-fancy" });
 
 export const metadata: Metadata = {
   title: "Hugo",
@@ -45,7 +44,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable} ${grotesk.variable} ${hand.variable} ${fancy.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" className={`${sans.variable} ${mono.variable} ${grotesk.variable} ${hand.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>

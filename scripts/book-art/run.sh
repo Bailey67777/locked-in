@@ -9,7 +9,7 @@ BLENDER=${BLENDER:-"/Applications/Blender 5.2.app/Contents/MacOS/Blender"}
 A=$PWD/.assets
 python3 fetch.py "$A"
 [ -f "$A/marble.jpg" ] || magick "$A/marble_full.jpg" -gravity center -crop 84%x86%+0+0 +repage -resize 1600x2000^ -gravity center -extent 1600x2000 "$A/marble.jpg"
-[ $# -gt 0 ] || set -- closed cover open endpaper grass
+[ $# -gt 0 ] || set -- closed cover open endpaper grass card
 rm -rf .out
 SAMPLES=${SAMPLES:-160} "$BLENDER" -b --factory-startup --disable-autoexec -P book.py -- "$A" "$PWD/.out" "$@" | grep -E "^DONE|Error|Traceback"
 ./export.sh "$PWD/.out" ../../public/book

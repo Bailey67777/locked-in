@@ -14,6 +14,16 @@ under() {
   magick -size "$size" xc:black "$T/soft.png" -compose copy_opacity -composite -channel A -evaluate multiply 0.62 +channel -roll +18+26 \
     "$T/clean.png" -compose over -composite "$T/$1.png"; }
 for n in open closed; do [ -f "$R/$n.png" ] && under $n && cwebp -quiet -q 86 -alpha_q 92 "$T/$n.png" -o "$P/$n.webp"; done
+# the card keeps its own small shadow; only the renderer's faint veil is cut
+if [ -f "$R/card.png" ]; then
+  magick "$R/card.png" -channel A -level 9%,100% +channel -modulate 94,100,100 "$T/clean.png"
+  # a soft shadow on the grass, down and to the right like the book's
+  size=$(magick identify -format '%wx%h' "$R/card.png")
+  magick "$T/clean.png" -alpha extract -threshold 92% -blur 0x12 "$T/soft.png"
+  magick -size "$size" xc:black "$T/soft.png" -compose copy_opacity -composite -channel A -evaluate multiply 0.7 +channel -roll +16+22 \
+    "$T/clean.png" -compose over -composite "$T/card.png"
+  cwebp -quiet -q 90 -alpha_q 95 "$T/card.png" -o "$P/card.webp"
+fi
 for n in cover endpaper; do [ -f "$R/$n.png" ] && cwebp -quiet -q 86 -alpha_q 92 "$R/$n.png" -o "$P/$n.webp"; done
 if [ -f "$R/grass.png" ]; then
   magick "$R/grass.png" -modulate 90,100,100 \( -size 2720x1768 radial-gradient:white-'#808080' \) -compose multiply -composite "$T/grass.png"

@@ -12,9 +12,9 @@ import { ChevronIcon } from "./Icons";
 const W = 1360;
 const H = 940;
 
-// (1480: the book and the slips of paper sticking out of its sides)
+// (1600: the book and the cards in the grass either side of it)
 const scaleNow = () =>
-  Math.min((window.innerWidth - 40) / 1480, window.innerHeight / 930, 1.35);
+  Math.min((window.innerWidth - 24) / 1600, window.innerHeight / 930, 1.35);
 
 function useScale() {
   const [scale, setScale] = useState(scaleNow);
@@ -188,20 +188,20 @@ export default function Tome({
           </>
         )}
 
-        {/* slips of paper tucked into the sides of the book */}
+        {/* cards lying in the grass beside the book */}
         {!closed && !swinging && (
           <>
             <button
               type="button"
               onClick={onRandom}
-              className="bk-slip bk-slip-random tap"
+              className="bk-card bk-card-random"
             >
               random entry
             </button>
             <button
               type="button"
               onClick={onShut}
-              className="bk-slip bk-slip-close tap"
+              className="bk-card bk-card-close"
             >
               close book
             </button>
@@ -209,7 +209,7 @@ export default function Tome({
               <button
                 type="button"
                 onClick={onToday}
-                className="bk-slip bk-slip-today tap"
+                className="bk-card bk-card-today"
               >
                 back to today
               </button>

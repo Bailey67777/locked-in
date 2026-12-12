@@ -1,7 +1,7 @@
 """
 The journal, modelled and path-traced in Blender from photo-scanned materials (all CC0 / OFL).
   blender -b --factory-startup --disable-autoexec -P book.py -- <assets dir> <out dir> <what...>
-what: open closed cover endpaper grass
+what: open closed cover endpaper grass card
 One Blender unit is 100 px of the 1360x940 stage that src/components/Tome.tsx lays text over.
 """
 import bpy, sys, os, math, random, subprocess
@@ -234,7 +234,7 @@ def leather(name, dark, mid, light, wear="#8a8f6a", mask=None):
 GREEN = ("#092719", "#13442a", "#20603b")
 
 
-def paper(name, tint="#efe6cd", aged="#c9a86f", spots=0.55):
+def paper(name, tint="#efe6cd", aged="#c9a86f", spots=0.55, mottle=0.22, browned=0.75):
     m, nt, p = nodes(name)
     co = mapping(nt, 1.0)
     grain = teximg(nt, f"{ASSETS}/Paper001/Paper001_2K-JPG_Color.jpg", mapping(nt, 0.22)).outputs["Color"]
@@ -243,12 +243,12 @@ def paper(name, tint="#efe6cd", aged="#c9a86f", spots=0.55):
     a = node(nt, "ShaderNodeAttribute", attribute_name="edge")
     near = node(nt, "ShaderNodeMapRange")
     near.inputs["From Min"].default_value, near.inputs["From Max"].default_value = 0.0, 46.0
-    near.inputs["To Min"].default_value, near.inputs["To Max"].default_value = 0.75, 0.0
+    near.inputs["To Min"].default_value, near.inputs["To Max"].default_value = browned, 0.0
     nt.links.new(a.outputs["Fac"], near.inputs["Value"])
     blot = ramp(nt, noise(nt, co, 1.6), [(0.35, (0.25, 0.25, 0.25, 1)), (0.7, (1, 1, 1, 1))])
     col = mix(nt, mix(nt, 1.0, near.outputs["Result"], blot, "MULTIPLY"), col, lin(aged))
     # mottling and a scatter of foxing
-    col = mix(nt, ramp(nt, noise(nt, co, 0.45), [(0.42, (0, 0, 0, 1)), (0.75, (0.22, 0.22, 0.22, 1))]), col, lin("#dcc596"))
+    col = mix(nt, ramp(nt, noise(nt, co, 0.45), [(0.42, (0, 0, 0, 1)), (0.75, (mottle, mottle, mottle, 1))]), col, lin("#dcc596"))
     fox = ramp(nt, noise(nt, co, 7.5, 2, 0.4), [(0.71, (0, 0, 0, 1)), (0.76, (spots, spots, spots, 1))])
     col = mix(nt, fox, col, lin("#a57d45"))
     nt.links.new(col, p.inputs["Base Color"])
@@ -577,8 +577,8 @@ def open_book():
     green = leather("cover", *GREEN)
     thread = plain("thread", "#b9ab86", 0.55, sheen=0.3)
     open_boards(green, thread)
-    mats = [paper("page", "#ebe3cc", "#bc9a60", 0.34), paper("s0", "#eaddba", "#b9965a", 0.2),
-            paper("s1", "#d6c398", "#a8854c", 0.2), paper("s2", "#f1e8cc", "#b9965a", 0.2)]
+    mats = [paper("page", "#eee7d3", "#bc9a60", 0.06, mottle=0.07, browned=0.45), paper("s0", "#eaddba", "#b9965a", 0.08),
+            paper("s1", "#d6c398", "#a8854c", 0.08), paper("s2", "#f1e8cc", "#b9965a", 0.08)]
     leaf_block(-1, mats)
     leaf_block(1, mats)
     # binding thread, showing in the fold
@@ -802,7 +802,28 @@ def lawn():
     render(s, "grass")
 
 
-JOBS = {"open": open_book, "closed": closed_book, "cover": cover, "endpaper": endpaper, "grass": lawn}
+def card():
+    """A card lying on the lawn, a few blades of grass over its edges: the book's buttons are written on it.
+    The frame is 210x130 stage px with the 140x64 card in the middle."""
+    s = reset()
+    lights(s, sun=3.6, ambient=0.6, sun_angle=10)
+    ortho(s, 0, 0, 210, 130, res=4)
+    catcher(s)
+    random.seed(8)
+    stock = paper("card", "#f0e9d6", "#b9965a", 0.05, mottle=0.08, browned=0.3)
+    o = slab("card", (35, 33, 175, 97), 3, 0.17, 0.035, stock, step=1.5, round_px=3)
+    a = o.data.attributes.new("edge", "FLOAT", "POINT")
+    a.data.foreach_set("value", [min(v.co.x - X(35), X(175) - v.co.x, v.co.y - Y(97), Y(33) - v.co.y) * 100 for v in o.data.vertices])
+    mats = [blade_mat("g0", "#2f6d0c", "#79b626"), blade_mat("g1", "#245c10", "#5d9d22"), blade_mat("g2", "#447a10", "#9cc43a")]
+    # tufts rooted just outside the corners and sides, leaning over the card but clear of the writing
+    for px, py, k in ((34, 100, 1.0), (54, 105, 0.75), (176, 99, 0.95), (29, 70, 0.7), (182, 47, 0.65), (138, 106, 0.7), (37, 29, 0.6), (101, 108, 0.55)):
+        t = bpy.data.objects.new("t", clump(random.choice(mats), 15, 0.05, 0.42 * k, 0.026))
+        t.location = (X(px), Y(py), 0.0)
+        s.collection.objects.link(t)
+    render(s, "card")
+
+
+JOBS = {"open": open_book, "closed": closed_book, "cover": cover, "endpaper": endpaper, "grass": lawn, "card": card}
 os.makedirs(OUT, exist_ok=True)
 for name in WHAT:
     JOBS[name]()

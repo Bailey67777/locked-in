@@ -1,6 +1,7 @@
 /**
- * The sounds of the book: real recordings (public/sounds, public domain: Kenney's RPG audio and the pencil from
- * opengameart.org/node/132692), layered and pitched so no two turns or strokes sound quite the same.
+ * The sounds of the book: real recordings (public/sounds, all public domain). Pages and leather from Kenney's RPG
+ * audio; the pen from Wikimedia Commons ("Writing with inkpen" for the running loop, "Writing-pen-paper-various
+ * marks and lines" for single strokes). One-offs are pitched so no two turns sound quite the same.
  * Every call must come from a tap or a key press (the browser only lets audio start then).
  */
 import { audio } from "./sounds";
@@ -15,8 +16,9 @@ const NAMES = [
   "creak",
   "cloth",
   "click",
-  "write",
-  "erase",
+  "writing",
+  "tick",
+  "strike",
 ] as const;
 type Name = (typeof NAMES)[number];
 
@@ -133,11 +135,42 @@ function play(name: Name, o: Opts = {}) {
 const any = <T>(list: readonly T[]) =>
   list[Math.floor(Math.random() * list.length)];
 
-let lastStroke = 0;
-/** A short bit of the pencil recording, from somewhere in the middle of it. */
-function stroke(name: "write" | "erase", gain: number, dur: number) {
-  const span = name === "write" ? 1.1 : 0.85;
-  play(name, { from: Math.random() * (span - dur), dur, gain });
+/**
+ * The pen on the paper while he types: the recording plays on, unbroken, from somewhere in the middle, and lifts
+ * off a moment after the last key. (Cutting it into a blip per key sounded like a machine.)
+ */
+let pen: { src: AudioBufferSourceNode; gain: GainNode; up: number } | null = null;
+function scribble(level: number) {
+  if (!on) return;
+  const c = audio();
+  if (!c) return;
+  const buf = buffers.get("writing");
+  if (!buf) {
+    void decoded(c, "writing");
+    return;
+  }
+  if (!pen) {
+    const src = c.createBufferSource();
+    const gain = c.createGain();
+    src.buffer = buf;
+    src.loop = true;
+    src.loopStart = 0.05;
+    src.loopEnd = buf.duration - 0.05;
+    gain.gain.value = 0.0001;
+    src.connect(gain).connect(bus(c));
+    src.start(0, Math.random() * (buf.duration - 1));
+    pen = { src, gain, up: 0 };
+  }
+  pen.gain.gain.cancelScheduledValues(c.currentTime);
+  pen.gain.gain.setTargetAtTime(level, c.currentTime, 0.025);
+  window.clearTimeout(pen.up);
+  pen.up = window.setTimeout(() => {
+    if (!pen) return;
+    const { src, gain } = pen;
+    pen = null;
+    gain.gain.setTargetAtTime(0.0001, c.currentTime, 0.06);
+    src.stop(c.currentTime + 0.4);
+  }, 320);
 }
 
 export const sfx = {
@@ -165,39 +198,26 @@ export const sfx = {
     play(any(["flip1", "flip2", "flip3"] as const), { gain: 0.7 });
     play("cloth", { gain: 0.09, rate: 1.4, dur: 0.3 });
   },
-  /** A box ticked in pencil: two quick strokes and the tap of the point. */
+  /** A box ticked: the two strokes of a tick. */
   tick() {
-    stroke("write", 0.85, 0.13);
-    play("write", {
-      at: 0.14,
-      from: 0.5 + Math.random() * 0.4,
-      dur: 0.2,
-      gain: 0.95,
-    });
-    play("click", { gain: 0.14, rate: 1.5, tone: 3500 });
+    play("tick", { gain: 0.7 });
   },
-  /** Rubbed out. */
+  /** Unticked, or rubbed out. */
   untick() {
-    stroke("erase", 0.65, 0.3);
+    play("strike", { gain: 0.35, rate: 0.85 });
   },
-  /** Something struck off the list: a longer line, then the page tapped. */
+  /** Something struck off the list: one long line, then the page tapped. */
   strike() {
-    play("write", { from: 0.1, dur: 0.42, gain: 1 });
-    play("cloth", { at: 0.3, gain: 0.12, rate: 1.6, dur: 0.16 });
+    play("strike", { gain: 0.8 });
+    play("cloth", { at: 0.3, gain: 0.1, rate: 1.6, dur: 0.16 });
   },
-  /** While typing: the pencil follows the words. */
+  /** While typing: the pen follows the words. */
   write() {
-    const now = performance.now();
-    if (now - lastStroke < 105) return;
-    lastStroke = now;
-    stroke("write", 0.4, 0.14);
+    scribble(0.75);
   },
-  /** While deleting. */
+  /** While deleting, more lightly. */
   rub() {
-    const now = performance.now();
-    if (now - lastStroke < 130) return;
-    lastStroke = now;
-    stroke("erase", 0.25, 0.14);
+    scribble(0.35);
   },
   /** A button or a day on the calendar. */
   tap() {

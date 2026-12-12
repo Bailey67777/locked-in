@@ -1078,37 +1078,67 @@ input[type="date"]::-webkit-date-and-time-value {
   animation: bk-fade 0.42s ease reverse both;
 }
 
-/* slips of paper tucked into the sides of the book */
-.bk-slip {
+/* cards lying in the grass (public/book/card.webp: the card and the blades over it), written on in the same hand */
+.bk-card {
   position: absolute;
   z-index: 2;
-  padding: 6px 18px 8px;
-  border-radius: 2px 3px 2px 3px;
-  background: linear-gradient(100deg, #ddcfaa, #f1e9d2 40%, #e8ddbd);
-  box-shadow:
-    0 3px 7px rgba(0, 0, 0, 0.45),
-    inset 0 0 14px rgba(120, 90, 40, 0.18);
+  width: 140px;
+  height: 64px;
+  cursor: pointer;
   color: #14110c;
   font-family: var(--font-hand), cursive;
-  font-size: 20px;
-  line-height: 1.2;
+  font-size: 19px;
   white-space: nowrap;
-  -webkit-text-stroke: 0.28px currentColor;
+  -webkit-text-stroke: 0.35px currentColor;
 }
-.bk-slip-random {
-  right: 1268px;
-  top: 722px;
-  transform: rotate(-3deg);
+.bk-card::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: -35px;
+  top: -33px;
+  width: 210px;
+  height: 130px;
+  pointer-events: none;
+  background: url(/book/card.webp) center / 100% 100% no-repeat;
+  transition: filter 0.2s;
 }
-.bk-slip-close {
-  right: 1272px;
-  top: 778px;
-  transform: rotate(1.5deg);
+.bk-card:hover::before,
+.bk-card:focus-visible::before {
+  filter: brightness(1.08);
 }
-.bk-slip-today {
-  left: 1268px;
-  top: 778px;
-  transform: rotate(2.5deg);
+.bk-card:focus-visible {
+  outline: none;
+}
+.bk-card:active {
+  transform: translateY(1px);
+}
+.bk-card-random {
+  left: -116px;
+  top: 708px;
+}
+.bk-card-close {
+  left: -116px;
+  top: 800px;
+}
+.bk-card-today {
+  left: 1336px;
+  top: 800px;
+}
+
+/* the line for a new non-negotiable keeps out of the way until it's wanted */
+.add-habit {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.habit-column:hover .add-habit,
+.add-habit:focus-within {
+  opacity: 1;
+}
+@media (hover: none) {
+  .add-habit {
+    opacity: 0.45;
+  }
 }
 .bk-endpaper {
   animation: bk-fade 0.55s 0.05s ease forwards;
@@ -1205,12 +1235,14 @@ input[type="date"]::-webkit-date-and-time-value {
 }
 
 /* ---------- what's written on the pages ---------- */
+/* headings are in the same hand as everything else, only larger and pressed a little harder */
 .fancy {
-  font-family: var(--font-fancy), "Snell Roundhand", cursive;
+  font-family: var(--font-hand), cursive;
   font-weight: 400;
+  -webkit-text-stroke: 0.55px currentColor;
 }
 .day-name {
-  font-size: 46px;
+  font-size: 37px;
   line-height: 1.05;
   white-space: nowrap;
 }
@@ -1240,8 +1272,8 @@ input[type="date"]::-webkit-date-and-time-value {
   border-bottom: 1px solid var(--paper-line);
 }
 .entry-label {
-  min-width: 138px;
-  font-size: 36px;
+  min-width: 128px;
+  font-size: 27px;
   line-height: 1;
 }
 .entry-note {
@@ -1288,7 +1320,7 @@ input[type="date"]::-webkit-date-and-time-value {
   vector-effect: non-scaling-stroke;
 }
 .section-title {
-  font-size: 42px;
+  font-size: 30px;
   line-height: 1;
 }
 /* the two columns, and the line down the middle */
@@ -1437,8 +1469,8 @@ input[type="date"]::-webkit-date-and-time-value {
   width: 196px;
 }
 .month-name {
-  font-size: 30px;
-  line-height: 1.1;
+  font-size: 23px;
+  line-height: 1.3;
 }
 .month-grid {
   display: grid;
@@ -1492,7 +1524,7 @@ input[type="date"]::-webkit-date-and-time-value {
   mix-blend-mode: multiply;
 }
 .bk-stage .day-name {
-  font-size: 66px;
+  font-size: 52px;
   line-height: 1.2;
 }
 .bk-stage .month-ink {
@@ -1513,7 +1545,7 @@ input[type="date"]::-webkit-date-and-time-value {
   flex: 0 0 318px;
 }
 .bk-stage .section-title {
-  font-size: 40px;
+  font-size: 29px;
 }
 .bk-stage .habit-name {
   font-size: calc(18px * var(--fit, 1));
@@ -1526,6 +1558,14 @@ input[type="date"]::-webkit-date-and-time-value {
 }
 
 @media (max-width: 420px) {
+  /* a touch smaller, so the longest non-negotiable clears its × */
+  .paper .habit-name {
+    font-size: calc(17px * var(--fit, 1));
+  }
+  .day-date {
+    font-size: 15px;
+    white-space: nowrap;
+  }
   .month-ink {
     width: 168px;
   }
@@ -1533,15 +1573,15 @@ input[type="date"]::-webkit-date-and-time-value {
     grid-template-columns: repeat(7, 24px);
   }
   .day-name {
-    font-size: 33px;
+    font-size: 28px;
     line-height: 1.3;
   }
   .entry {
     gap: 8px;
   }
   .entry-label {
-    min-width: 98px;
-    font-size: 27px;
+    min-width: 92px;
+    font-size: 21px;
   }
   .rate {
     width: 19px;
