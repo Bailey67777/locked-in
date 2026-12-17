@@ -6,12 +6,11 @@
  * Slide details live at feed/<date>; the (resized) photos live apart at feedimg/<id> so the feed itself stays tiny.
  */
 import { get, onValue, ref, remove, set } from "firebase/database";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DATA_PATH, getDb } from "@/lib/firebase";
 import { addDays, daysBetween, keyFromDate, parseKey, todayKey } from "@/lib/dates";
 
-let START = "2026-12-18"; // Day 1 (changeable in Settings)
+const START = "2026-12-18"; // Day 1
 const HABITS = [
   { id: "gooning", label: "No Gooning" },
   { id: "goon", label: "1 Goon Max" },
@@ -20,7 +19,7 @@ const HABITS = [
 const ALL_HABITS = { gooning: true, goon: true, exercise: true };
 const BAR = "calc(54px + env(safe-area-inset-bottom,0px))";
 
-type Slide = { t?: string; e?: string; h?: string; cap?: string; y?: number };
+type Slide = { t?: string; e?: string; h?: string; y?: number };
 type DayData = { title?: string; ty?: number; cover?: string; habits?: Record<string, boolean>; slides?: Record<string, Slide> };
 type Feed = Record<string, DayData>;
 
@@ -40,15 +39,15 @@ const defaultTitle = (date: string) => {
   return `${n >= 1 ? `day ${n}` : "day in the life"} of tryna max out my stats`;
 };
 
-/** The CapCut / TikTok look: white, semi-bold, thin black outline, centred. k scales it for small previews. */
-const ink = (size: number, k = 1): React.CSSProperties => ({
-  color: "#fff", fontSize: size * k, fontWeight: 600, lineHeight: 1.14, textAlign: "center",
-  fontFamily: '"Proxima Nova","SF Pro Display",-apple-system,system-ui,sans-serif',
-  WebkitTextStroke: `${5 * k}px #000`, paintOrder: "stroke fill", strokeLinejoin: "round", letterSpacing: "-0.01em",
+/** The TikTok caption look: white, semi-bold, thin black outline, centred. Sizes are cqw, so a small preview matches the feed. */
+const FONT = 'var(--font-tiktok), "TikTok Sans", "Proxima Nova", -apple-system, system-ui, sans-serif';
+const ink = (size = 6.1): React.CSSProperties => ({
+  color: "#fff", fontSize: `${size}cqw`, fontWeight: 600, lineHeight: 1.14, textAlign: "center", fontFamily: FONT,
+  WebkitTextStroke: "1.1cqw #000", paintOrder: "stroke fill", strokeLinejoin: "round",
 });
 
 /** The text on a photo, centred at y% of the height. With onY it can be dragged up and down. */
-function SlideText({ y, k = 1, time, h, cap, title, onY }: { y: number; k?: number; time?: string; h?: string; cap?: string; title?: string; onY?: (y: number) => void }) {
+function SlideText({ y, time, h, title, onY }: { y: number; time?: string; h?: string; title?: string; onY?: (y: number) => void }) {
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!onY || e.buttons === 0) return;
     const r = e.currentTarget.parentElement!.getBoundingClientRect();
@@ -59,10 +58,9 @@ function SlideText({ y, k = 1, time, h, cap, title, onY }: { y: number; k?: numb
       onPointerDown={onY ? (e) => e.currentTarget.setPointerCapture(e.pointerId) : undefined}
       onPointerMove={move}
       className="absolute inset-x-0 flex flex-col items-center"
-      style={{ top: `${y}%`, transform: "translateY(-50%)", padding: `0 ${20 * k}px`, gap: 18 * k, touchAction: onY ? "none" : undefined, cursor: onY ? "grab" : undefined }}
+      style={{ top: `${y}%`, transform: "translateY(-50%)", padding: "0 5.3cqw", touchAction: onY ? "none" : undefined, cursor: onY ? "grab" : undefined }}
     >
-      {title ? <p style={ink(34, k)}>{title}</p> : (time || h) ? <div style={ink(34, k)}>{time && <div>{time}</div>}{h && <div>{h}</div>}</div> : null}
-      {cap && <p style={ink(27, k)}>{cap}</p>}
+      {title ? <p style={ink()}>{title}</p> : <div style={ink()}>{time && <div>{time}</div>}{h && <div>{h}</div>}</div>}
     </div>
   );
 }
@@ -111,66 +109,50 @@ function shrink(file: File): Promise<string> {
 
 /* ---------- app ---------- */
 
-type Tab = "fyp" | "cal" | "stats" | "set";
-
-const TABS: { id: Tab; label: string }[] = [
-  { id: "fyp", label: "FYP" },
-  { id: "cal", label: "Calendar" },
-  { id: "stats", label: "Stats" },
-  { id: "set", label: "Settings" },
-];
+type Tab = "fyp" | "me";
 
 export default function Days() {
   const [feed, setFeed] = useState<Feed | null>(null);
   const [tab, setTab] = useState<Tab>("fyp");
   const [posting, setPosting] = useState<string | null>(null); // the date being posted to
-  const [, bump] = useState(0);
 
   useEffect(() => {
     const db = getDb();
     if (!db) { setTimeout(() => setFeed({}), 0); return; }
-    const offs = [
-      onValue(ref(db, `${DATA_PATH}/feed`), (s) => setFeed((s.val() as Feed) ?? {})),
-      onValue(ref(db, `${DATA_PATH}/feedcfg/start`), (s) => { if (typeof s.val() === "string") { START = s.val(); bump((n) => n + 1); } }),
-    ];
-    return () => offs.forEach((o) => o());
+    return onValue(ref(db, `${DATA_PATH}/feed`), (s) => setFeed((s.val() as Feed) ?? {}));
   }, []);
 
   const f = feed ?? {};
+  const btn = (on: boolean) => `flex-1 pt-2 text-[12px] font-bold ${on ? "text-white" : "text-white/55"}`;
   return (
-    <div className="fixed inset-0 z-50 bg-black text-white">
+    <div className="fixed inset-0 z-50 bg-black text-white" style={{ fontFamily: FONT }}>
       <div className="absolute inset-x-0 top-0 overflow-hidden" style={{ bottom: BAR }}>
-        {tab === "fyp" && <Fyp feed={f} ready={feed !== null} />}
-        {tab === "cal" && <Calendar feed={f} onPost={setPosting} />}
-        {tab === "stats" && <Stats feed={f} />}
-        {tab === "set" && <Settings feed={f} />}
+        {tab === "fyp" ? <Fyp feed={f} ready={feed !== null} /> : <Me feed={f} onPost={setPosting} />}
       </div>
-
-      <nav className="absolute inset-x-0 bottom-0 flex items-start justify-around bg-black px-2 pt-1.5" style={{ height: BAR }}>
-        {TABS.slice(0, 2).map((t) => <TabBtn key={t.id} on={tab === t.id} label={t.label} onClick={() => setTab(t.id)} />)}
-        <button type="button" onClick={() => setPosting(todayKey())} aria-label="Post new video" className="relative mt-0.5 h-8 w-[50px] rounded-[10px] bg-[#25f4ee]">
-          <span className="absolute inset-y-0 right-0 w-[46px] rounded-[10px] bg-[#fe2c55]" />
-          <span className="absolute inset-y-0 left-[3px] right-[3px] flex items-center justify-center rounded-[9px] bg-white text-[24px] leading-none text-black">+</span>
-        </button>
-        {TABS.slice(2).map((t) => <TabBtn key={t.id} on={tab === t.id} label={t.label} onClick={() => setTab(t.id)} />)}
+      <nav className="absolute inset-x-0 bottom-0 flex items-start bg-black px-2" style={{ height: BAR }}>
+        <button type="button" onClick={() => setTab("fyp")} className={btn(tab === "fyp")}>FYP</button>
+        <div className="flex flex-1 justify-center pt-1.5">
+          <button type="button" onClick={() => setPosting(todayKey())} aria-label="Post new video" className="relative h-[32px] w-[48px] rounded-[9px] bg-[#25f4ee]">
+            <span className="absolute inset-y-0 right-0 w-[44px] rounded-[9px] bg-[#fe2c55]" />
+            <span className="absolute inset-y-0 left-[3px] right-[3px] flex items-center justify-center rounded-[8px] bg-white text-[24px] font-light leading-none text-black">+</span>
+          </button>
+        </div>
+        <button type="button" onClick={() => setTab("me")} className={btn(tab === "me")}>Stats</button>
       </nav>
-
       {posting && <Post feed={f} initialDate={posting} onClose={() => setPosting(null)} />}
     </div>
   );
 }
 
-function TabBtn({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
-  return <button type="button" onClick={onClick} className={`w-16 pt-1.5 text-[11px] font-semibold ${on ? "text-white" : "text-white/50"}`}>{label}</button>;
-}
-
 /* ---------- FYP ---------- */
 
 function Fyp({ feed, ready }: { feed: Feed; ready: boolean }) {
-  const dates = Object.keys(feed).sort().reverse();
+  const [seed] = useState(() => Math.random());
+  const hash = (d: string) => { let h = seed * 1e9; for (const c of d) h = (h * 31 + c.charCodeAt(0)) % 1000003; return h; };
+  const dates = Object.keys(feed).sort((a, b) => hash(a) - hash(b)); // a fresh shuffle every time the app opens
   return (
     <div className="mx-auto h-full max-w-[480px] snap-y snap-mandatory overflow-y-scroll [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      {ready && dates.length === 0 && <div className="flex h-full snap-start items-center justify-center px-10 text-center" style={ink(30)}>Day 1 is tomorrow. Tap + tonight.</div>}
+      {ready && dates.length === 0 && <div className="flex h-full snap-start items-center justify-center px-10 text-center" style={{ ...ink(7), WebkitTextStroke: "0" }}>Day 1 is tomorrow. Tap + tonight.</div>}
       {dates.map((date) => <DaySection key={date} date={date} day={feed[date]} />)}
     </div>
   );
@@ -206,9 +188,7 @@ function DaySection({ date, day }: { date: string; day: DayData }) {
     const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
     go(x < e.currentTarget.clientWidth * 0.3 ? -1 : 1);
   };
-  const pane = "relative h-full w-full shrink-0 snap-center overflow-hidden bg-[#111]";
-  const circle = "pointer-events-auto flex h-10 w-[54px] items-center justify-center rounded-full bg-black/45 text-[22px] backdrop-blur";
-
+  const pane = "relative h-full w-full shrink-0 snap-center overflow-hidden bg-[#111] [container-type:inline-size]";
   return (
     <section ref={box} className="relative h-full snap-start snap-always overflow-hidden" onClick={tap}>
       <div ref={row} onScroll={onScroll} className="flex h-full snap-x snap-mandatory overflow-x-scroll [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -220,19 +200,17 @@ function DaySection({ date, day }: { date: string; day: DayData }) {
         <div className={pane}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {coverSrc && <img src={coverSrc} alt="" className="h-full w-full object-cover brightness-[0.55]" draggable={false} />}
-          <div className="absolute inset-x-6 top-[40%] flex -translate-y-1/2 flex-col items-center gap-4">
-            <p style={ink(34)}>habits</p>
-            {HABITS.map((h) => <p key={h.id} style={ink(28)}>{day.habits?.[h.id] ? "✅" : "⬜"} {h.label}</p>)}
+          <div className="absolute inset-x-6 top-[40%] flex -translate-y-1/2 flex-col items-center gap-3">
+            <p style={ink()}>habits</p>
+            {HABITS.map((h) => <p key={h.id} style={ink()}>{day.habits?.[h.id] ? "✅" : "⬜"} {h.label}</p>)}
           </div>
         </div>
         {slides.map((s, i) => <Photo key={s.id} id={s.id} slide={s} end={s.e || slides[i + 1]?.t} on={near} pane={pane} />)}
       </div>
-      <div className="pointer-events-none absolute inset-x-3 bottom-3 flex items-center justify-between">
-        <span className={`${circle} ${idx === 0 ? "invisible" : ""}`}><button type="button" onClick={() => go(-1)} aria-label="Previous">‹</button></span>
+      <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
         <span className="flex gap-2 rounded-full bg-black/45 px-4 py-3 backdrop-blur">
           {Array.from({ length: total }, (_, i) => <span key={i} className={`h-[7px] w-[7px] rounded-full ${i === idx ? "bg-white" : "bg-white/40"}`} />)}
         </span>
-        <span className={`${circle} ${idx === total - 1 ? "invisible" : ""}`}><button type="button" onClick={() => go(1)} aria-label="Next">›</button></span>
       </div>
     </section>
   );
@@ -244,7 +222,7 @@ function Photo({ id, slide, end, on, pane }: { id: string; slide: Slide; end?: s
     <div className={pane}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {src && <img src={src} alt="" className="h-full w-full object-cover" draggable={false} />}
-      <SlideText y={slide.y ?? 15} time={range(slide.t, end)} h={slide.h} cap={slide.cap} />
+      <SlideText y={slide.y ?? 15} time={range(slide.t, end)} h={slide.h} />
     </div>
   );
 }
@@ -267,7 +245,7 @@ function Panel({ children, onClose, title, bar = false }: { children: React.Reac
 
 function Frame({ src, k, children }: { src: string; k: number; children: React.ReactNode }) {
   return (
-    <div className="relative shrink-0 overflow-hidden rounded-lg bg-[#111]" style={{ width: 375 * k, height: 667 * k }}>
+    <div className="relative shrink-0 overflow-hidden rounded-lg bg-[#111]" style={{ width: 375 * k, height: 667 * k, containerType: "inline-size" }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt="" className="h-full w-full object-cover" draggable={false} />
       {children}
@@ -277,7 +255,7 @@ function Frame({ src, k, children }: { src: string; k: number; children: React.R
 
 /* ---------- post ---------- */
 
-type Draft = { id: string; src: string; h: string; cap: string; t: string; e: string; y: number; cover: boolean };
+type Draft = { id: string; src: string; h: string; t: string; e: string; y: number; cover: boolean };
 const K = 0.42;
 
 function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string; onClose: () => void }) {
@@ -296,7 +274,7 @@ function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string;
     setBusy(true);
     const out: Draft[] = [];
     for (const f of Array.from(files)) {
-      try { out.push({ id: uid(), src: await shrink(f), h: "", cap: "", t: hm(f.lastModified), e: "", y: 15, cover: false }); } catch { /* skip */ }
+      try { out.push({ id: uid(), src: await shrink(f), h: "", t: hm(f.lastModified), e: "", y: 15, cover: false }); } catch { /* skip */ }
     }
     out.sort((a, b) => a.t.localeCompare(b.t));
     setDrafts((d) => {
@@ -322,7 +300,6 @@ function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string;
         if (d.t) s.t = d.t;
         if (d.e) s.e = d.e;
         if (d.h.trim()) s.h = d.h.trim();
-        if (d.cap.trim()) s.cap = d.cap.trim();
         await set(ref(db, `${base}/slides/${d.id}`), s);
       }
       await set(ref(db, `${base}/title`), shownTitle);
@@ -349,7 +326,7 @@ function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string;
           return (
             <li key={d.id} className="flex gap-3">
               <Frame src={d.src} k={K}>
-                {d.cover ? <SlideText y={ty} k={K} title={shownTitle} onY={setTy} /> : <SlideText y={d.y} k={K} time={range(d.t, end)} h={d.h} cap={d.cap} onY={(y) => upd(d.id, { y })} />}
+                {d.cover ? <SlideText y={ty} title={shownTitle} onY={setTy} /> : <SlideText y={d.y} time={range(d.t, end)} h={d.h} onY={(y) => upd(d.id, { y })} />}
               </Frame>
               <div className="flex min-w-0 flex-1 flex-col gap-2">
                 {d.cover ? (
@@ -362,7 +339,6 @@ function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string;
                       <input type="time" value={d.e} onChange={(e) => upd(d.id, { e: e.target.value })} className={`${field} px-2`} />
                     </div>
                     <input value={d.h} onChange={(e) => upd(d.id, { h: e.target.value })} placeholder="Breakfast" className={field} />
-                    <input value={d.cap} onChange={(e) => upd(d.id, { cap: e.target.value })} placeholder="Smaller line under it" className={field} />
                     <p className="text-[12px] text-white/40">Drag the text on the photo to move it. Leave the second time empty to end at the next photo.</p>
                   </>
                 )}
@@ -399,35 +375,28 @@ function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string;
 
 /* ---------- calendar (and where editing lives) ---------- */
 
-function Calendar({ feed, onPost }: { feed: Feed; onPost: (date: string) => void }) {
+function CalGrid({ feed, onPick }: { feed: Feed; onPick: (date: string) => void }) {
   const [month, setMonth] = useState(() => { const d = new Date(); d.setDate(1); return d; });
-  const [open, setOpen] = useState<string | null>(null);
-  const [slideId, setSlideId] = useState<string | null>(null);
   const first = (month.getDay() + 6) % 7;
   const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   const cells = [...Array(first).fill(null), ...Array.from({ length: count }, (_, i) => keyFromDate(new Date(month.getFullYear(), month.getMonth(), i + 1)))];
   const shift = (n: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
-
   return (
-    <div className="mx-auto h-full max-w-[480px] overflow-y-auto px-4 pt-[calc(env(safe-area-inset-top,0px)+16px)]">
-      <div className="mb-4 flex items-center justify-between">
+    <div className="px-4 pt-4">
+      <div className="mb-3 flex items-center justify-between">
         <button type="button" onClick={() => shift(-1)} className="h-9 w-9 rounded-full bg-white/10 text-[20px]">‹</button>
-        <p className="text-[18px] font-bold">{month.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</p>
+        <p className="text-[16px] font-bold">{month.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</p>
         <button type="button" onClick={() => shift(1)} className="h-9 w-9 rounded-full bg-white/10 text-[20px]">›</button>
       </div>
       <div className="grid grid-cols-7 gap-1.5 text-center">
         {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <p key={i} className="pb-1 text-[12px] text-white/40">{d}</p>)}
         {cells.map((d, i) => d ? (
-          <button key={d} type="button" onClick={() => feed[d] ? setOpen(d) : onPost(d)} className={`flex aspect-square flex-col items-center justify-center rounded-xl text-[15px] ${feed[d] ? "bg-[#fe2c55] font-bold" : "bg-white/[0.06] text-white/70"} ${d === todayKey() ? "ring-2 ring-white" : ""}`}>
+          <button key={d} type="button" onClick={() => onPick(d)} className={`flex aspect-square items-center justify-center rounded-lg text-[15px] ${feed[d] ? "bg-[#fe2c55] font-bold" : "bg-white/[0.06] text-white/70"} ${d === todayKey() ? "ring-2 ring-white" : ""}`}>
             {Number(d.slice(8))}
-            {feed[d] && <span className="text-[9px] font-semibold opacity-80">day {Math.max(0, daysBetween(START, d) + 1) || ""}</span>}
           </button>
         ) : <span key={i} />)}
       </div>
       <p className="mt-4 text-center text-[13px] text-white/40">Tap a posted day to edit it. Tap an empty day to post to it.</p>
-
-      {open && feed[open] && !slideId && <DayPanel date={open} day={feed[open]} onClose={() => setOpen(null)} onSlide={setSlideId} onAdd={() => { const d = open; setOpen(null); onPost(d); }} />}
-      {open && feed[open] && slideId && feed[open].slides?.[slideId] && <SlideEdit date={open} id={slideId} slide={feed[open].slides![slideId]} onClose={() => setSlideId(null)} />}
     </div>
   );
 }
@@ -458,7 +427,7 @@ function DayPanel({ date, day, onClose, onSlide, onAdd }: { date: string; day: D
         {sortedSlides(day).map((s) => (
           <li key={s.id}>
             <button type="button" onClick={() => onSlide(s.id)} className="w-full rounded-xl bg-white/10 px-3 py-2.5 text-left text-[15px]">
-              <span className="font-bold tabular-nums">{s.t ? clock(s.t) : "–"}</span> {s.h || s.cap || "photo"}
+              <span className="font-bold tabular-nums">{s.t ? clock(s.t) : "–"}</span> {s.h || "photo"}
             </button>
           </li>
         ))}
@@ -471,14 +440,13 @@ function DayPanel({ date, day, onClose, onSlide, onAdd }: { date: string; day: D
 
 function SlideEdit({ date, id, slide, onClose }: { date: string; id: string; slide: Slide; onClose: () => void }) {
   const [h, setH] = useState(slide.h ?? "");
-  const [cap, setCap] = useState(slide.cap ?? "");
   const [t, setT] = useState(slide.t ?? "");
   const [e, setE] = useState(slide.e ?? "");
   const [y, setY] = useState(slide.y ?? 15);
   const src = useImage(id, true);
   const db = getDb();
   const save = async () => {
-    if (db) await set(ref(db, `${DATA_PATH}/feed/${date}/slides/${id}`), { y: Math.round(y), ...(t ? { t } : {}), ...(e ? { e } : {}), ...(h.trim() ? { h: h.trim() } : {}), ...(cap.trim() ? { cap: cap.trim() } : {}) }).catch(() => undefined);
+    if (db) await set(ref(db, `${DATA_PATH}/feed/${date}/slides/${id}`), { y: Math.round(y), ...(t ? { t } : {}), ...(e ? { e } : {}), ...(h.trim() ? { h: h.trim() } : {}), }).catch(() => undefined);
     onClose();
   };
   const del = async () => {
@@ -488,7 +456,7 @@ function SlideEdit({ date, id, slide, onClose }: { date: string; id: string; sli
   return (
     <Panel title="Edit photo" onClose={onClose}>
       <div className="flex gap-3">
-        {src && <Frame src={src} k={K}><SlideText y={y} k={K} time={range(t, e)} h={h} cap={cap} onY={setY} /></Frame>}
+        {src && <Frame src={src} k={K}><SlideText y={y} time={range(t, e)} h={h} onY={setY} /></Frame>}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex items-center gap-1.5">
             <input type="time" value={t} onChange={(x) => setT(x.target.value)} className={`${field} px-2`} />
@@ -496,7 +464,6 @@ function SlideEdit({ date, id, slide, onClose }: { date: string; id: string; sli
             <input type="time" value={e} onChange={(x) => setE(x.target.value)} className={`${field} px-2`} />
           </div>
           <input value={h} onChange={(x) => setH(x.target.value)} placeholder="Breakfast" className={field} />
-          <input value={cap} onChange={(x) => setCap(x.target.value)} placeholder="Smaller line under it" className={field} />
           <p className="text-[12px] text-white/40">Drag the text to move it.</p>
         </div>
       </div>
@@ -506,40 +473,59 @@ function SlideEdit({ date, id, slide, onClose }: { date: string; id: string; sli
   );
 }
 
-/* ---------- stats + settings ---------- */
+/* ---------- profile: stats, posts, calendar ---------- */
 
-function Stats({ feed }: { feed: Feed }) {
-  const dates = Object.keys(feed);
-  const perfect = dates.filter((d) => HABITS.every((h) => feed[d].habits?.[h.id])).length;
-  let streak = 0;
-  for (let d = feed[todayKey()] ? todayKey() : addDays(todayKey(), -1); feed[d]; d = addDays(d, -1)) streak++;
-  const row = (n: number | string, l: string) => (
-    <div className="rounded-2xl bg-white/10 px-5 py-4"><p className="text-[34px] font-bold leading-none">{n}</p><p className="mt-1 text-[14px] text-white/60">{l}</p></div>
-  );
+function Tile({ date, day, onClick }: { date: string; day: DayData; onClick: () => void }) {
+  const src = useImage(day.cover ?? "", Boolean(day.cover));
+  const n = daysBetween(START, date) + 1;
   return (
-    <div className="mx-auto flex h-full max-w-[480px] flex-col gap-3 px-4 pt-[calc(env(safe-area-inset-top,0px)+24px)]">
-      {row(streak, "day streak")}
-      {row(dates.length, "days posted")}
-      {row(perfect, "days with all three habits")}
-    </div>
+    <button type="button" onClick={onClick} className="relative aspect-[3/4] bg-[#161616]">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {src && <img src={src} alt="" className="h-full w-full object-cover" draggable={false} />}
+      <span className="absolute bottom-1.5 left-2 text-[13px] font-bold [text-shadow:0_1px_4px_rgba(0,0,0,0.7)]">▷ {n >= 1 ? `Day ${n}` : date.slice(5)}</span>
+    </button>
   );
 }
 
-function Settings({ feed }: { feed: Feed }) {
-  const [start, setStart] = useState(START);
-  const photos = Object.values(feed).reduce((n, d) => n + Object.keys(d.slides ?? {}).length + (d.cover ? 1 : 0), 0);
-  const save = (v: string) => {
-    setStart(v);
-    const db = getDb();
-    if (db && /^\d{4}-\d{2}-\d{2}$/.test(v)) set(ref(db, `${DATA_PATH}/feedcfg/start`), v).catch(() => undefined);
-  };
+function Me({ feed, onPost }: { feed: Feed; onPost: (date: string) => void }) {
+  const [view, setView] = useState<"grid" | "cal">("grid");
+  const [open, setOpen] = useState<string | null>(null);
+  const [slideId, setSlideId] = useState<string | null>(null);
+  const dates = Object.keys(feed).sort().reverse();
+  const perfect = dates.filter((d) => HABITS.every((h) => feed[d].habits?.[h.id])).length;
+  let streak = 0;
+  for (let d = feed[todayKey()] ? todayKey() : addDays(todayKey(), -1); feed[d]; d = addDays(d, -1)) streak++;
+  const avatar = useImage(feed[dates[0]]?.cover ?? "", Boolean(dates[0]));
+  const pick = (d: string) => (feed[d] ? setOpen(d) : onPost(d));
+  const stat = (n: number, l: string) => <div className="flex-1"><p className="text-[18px] font-bold">{n}</p><p className="text-[13px] text-white/55">{l}</p></div>;
+  const icon = (on: boolean) => `flex flex-1 justify-center border-b-2 py-3 ${on ? "border-white text-white" : "border-transparent text-white/40"}`;
+
   return (
-    <div className="mx-auto h-full max-w-[480px] px-4 pt-[calc(env(safe-area-inset-top,0px)+24px)]">
-      <p className="text-[22px] font-bold">Settings</p>
-      <p className="mb-1 mt-6 text-[13px] text-white/50">Day 1 is</p>
-      <input type="date" value={start} onChange={(e) => save(e.target.value)} className={field} />
-      <p className="mt-6 text-[14px] text-white/50">{Object.keys(feed).length} days · {photos} photos. To edit a day, open it from the Calendar.</p>
-      <Link href="/journal" className="mt-8 block text-[13px] text-white/30">Old journal</Link>
+    <div className="mx-auto h-full max-w-[480px] overflow-y-auto">
+      <div className="flex flex-col items-center px-4 pt-[calc(env(safe-area-inset-top,0px)+22px)] text-center">
+        <p className="mb-5 text-[17px] font-bold">Hugo</p>
+        <div className="h-[96px] w-[96px] overflow-hidden rounded-full bg-[#222]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {avatar && <img src={avatar} alt="" className="h-full w-full object-cover" />}
+        </div>
+        <p className="mt-3 text-[17px] font-bold">@hugo</p>
+        <div className="mt-4 flex w-full max-w-[300px]">{stat(streak, "Streak")}{stat(dates.length, "Days")}{stat(perfect, "Perfect")}</div>
+      </div>
+      <div className="mt-5 flex border-b border-white/10">
+        <button type="button" onClick={() => setView("grid")} className={icon(view === "grid")} aria-label="Posts">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M3 4h5v16H3zM10 4h4v16h-4zM16 4h5v16h-5z" /></svg>
+        </button>
+        <button type="button" onClick={() => setView("cal")} className={icon(view === "cal")} aria-label="Calendar">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
+        </button>
+      </div>
+      {view === "grid" ? (
+        dates.length ? <div className="grid grid-cols-3 gap-px">{dates.map((d) => <Tile key={d} date={d} day={feed[d]} onClick={() => setOpen(d)} />)}</div>
+          : <p className="px-8 pt-16 text-center text-[15px] text-white/50">Nothing posted yet.</p>
+      ) : <CalGrid feed={feed} onPick={pick} />}
+
+      {open && feed[open] && !slideId && <DayPanel date={open} day={feed[open]} onClose={() => setOpen(null)} onSlide={setSlideId} onAdd={() => { const d = open; setOpen(null); onPost(d); }} />}
+      {open && feed[open] && slideId && feed[open].slides?.[slideId] && <SlideEdit date={open} id={slideId} slide={feed[open].slides![slideId]} onClose={() => setSlideId(null)} />}
     </div>
   );
 }

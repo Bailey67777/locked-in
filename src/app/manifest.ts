@@ -12,8 +12,8 @@ export default function manifest(): MetadataRoute.Manifest {
     // own buttons floating over the page. (Chrome and Edge; ignored on phones and in Safari.)
     display_override: ["window-controls-overlay", "standalone"],
     orientation: "portrait",
-    background_color: "#070b14",
-    theme_color: "#070b14",
+    background_color: "#000000",
+    theme_color: "#000000",
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
