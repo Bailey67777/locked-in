@@ -19,7 +19,7 @@ const HABITS = [
 const ALL_HABITS = { gooning: true, goon: true, exercise: true };
 const BAR = "calc(54px + env(safe-area-inset-bottom,0px))";
 
-type Slide = { t?: string; e?: string; h?: string; y?: number };
+type Slide = { t?: string; e?: string; one?: boolean; h?: string; y?: number };
 type DayData = { title?: string; ty?: number; cover?: string; habits?: Record<string, boolean>; slides?: Record<string, Slide> };
 type Feed = Record<string, DayData>;
 
@@ -205,7 +205,7 @@ function DaySection({ date, day }: { date: string; day: DayData }) {
             {HABITS.map((h) => <p key={h.id} style={ink()}>{day.habits?.[h.id] ? "✅" : "⬜"} {h.label}</p>)}
           </div>
         </div>
-        {slides.map((s, i) => <Photo key={s.id} id={s.id} slide={s} end={s.e || slides[i + 1]?.t} on={near} pane={pane} />)}
+        {slides.map((s, i) => <Photo key={s.id} id={s.id} slide={s} end={s.one ? undefined : s.e || slides[i + 1]?.t} on={near} pane={pane} />)}
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
         <span className="flex gap-2 rounded-full bg-black/45 px-4 py-3 backdrop-blur">
@@ -255,7 +255,7 @@ function Frame({ src, k, children }: { src: string; k: number; children: React.R
 
 /* ---------- post ---------- */
 
-type Draft = { id: string; src: string; h: string; t: string; e: string; y: number; cover: boolean };
+type Draft = { id: string; src: string; h: string; t: string; e: string; one: boolean; y: number; cover: boolean };
 const K = 0.42;
 
 function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string; onClose: () => void }) {
@@ -274,7 +274,7 @@ function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string;
     setBusy(true);
     const out: Draft[] = [];
     for (const f of Array.from(files)) {
-      try { out.push({ id: uid(), src: await shrink(f), h: "", t: hm(f.lastModified), e: "", y: 15, cover: false }); } catch { /* skip */ }
+      try { out.push({ id: uid(), src: await shrink(f), h: "", t: hm(f.lastModified), e: "", one: false, y: 15, cover: false }); } catch { /* skip */ }
     }
     out.sort((a, b) => a.t.localeCompare(b.t));
     setDrafts((d) => {
@@ -298,7 +298,8 @@ function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string;
         if (d.cover) { await set(ref(db, `${base}/cover`), d.id); await set(ref(db, `${base}/ty`), ty); continue; }
         const s: Slide = { y: Math.round(d.y) };
         if (d.t) s.t = d.t;
-        if (d.e) s.e = d.e;
+        if (d.one) s.one = true;
+        else if (d.e) s.e = d.e;
         if (d.h.trim()) s.h = d.h.trim();
         await set(ref(db, `${base}/slides/${d.id}`), s);
       }
@@ -322,7 +323,7 @@ function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string;
       <ul className="flex flex-col gap-5">
         {drafts.map((d) => {
           const i = sorted.findIndex((x) => x.id === d.id);
-          const end = d.e || sorted[i + 1]?.t;
+          const end = d.one ? undefined : d.e || sorted[i + 1]?.t;
           return (
             <li key={d.id} className="flex gap-3">
               <Frame src={d.src} k={K}>
@@ -333,13 +334,9 @@ function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string;
                   <p className="text-[14px] text-[#4ade80]">Cover photo. Drag the title where you want it.</p>
                 ) : (
                   <>
-                    <div className="flex items-center gap-1.5">
-                      <input type="time" value={d.t} onChange={(e) => upd(d.id, { t: e.target.value })} className={`${field} px-2`} />
-                      <span className="text-white/50">–</span>
-                      <input type="time" value={d.e} onChange={(e) => upd(d.id, { e: e.target.value })} className={`${field} px-2`} />
-                    </div>
+                    <TimeRow t={d.t} e={d.e} one={d.one} onT={(t) => upd(d.id, { t })} onE={(e) => upd(d.id, { e })} onOne={(one) => upd(d.id, { one })} />
                     <input value={d.h} onChange={(e) => upd(d.id, { h: e.target.value })} placeholder="Breakfast" className={field} />
-                    <p className="text-[12px] text-white/40">Drag the text on the photo to move it. Leave the second time empty to end at the next photo.</p>
+                    <p className="text-[12px] text-white/40">Drag the text on the photo to move it. With two times, leave the second empty to end at the next photo.</p>
                   </>
                 )}
                 <div className="flex gap-4 text-[13px] text-white/50">
@@ -438,15 +435,33 @@ function DayPanel({ date, day, onClose, onSlide, onAdd }: { date: string; day: D
   );
 }
 
+/** One time or two on a slide: the second time is the end of the activity. */
+function TimeRow({ t, e, one, onT, onE, onOne }: { t: string; e: string; one: boolean; onT: (v: string) => void; onE: (v: string) => void; onOne: (v: boolean) => void }) {
+  const chip = (on: boolean) => `flex-1 rounded-full py-1 text-[12px] font-bold ${on ? "bg-white text-black" : "bg-white/10 text-white/60"}`;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex gap-1.5">
+        <button type="button" onClick={() => onOne(true)} className={chip(one)}>1 time</button>
+        <button type="button" onClick={() => onOne(false)} className={chip(!one)}>2 times</button>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <input type="time" value={t} onChange={(x) => onT(x.target.value)} className={`${field} px-2`} />
+        {!one && <><span className="text-white/50">–</span><input type="time" value={e} onChange={(x) => onE(x.target.value)} className={`${field} px-2`} /></>}
+      </div>
+    </div>
+  );
+}
+
 function SlideEdit({ date, id, slide, onClose }: { date: string; id: string; slide: Slide; onClose: () => void }) {
   const [h, setH] = useState(slide.h ?? "");
   const [t, setT] = useState(slide.t ?? "");
   const [e, setE] = useState(slide.e ?? "");
+  const [one, setOne] = useState(Boolean(slide.one));
   const [y, setY] = useState(slide.y ?? 15);
   const src = useImage(id, true);
   const db = getDb();
   const save = async () => {
-    if (db) await set(ref(db, `${DATA_PATH}/feed/${date}/slides/${id}`), { y: Math.round(y), ...(t ? { t } : {}), ...(e ? { e } : {}), ...(h.trim() ? { h: h.trim() } : {}), }).catch(() => undefined);
+    if (db) await set(ref(db, `${DATA_PATH}/feed/${date}/slides/${id}`), { y: Math.round(y), ...(t ? { t } : {}), ...(one ? { one: true } : e ? { e } : {}), ...(h.trim() ? { h: h.trim() } : {}), }).catch(() => undefined);
     onClose();
   };
   const del = async () => {
@@ -456,13 +471,9 @@ function SlideEdit({ date, id, slide, onClose }: { date: string; id: string; sli
   return (
     <Panel title="Edit photo" onClose={onClose}>
       <div className="flex gap-3">
-        {src && <Frame src={src} k={K}><SlideText y={y} time={range(t, e)} h={h} onY={setY} /></Frame>}
+        {src && <Frame src={src} k={K}><SlideText y={y} time={range(t, one ? undefined : e)} h={h} onY={setY} /></Frame>}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <div className="flex items-center gap-1.5">
-            <input type="time" value={t} onChange={(x) => setT(x.target.value)} className={`${field} px-2`} />
-            <span className="text-white/50">–</span>
-            <input type="time" value={e} onChange={(x) => setE(x.target.value)} className={`${field} px-2`} />
-          </div>
+          <TimeRow t={t} e={e} one={one} onT={setT} onE={setE} onOne={setOne} />
           <input value={h} onChange={(x) => setH(x.target.value)} placeholder="Breakfast" className={field} />
           <p className="text-[12px] text-white/40">Drag the text to move it.</p>
         </div>
