@@ -393,7 +393,6 @@ function CalGrid({ feed, onPick }: { feed: Feed; onPick: (date: string) => void 
           </button>
         ) : <span key={i} />)}
       </div>
-      <p className="mt-4 text-center text-[13px] text-white/40">Tap a posted day to edit it. Tap an empty day to post to it.</p>
     </div>
   );
 }
