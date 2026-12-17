@@ -1,5 +1,5 @@
-import AppShell from "@/components/AppShell";
+import Days from "@/components/Days";
 
 export default function Home() {
-  return <AppShell />;
+  return <Days />;
 }
