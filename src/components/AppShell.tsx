@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useHub } from "@/lib/hub/store";
@@ -88,6 +89,12 @@ export default function AppShell() {
                 </button>
               </li>
             ))}
+            <li>
+              <Link href="/days" className="tap flex w-full items-center gap-4 py-3.5 text-left text-[17px] font-medium">
+                <span className="flex h-5 w-5 items-center justify-center text-[18px] text-muted">▶</span>
+                Days
+              </Link>
+            </li>
           </ul>
         </Sheet>
       )}
