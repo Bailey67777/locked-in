@@ -495,7 +495,6 @@ function Me({ feed, onPost }: { feed: Feed; onPost: (date: string) => void }) {
   const perfect = dates.filter((d) => HABITS.every((h) => feed[d].habits?.[h.id])).length;
   let streak = 0;
   for (let d = feed[todayKey()] ? todayKey() : addDays(todayKey(), -1); feed[d]; d = addDays(d, -1)) streak++;
-  const avatar = useImage(feed[dates[0]]?.cover ?? "", Boolean(dates[0]));
   const pick = (d: string) => (feed[d] ? setOpen(d) : onPost(d));
   const stat = (n: number, l: string) => <div className="flex-1"><p className="text-[18px] font-bold">{n}</p><p className="text-[13px] text-white/55">{l}</p></div>;
   const icon = (on: boolean) => `flex flex-1 justify-center border-b-2 py-3 ${on ? "border-white text-white" : "border-transparent text-white/40"}`;
@@ -506,7 +505,7 @@ function Me({ feed, onPost }: { feed: Feed; onPost: (date: string) => void }) {
         <p className="mb-5 text-[17px] font-bold">Hugo</p>
         <div className="h-[96px] w-[96px] overflow-hidden rounded-full bg-[#222]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {avatar && <img src={avatar} alt="" className="h-full w-full object-cover" />}
+          <img src="/icons/profile.jpg" alt="" className="h-full w-full object-cover" />
         </div>
         <p className="mt-3 text-[17px] font-bold">@hugo</p>
         <div className="mt-4 flex w-full max-w-[300px]">{stat(streak, "Streak")}{stat(dates.length, "Days")}{stat(perfect, "Perfect")}</div>
