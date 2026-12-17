@@ -7,11 +7,11 @@ APP="$OUT/Hugo.app"
 rm -rf "$OUT" && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$OUT/AppIcon.iconset"
 swiftc -swift-version 5 -O -o "$APP/Contents/MacOS/Hugo" Hugo.swift -framework Cocoa -framework WebKit
 cp Info.plist "$APP/Contents/Info.plist"
-# The icon: the journal on its lawn, with the margin macOS icons have.
+# The icon: Hugo with the green note, with the margin macOS icons have.
 (cd .. && node -e '
 import("./scripts/gen-icons.mjs").then(async ({ art }) => {
   const sharp = (await import("sharp")).default;
-  const tile = await art(824, 1.02, { radius: 230 });
+  const tile = await art(824, 1, { radius: 230 });
   await sharp({ create: { width: 1024, height: 1024, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([{ input: tile, left: 100, top: 100 }]).png().toFile(process.argv[1]);
 });' "$OUT/icon-1024.png")
 for s in 16 32 128 256 512; do
