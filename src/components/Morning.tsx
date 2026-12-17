@@ -74,7 +74,7 @@ function Card({ rated, onClose }: { rated: { date: string; rating: Rating } | nu
             <div className="mt-2 text-[104px] font-bold leading-none tracking-[-0.06em] tabular-nums">
               <Score value={rated.rating.score} />
             </div>
-            <div className="mt-3 text-[15px] text-muted">out of 10</div>
+            <div className="mt-3 text-[15px] text-muted">out of 12</div>
           </div>
         )}
 

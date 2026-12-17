@@ -1,27 +1,31 @@
 "use client";
 
 /**
- * Days: my own private TikTok. One vertical swipe per day (newest first), each day a photo-mode slideshow you tap or
- * swipe through: a title slide with the day number and the three habits, then the photos with a time range and a caption.
- * Slide details live at feed/<date>; the (resized) photos live apart at feedimg/<id> so the feed itself stays tiny.
+ * Days: my own private TikTok. A day is a swipe-through photo slideshow: title, the fifteen habits, the photos (time,
+ * activity, optional bullet points) and a recap with the nightly rating. Slides live at feed/<date>; the (resized)
+ * photos live apart at feedimg/<id>. Habit ticks are also written to days/<date>/habits, where the nightly rating
+ * routine already looks, and the rating comes back from hub/ratings/<date>.
  */
 import { get, onValue, ref, remove, set } from "firebase/database";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { DEFAULT_HABITS, EXTRA_HABITS, FIFTEENTH_HABIT } from "@/lib/defaults";
 import { DATA_PATH, getDb } from "@/lib/firebase";
 import { addDays, daysBetween, keyFromDate, parseKey, todayKey } from "@/lib/dates";
 
 const START = "2026-12-18"; // Day 1
-const HABITS = [
-  { id: "gooning", label: "No Gooning" },
-  { id: "goon", label: "1 Goon Max" },
-  { id: "exercise", label: "30 Minutes Exercise" },
-] as const;
-const ALL_HABITS = { gooning: true, goon: true, exercise: true };
 const BAR = "calc(54px + env(safe-area-inset-bottom,0px))";
+const PIN = "55";
 
-type Slide = { t?: string; e?: string; one?: boolean; h?: string; y?: number };
-type DayData = { title?: string; ty?: number; cover?: string; habits?: Record<string, boolean>; slides?: Record<string, Slide> };
+type Habit = { id: string; name: string };
+const FALLBACK_HABITS: Habit[] = [...DEFAULT_HABITS, ...EXTRA_HABITS, FIFTEENTH_HABIT].map((h) => ({ id: h.id, name: h.name }));
+const NO_GOON = "sc-nogoon";
+
+type Slide = { t?: string; e?: string; one?: boolean; h?: string; d?: string[]; y?: number };
+type Sound = { title: string; artist: string; url: string; art?: string };
+type DayData = { title?: string; ty?: number; cover?: string; hd?: string[]; sound?: Sound; slides?: Record<string, Slide> };
 type Feed = Record<string, DayData>;
+
+const Ctx = createContext<{ habits: Habit[]; ratings: Record<string, number> }>({ habits: FALLBACK_HABITS, ratings: {} });
 
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const hm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
@@ -38,16 +42,27 @@ const defaultTitle = (date: string) => {
   const n = daysBetween(START, date) + 1;
   return `${n >= 1 ? `day ${n}` : "day in the life"} of tryna max out my stats`;
 };
+/** Red at 0 to green at 12. */
+const rateColor = (score: number) => `hsl(${Math.round(Math.max(0, Math.min(12, score)) * 10)} 85% 52%)`;
+const streakAt = (date: string, feed: Feed) => { let n = 0; for (let d = date; feed[d]; d = addDays(d, -1)) n++; return n; };
+
+/** Writes a day's habit ticks where the nightly rating routine reads them (days/<date>/habits) and where the feed does. */
+async function saveHabits(date: string, habits: Habit[], done: Set<string>) {
+  const db = getDb();
+  if (!db) return;
+  await set(ref(db, `${DATA_PATH}/feed/${date}/hd`), habits.filter((h) => done.has(h.id)).map((h) => h.id)).catch(() => undefined);
+  await set(ref(db, `${DATA_PATH}/days/${date}/habits`), habits.map((h) => ({ id: h.id, name: h.name, done: done.has(h.id) }))).catch(() => undefined);
+}
 
 /** The TikTok caption look: white, semi-bold, thin black outline, centred. Sizes are cqw, so a small preview matches the feed. */
 const FONT = 'var(--font-tiktok), "TikTok Sans", "Proxima Nova", -apple-system, system-ui, sans-serif';
 const ink = (size = 6.1): React.CSSProperties => ({
   color: "#fff", fontSize: `${size}cqw`, fontWeight: 600, lineHeight: 1.14, textAlign: "center", fontFamily: FONT,
-  WebkitTextStroke: "1.1cqw #000", paintOrder: "stroke fill", strokeLinejoin: "round",
+  WebkitTextStroke: `${(size * 0.18).toFixed(2)}cqw #000`, paintOrder: "stroke fill", strokeLinejoin: "round",
 });
 
 /** The text on a photo, centred at y% of the height. With onY it can be dragged up and down. */
-function SlideText({ y, time, h, title, onY }: { y: number; time?: string; h?: string; title?: string; onY?: (y: number) => void }) {
+function SlideText({ y, time, h, d, title, onY }: { y: number; time?: string; h?: string; d?: string[]; title?: string; onY?: (y: number) => void }) {
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!onY || e.buttons === 0) return;
     const r = e.currentTarget.parentElement!.getBoundingClientRect();
@@ -61,6 +76,7 @@ function SlideText({ y, time, h, title, onY }: { y: number; time?: string; h?: s
       style={{ top: `${y}%`, transform: "translateY(-50%)", padding: "0 5.3cqw", touchAction: onY ? "none" : undefined, cursor: onY ? "grab" : undefined }}
     >
       {title ? <p style={ink()}>{title}</p> : <div style={ink()}>{time && <div>{time}</div>}{h && <div>{h}</div>}</div>}
+      {d && d.length > 0 && <div style={{ ...ink(4.7), marginTop: "2.2cqw" }}>{d.map((x, i) => <div key={i}>• {x}</div>)}</div>}
     </div>
   );
 }
@@ -107,40 +123,115 @@ function shrink(file: File): Promise<string> {
   });
 }
 
+/* ---------- the lock ---------- */
+
+let player: HTMLAudioElement | null = null;
+const getPlayer = () => (player ??= new Audio());
+/** Called from a tap, so the browser lets the feed play sound afterwards. */
+function unlockAudio() {
+  try {
+    const a = getPlayer();
+    a.muted = true;
+    a.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
+    a.play().then(() => a.pause()).catch(() => undefined);
+    a.muted = false;
+  } catch { /* no sound is fine */ }
+}
+
+function Lock({ onOpen }: { onOpen: () => void }) {
+  const [code, setCode] = useState("");
+  const [shake, setShake] = useState(false);
+  const press = (n: string) => {
+    unlockAudio();
+    const next = code + n;
+    if (next.length < PIN.length) return setCode(next);
+    if (next === PIN) return onOpen();
+    setCode("");
+    setShake(true);
+    setTimeout(() => setShake(false), 400);
+  };
+  return (
+    <div className="fixed inset-0 z-[60] flex flex-col items-center justify-center bg-black text-white" style={{ fontFamily: FONT }}>
+      <p className="mb-6 text-[18px] font-bold">Enter passcode</p>
+      <div className={`mb-10 flex gap-4 ${shake ? "animate-pulse" : ""}`}>
+        {Array.from({ length: PIN.length }, (_, i) => <span key={i} className={`h-4 w-4 rounded-full border-2 border-white ${i < code.length ? "bg-white" : ""}`} />)}
+      </div>
+      <div className="grid grid-cols-3 gap-5">
+        {["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"].map((k, i) => k === "" ? <span key={i} /> : (
+          <button key={i} type="button" onClick={() => (k === "⌫" ? setCode(code.slice(0, -1)) : press(k))} className="flex h-[74px] w-[74px] items-center justify-center rounded-full bg-white/10 text-[30px] font-semibold active:bg-white/25">{k}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* ---------- app ---------- */
 
 type Tab = "fyp" | "me";
 
 export default function Days() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    // Lock again after he has been away for a while.
+    let away = 0;
+    const onVis = () => {
+      if (document.hidden) away = Date.now();
+      else if (away && Date.now() - away > 30_000) setOpen(false);
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+  return open ? <App /> : <Lock onOpen={() => setOpen(true)} />;
+}
+
+function App() {
   const [feed, setFeed] = useState<Feed | null>(null);
+  const [habits, setHabits] = useState<Habit[]>(FALLBACK_HABITS);
+  const [ratings, setRatings] = useState<Record<string, number>>({});
   const [tab, setTab] = useState<Tab>("fyp");
   const [posting, setPosting] = useState<string | null>(null); // the date being posted to
 
   useEffect(() => {
     const db = getDb();
     if (!db) { setTimeout(() => setFeed({}), 0); return; }
-    return onValue(ref(db, `${DATA_PATH}/feed`), (s) => setFeed((s.val() as Feed) ?? {}));
+    const offs = [
+      onValue(ref(db, `${DATA_PATH}/feed`), (s) => setFeed((s.val() as Feed) ?? {})),
+      onValue(ref(db, `${DATA_PATH}/settings/habits`), (s) => {
+        const list = Object.values((s.val() ?? {}) as Record<string, { id?: string; name?: string }>)
+          .filter((h) => h && typeof h.id === "string" && h.id)
+          .map((h) => ({ id: h.id as string, name: String(h.name ?? "").trim() || "(unnamed)" }));
+        if (list.length) setHabits(list);
+      }),
+      onValue(ref(db, `${DATA_PATH}/hub/ratings`), (s) => {
+        const out: Record<string, number> = {};
+        for (const [d, v] of Object.entries((s.val() ?? {}) as Record<string, { score?: number }>)) if (typeof v?.score === "number") out[d] = v.score;
+        setRatings(out);
+      }),
+    ];
+    return () => offs.forEach((o) => o());
   }, []);
 
   const f = feed ?? {};
   const btn = (on: boolean) => `flex-1 pt-2 text-[12px] font-bold ${on ? "text-white" : "text-white/55"}`;
   return (
-    <div className="fixed inset-0 z-50 bg-black text-white" style={{ fontFamily: FONT }}>
-      <div className="absolute inset-x-0 top-0 overflow-hidden" style={{ bottom: BAR }}>
-        {tab === "fyp" ? <Fyp feed={f} ready={feed !== null} /> : <Me feed={f} onPost={setPosting} />}
-      </div>
-      <nav className="absolute inset-x-0 bottom-0 flex items-start bg-black px-2" style={{ height: BAR }}>
-        <button type="button" onClick={() => setTab("fyp")} className={btn(tab === "fyp")}>FYP</button>
-        <div className="flex flex-1 justify-center pt-1.5">
-          <button type="button" onClick={() => setPosting(todayKey())} aria-label="Post new video" className="relative h-[32px] w-[48px] rounded-[9px] bg-[#25f4ee]">
-            <span className="absolute inset-y-0 right-0 w-[44px] rounded-[9px] bg-[#fe2c55]" />
-            <span className="absolute inset-y-0 left-[3px] right-[3px] flex items-center justify-center rounded-[8px] bg-white text-[24px] font-light leading-none text-black">+</span>
-          </button>
+    <Ctx.Provider value={{ habits, ratings }}>
+      <div className="fixed inset-0 z-50 bg-black text-white" style={{ fontFamily: FONT }}>
+        <div className="absolute inset-x-0 top-0 overflow-hidden" style={{ bottom: BAR }}>
+          {tab === "fyp" ? <Fyp feed={f} ready={feed !== null} /> : <Me feed={f} onPost={setPosting} />}
         </div>
-        <button type="button" onClick={() => setTab("me")} className={btn(tab === "me")}>Stats</button>
-      </nav>
-      {posting && <Post feed={f} initialDate={posting} onClose={() => setPosting(null)} />}
-    </div>
+        <nav className="absolute inset-x-0 bottom-0 flex items-start bg-black px-2" style={{ height: BAR }}>
+          <button type="button" onClick={() => setTab("fyp")} className={btn(tab === "fyp")}>FYP</button>
+          <div className="flex flex-1 justify-center pt-1.5">
+            <button type="button" onClick={() => setPosting(todayKey())} aria-label="Post new video" className="relative h-[32px] w-[48px] rounded-[9px] bg-[#25f4ee]">
+              <span className="absolute inset-y-0 right-0 w-[44px] rounded-[9px] bg-[#fe2c55]" />
+              <span className="absolute inset-y-0 left-[3px] right-[3px] flex items-center justify-center rounded-[8px] bg-white text-[24px] font-light leading-none text-black">+</span>
+            </button>
+          </div>
+          <button type="button" onClick={() => setTab("me")} className={btn(tab === "me")}>Stats</button>
+        </nav>
+        {posting && <Post feed={f} initialDate={posting} onClose={() => setPosting(null)} />}
+      </div>
+    </Ctx.Provider>
   );
 }
 
@@ -148,32 +239,49 @@ export default function Days() {
 
 function Fyp({ feed, ready }: { feed: Feed; ready: boolean }) {
   const [seed] = useState(() => Math.random());
+  const [active, setActive] = useState<string | null>(null);
   const hash = (d: string) => { let h = seed * 1e9; for (const c of d) h = (h * 31 + c.charCodeAt(0)) % 1000003; return h; };
   const dates = Object.keys(feed).sort((a, b) => hash(a) - hash(b)); // a fresh shuffle every time the app opens
+  const url = active ? feed[active]?.sound?.url : undefined;
+
+  useEffect(() => {
+    const a = getPlayer();
+    if (!url) { a.pause(); return; }
+    if (a.src !== url) a.src = url;
+    a.loop = true;
+    a.muted = false;
+    a.play().catch(() => undefined);
+    return () => a.pause();
+  }, [url]);
+
   return (
     <div className="mx-auto h-full max-w-[480px] snap-y snap-mandatory overflow-y-scroll [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {ready && dates.length === 0 && <div className="flex h-full snap-start items-center justify-center px-10 text-center" style={{ ...ink(7), WebkitTextStroke: "0" }}>Day 1 is tomorrow. Tap + tonight.</div>}
-      {dates.map((date) => <DaySection key={date} date={date} day={feed[date]} />)}
+      {dates.map((date) => <DaySection key={date} date={date} day={feed[date]} feed={feed} onActive={setActive} />)}
     </div>
   );
 }
 
-function DaySection({ date, day }: { date: string; day: DayData }) {
+function DaySection({ date, day, feed, onActive }: { date: string; day: DayData; feed: Feed; onActive: (d: string) => void }) {
+  const { habits, ratings } = useContext(Ctx);
   const box = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const [idx, setIdx] = useState(0);
   const slides = sortedSlides(day);
-  const total = slides.length + 2;
+  const total = slides.length + 3;
   const coverSrc = useImage(day.cover ?? "", near && Boolean(day.cover));
+  const done = new Set(day.hd ?? []);
 
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const io = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: "100% 0px" });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
+    const near = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: "100% 0px" });
+    const on = new IntersectionObserver(([e]) => e.isIntersecting && onActive(date), { threshold: 0.6 });
+    near.observe(el);
+    on.observe(el);
+    return () => { near.disconnect(); on.disconnect(); };
+  }, [date, onActive]);
 
   const onScroll = useCallback(() => {
     const r = row.current;
@@ -189,25 +297,45 @@ function DaySection({ date, day }: { date: string; day: DayData }) {
     go(x < e.currentTarget.clientWidth * 0.3 ? -1 : 1);
   };
   const pane = "relative h-full w-full shrink-0 snap-center overflow-hidden bg-[#111] [container-type:inline-size]";
+  const dim = (on: boolean) => `h-full w-full object-cover ${on ? "brightness-[0.5]" : ""}`;
+  const rating = ratings[date];
+  const goon = done.has(NO_GOON);
+  const line = (ok: boolean, text: string) => <p style={ink(5.4)}>{ok ? "✅" : "❌"} {text}</p>;
+
   return (
     <section ref={box} className="relative h-full snap-start snap-always overflow-hidden" onClick={tap}>
       <div ref={row} onScroll={onScroll} className="flex h-full snap-x snap-mandatory overflow-x-scroll [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className={pane}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {coverSrc && <img src={coverSrc} alt="" className="h-full w-full object-cover" draggable={false} />}
+          {coverSrc && <img src={coverSrc} alt="" className={dim(false)} draggable={false} />}
           <SlideText y={day.ty ?? 40} title={day.title || defaultTitle(date)} />
         </div>
         <div className={pane}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {coverSrc && <img src={coverSrc} alt="" className="h-full w-full object-cover brightness-[0.55]" draggable={false} />}
-          <div className="absolute inset-x-6 top-[40%] flex -translate-y-1/2 flex-col items-center gap-3">
-            <p style={ink()}>habits</p>
-            {HABITS.map((h) => <p key={h.id} style={ink()}>{day.habits?.[h.id] ? "✅" : "⬜"} {h.label}</p>)}
+          {coverSrc && <img src={coverSrc} alt="" className={dim(true)} draggable={false} />}
+          <div className="absolute inset-x-5 top-1/2 flex -translate-y-1/2 flex-col items-center gap-[1.4cqw]">
+            <p style={{ ...ink(6.1), marginBottom: "1.5cqw" }}>habits · {habits.filter((h) => done.has(h.id)).length}/{habits.length}</p>
+            {habits.map((h) => <p key={h.id} style={ink(4.3)}>{done.has(h.id) ? "✅" : "⬜"} {h.name}</p>)}
           </div>
         </div>
         {slides.map((s, i) => <Photo key={s.id} id={s.id} slide={s} end={s.one ? undefined : s.e || slides[i + 1]?.t} on={near} pane={pane} />)}
+        <div className={pane}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {coverSrc && <img src={coverSrc} alt="" className={dim(true)} draggable={false} />}
+          <div className="absolute inset-x-5 top-1/2 flex -translate-y-1/2 flex-col items-center gap-[3cqw]">
+            <div className="text-center">
+              <p style={{ ...ink(18), color: rating === undefined ? "#fff" : rateColor(rating) }}>{rating === undefined ? "—" : rating.toFixed(2)}</p>
+              <p style={ink(5.4)}>{rating === undefined ? "rated tonight at 1am" : "day rating out of 12"}</p>
+            </div>
+            {line(goon, goon ? "no gooning" : "gooned")}
+            {line(done.size >= habits.length && habits.length > 0, `${habits.filter((h) => done.has(h.id)).length}/${habits.length} habits`)}
+            <p style={ink(5.4)}>📸 {slides.length} moment{slides.length === 1 ? "" : "s"}</p>
+            <p style={ink(5.4)}>🔥 {streakAt(date, feed)} day streak</p>
+          </div>
+        </div>
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+      <div className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center gap-2">
+        {day.sound && <span className="max-w-[80%] truncate rounded-full bg-black/45 px-3 py-1 text-[12px] font-semibold backdrop-blur">♫ {day.sound.title} · {day.sound.artist}</span>}
         <span className="flex gap-2 rounded-full bg-black/45 px-4 py-3 backdrop-blur">
           {Array.from({ length: total }, (_, i) => <span key={i} className={`h-[7px] w-[7px] rounded-full ${i === idx ? "bg-white" : "bg-white/40"}`} />)}
         </span>
@@ -222,7 +350,7 @@ function Photo({ id, slide, end, on, pane }: { id: string; slide: Slide; end?: s
     <div className={pane}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {src && <img src={src} alt="" className="h-full w-full object-cover" draggable={false} />}
-      <SlideText y={slide.y ?? 15} time={range(slide.t, end)} h={slide.h} />
+      <SlideText y={slide.y ?? 15} time={range(slide.t, end)} h={slide.h} d={slide.d} />
     </div>
   );
 }
@@ -231,9 +359,9 @@ function Photo({ id, slide, end, on, pane }: { id: string; slide: Slide; end?: s
 
 const field = "w-full rounded-xl bg-white/10 px-3 py-2.5 text-[16px] text-white outline-none placeholder:text-white/40";
 
-function Panel({ children, onClose, title, bar = false }: { children: React.ReactNode; onClose: () => void; title: string; bar?: boolean }) {
+function Panel({ children, onClose, title, z = 30 }: { children: React.ReactNode; onClose: () => void; title: string; z?: number }) {
   return (
-    <div className="absolute inset-0 z-30 flex flex-col bg-black" style={bar ? { bottom: BAR } : undefined}>
+    <div className="absolute inset-0 flex flex-col bg-black" style={{ zIndex: z }}>
       <div className="mx-auto flex w-full max-w-[480px] items-center justify-between px-4 pb-2 pt-[calc(env(safe-area-inset-top,0px)+14px)]">
         <p className="text-[20px] font-bold">{title}</p>
         <button type="button" onClick={onClose} className="rounded-full bg-white/10 px-4 py-1.5 text-[15px]">Close</button>
@@ -253,16 +381,89 @@ function Frame({ src, k, children }: { src: string; k: number; children: React.R
   );
 }
 
+function HabitPick({ habits, done, onToggle }: { habits: Habit[]; done: Set<string>; onToggle: (id: string) => void }) {
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {habits.map((h) => (
+        <li key={h.id}>
+          <button type="button" onClick={() => onToggle(h.id)} className="flex w-full items-center gap-3 rounded-xl bg-white/10 px-3 py-2 text-left text-[15px] font-semibold">
+            {done.has(h.id) ? "✅" : "⬜"} {h.name}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+const flip = (s: Set<string>, id: string) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; };
+const lines = (t: string) => t.split("\n").map((x) => x.trim()).filter(Boolean);
+
+/* ---------- sounds (the iTunes catalogue: every song, with 30 second previews) ---------- */
+
+function SoundPicker({ onPick, onClose }: { onPick: (s: Sound) => void; onClose: () => void }) {
+  const [q, setQ] = useState("");
+  const [rows, setRows] = useState<Sound[]>([]);
+  const [busy, setBusy] = useState(false);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState("");
+
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) { setTimeout(() => setRows([]), 0); return; }
+    const id = setTimeout(async () => {
+      setBusy(true);
+      try {
+        const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&limit=25&country=GB`);
+        const j = (await r.json()) as { results?: { trackName: string; artistName: string; previewUrl?: string; artworkUrl60?: string }[] };
+        setRows((j.results ?? []).filter((x) => x.previewUrl).map((x) => ({ title: x.trackName, artist: x.artistName, url: x.previewUrl!, art: x.artworkUrl60 })));
+      } catch { setRows([]); }
+      setBusy(false);
+    }, 350);
+    return () => clearTimeout(id);
+  }, [q]);
+  useEffect(() => () => audio.current?.pause(), []);
+
+  const preview = (url: string) => {
+    audio.current ??= new Audio();
+    const a = audio.current;
+    if (playing === url) { a.pause(); setPlaying(""); return; }
+    a.src = url;
+    a.play().catch(() => undefined);
+    a.onended = () => setPlaying("");
+    setPlaying(url);
+  };
+
+  return (
+    <Panel title="Add sound" onClose={onClose} z={40}>
+      <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search any song or artist" className={field} />
+      {busy && <p className="mt-4 text-center text-[14px] text-white/50">Searching…</p>}
+      <ul className="mt-3 flex flex-col">
+        {rows.map((r) => (
+          <li key={r.url} className="flex items-center gap-3 py-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {r.art ? <img src={r.art} alt="" className="h-12 w-12 rounded-md" /> : <span className="h-12 w-12 rounded-md bg-white/10" />}
+            <button type="button" onClick={() => preview(r.url)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-[14px]">{playing === r.url ? "❚❚" : "▶"}</button>
+            <div className="min-w-0 flex-1"><p className="truncate text-[15px] font-semibold">{r.title}</p><p className="truncate text-[13px] text-white/50">{r.artist}</p></div>
+            <button type="button" onClick={() => onPick(r)} className="shrink-0 rounded-full bg-[#fe2c55] px-4 py-1.5 text-[13px] font-bold">Use</button>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 /* ---------- post ---------- */
 
-type Draft = { id: string; src: string; h: string; t: string; e: string; one: boolean; y: number; cover: boolean };
+type Draft = { id: string; src: string; h: string; d: string; t: string; e: string; one: boolean; y: number; cover: boolean };
 const K = 0.42;
 
 function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string; onClose: () => void }) {
+  const { habits } = useContext(Ctx);
   const [date, setDate] = useState(initialDate);
   const [title, setTitle] = useState("");
   const [ty, setTy] = useState(40);
-  const [habits, setHabits] = useState<Record<string, boolean>>(feed[initialDate]?.habits ?? ALL_HABITS);
+  const [done, setDone] = useState<Set<string>>(() => (feed[initialDate]?.hd ? new Set(feed[initialDate].hd) : new Set(habits.map((h) => h.id))));
+  const [sound, setSound] = useState<Sound | null>(feed[initialDate]?.sound ?? null);
+  const [pickSound, setPickSound] = useState(false);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -274,7 +475,7 @@ function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string;
     setBusy(true);
     const out: Draft[] = [];
     for (const f of Array.from(files)) {
-      try { out.push({ id: uid(), src: await shrink(f), h: "", t: hm(f.lastModified), e: "", one: false, y: 15, cover: false }); } catch { /* skip */ }
+      try { out.push({ id: uid(), src: await shrink(f), h: "", d: "", t: hm(f.lastModified), e: "", one: false, y: 15, cover: false }); } catch { /* skip */ }
     }
     out.sort((a, b) => a.t.localeCompare(b.t));
     setDrafts((d) => {
@@ -301,20 +502,24 @@ function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string;
         if (d.one) s.one = true;
         else if (d.e) s.e = d.e;
         if (d.h.trim()) s.h = d.h.trim();
+        if (lines(d.d).length) s.d = lines(d.d);
         await set(ref(db, `${base}/slides/${d.id}`), s);
       }
       await set(ref(db, `${base}/title`), shownTitle);
-      await set(ref(db, `${base}/habits`), habits);
+      if (sound) await set(ref(db, `${base}/sound`), sound);
+      await saveHabits(date, habits, done);
       onClose();
     } catch { setErr("Upload failed. Try again."); setBusy(false); }
   };
 
   return (
     <Panel title="New post" onClose={onClose}>
-      <div className="flex gap-2">
-        <input type="date" value={date} onChange={(e) => { setDate(e.target.value); setHabits(feed[e.target.value]?.habits ?? ALL_HABITS); }} className={field} />
-      </div>
+      <input type="date" value={date} onChange={(e) => { setDate(e.target.value); if (feed[e.target.value]?.hd) setDone(new Set(feed[e.target.value].hd)); if (feed[e.target.value]?.sound) setSound(feed[e.target.value].sound!); }} className={field} />
       <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={shownTitle} className={`${field} mt-3`} />
+      <button type="button" onClick={() => setPickSound(true)} className="mt-3 flex w-full items-center gap-2 rounded-xl bg-white/10 px-3 py-2.5 text-left text-[15px] font-semibold">
+        ♫ <span className="min-w-0 flex-1 truncate">{sound ? `${sound.title} · ${sound.artist}` : "Add sound"}</span>
+        {sound && <span onClick={(e) => { e.stopPropagation(); setSound(null); }} className="px-2 text-white/50">✕</span>}
+      </button>
       <label className="my-4 flex cursor-pointer items-center justify-center rounded-xl bg-white py-3 text-[16px] font-bold text-black">
         {busy ? "Working…" : "Choose photos"}
         <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
@@ -327,7 +532,7 @@ function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string;
           return (
             <li key={d.id} className="flex gap-3">
               <Frame src={d.src} k={K}>
-                {d.cover ? <SlideText y={ty} title={shownTitle} onY={setTy} /> : <SlideText y={d.y} time={range(d.t, end)} h={d.h} onY={(y) => upd(d.id, { y })} />}
+                {d.cover ? <SlideText y={ty} title={shownTitle} onY={setTy} /> : <SlideText y={d.y} time={range(d.t, end)} h={d.h} d={lines(d.d)} onY={(y) => upd(d.id, { y })} />}
               </Frame>
               <div className="flex min-w-0 flex-1 flex-col gap-2">
                 {d.cover ? (
@@ -336,7 +541,8 @@ function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string;
                   <>
                     <TimeRow t={d.t} e={d.e} one={d.one} onT={(t) => upd(d.id, { t })} onE={(e) => upd(d.id, { e })} onOne={(one) => upd(d.id, { one })} />
                     <input value={d.h} onChange={(e) => upd(d.id, { h: e.target.value })} placeholder="Breakfast" className={field} />
-                    <p className="text-[12px] text-white/40">Drag the text on the photo to move it. With two times, leave the second empty to end at the next photo.</p>
+                    <textarea value={d.d} onChange={(e) => upd(d.id, { d: e.target.value })} rows={2} placeholder="Optional bullet points, one per line" className={`${field} resize-none text-[14px]`} />
+                    <p className="text-[12px] text-white/40">Drag the text on the photo to move it.</p>
                   </>
                 )}
                 <div className="flex gap-4 text-[13px] text-white/50">
@@ -351,74 +557,38 @@ function Post({ feed, initialDate, onClose }: { feed: Feed; initialDate: string;
 
       {drafts.length > 0 && (
         <>
-          <ul className="mt-6 flex flex-col gap-2">
-            {HABITS.map((h) => (
-              <li key={h.id}>
-                <button type="button" onClick={() => setHabits((x) => ({ ...x, [h.id]: !x[h.id] }))} className="flex w-full items-center gap-3 rounded-xl bg-white/10 px-3 py-2.5 text-left text-[16px] font-semibold">
-                  {habits[h.id] ? "✅" : "⬜"} {h.label}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <p className="mb-2 mt-6 text-[14px] font-bold">Habits ({done.size}/{habits.length}). Untick what you missed.</p>
+          <HabitPick habits={habits} done={done} onToggle={(id) => setDone((s) => flip(s, id))} />
           {err && <p className="mt-3 text-[14px] text-red-400">{err}</p>}
           <button type="button" disabled={busy} onClick={save} className="mt-5 w-full rounded-xl bg-[#fe2c55] py-3.5 text-[17px] font-bold disabled:opacity-50">
             {busy ? "Posting…" : "Post"}
           </button>
         </>
       )}
+      {pickSound && <SoundPicker onPick={(s) => { setSound(s); setPickSound(false); }} onClose={() => setPickSound(false)} />}
     </Panel>
   );
 }
 
-/* ---------- calendar (and where editing lives) ---------- */
-
-function CalGrid({ feed, onPick }: { feed: Feed; onPick: (date: string) => void }) {
-  const [month, setMonth] = useState(() => { const d = new Date(); d.setDate(1); return d; });
-  const first = (month.getDay() + 6) % 7;
-  const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-  const cells = [...Array(first).fill(null), ...Array.from({ length: count }, (_, i) => keyFromDate(new Date(month.getFullYear(), month.getMonth(), i + 1)))];
-  const shift = (n: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
-  return (
-    <div className="px-4 pt-4">
-      <div className="mb-3 flex items-center justify-between">
-        <button type="button" onClick={() => shift(-1)} className="h-9 w-9 rounded-full bg-white/10 text-[20px]">‹</button>
-        <p className="text-[16px] font-bold">{month.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</p>
-        <button type="button" onClick={() => shift(1)} className="h-9 w-9 rounded-full bg-white/10 text-[20px]">›</button>
-      </div>
-      <div className="grid grid-cols-7 gap-1.5 text-center">
-        {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <p key={i} className="pb-1 text-[12px] text-white/40">{d}</p>)}
-        {cells.map((d, i) => d ? (
-          <button key={d} type="button" onClick={() => onPick(d)} className={`flex aspect-square items-center justify-center rounded-lg text-[15px] ${feed[d] ? "bg-[#fe2c55] font-bold" : "bg-white/[0.06] text-white/70"} ${d === todayKey() ? "ring-2 ring-white" : ""}`}>
-            {Number(d.slice(8))}
-          </button>
-        ) : <span key={i} />)}
-      </div>
-    </div>
-  );
-}
+/* ---------- editing a day (from Stats) ---------- */
 
 function DayPanel({ date, day, onClose, onSlide, onAdd }: { date: string; day: DayData; onClose: () => void; onSlide: (id: string) => void; onAdd: () => void }) {
+  const { habits } = useContext(Ctx);
   const base = `${DATA_PATH}/feed/${date}`;
   const [title, setTitle] = useState(day.title || defaultTitle(date));
   const db = getDb();
+  const done = new Set(day.hd ?? []);
   const del = async () => {
     if (!db || !window.confirm("Delete this whole day and its photos? This can't be undone.")) return;
     for (const id of [...Object.keys(day.slides ?? {}), ...(day.cover ? [day.cover] : [])]) await remove(ref(db, `${DATA_PATH}/feedimg/${id}`)).catch(() => undefined);
     await remove(ref(db, base)).catch(() => undefined);
+    await remove(ref(db, `${DATA_PATH}/days/${date}/habits`)).catch(() => undefined);
     onClose();
   };
   return (
     <Panel title={parseKey(date).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} onClose={onClose}>
       <input value={title} onChange={(e) => setTitle(e.target.value)} onBlur={() => db && set(ref(db, `${base}/title`), title.trim() || defaultTitle(date)).catch(() => undefined)} className={field} />
-      <ul className="my-4 flex flex-col gap-2">
-        {HABITS.map((h) => (
-          <li key={h.id}>
-            <button type="button" onClick={() => db && set(ref(db, `${base}/habits/${h.id}`), !day.habits?.[h.id]).catch(() => undefined)} className="flex w-full items-center gap-3 rounded-xl bg-white/10 px-3 py-2.5 text-left text-[16px] font-semibold">
-              {day.habits?.[h.id] ? "✅" : "⬜"} {h.label}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div className="my-4"><HabitPick habits={habits} done={done} onToggle={(id) => saveHabits(date, habits, flip(done, id))} /></div>
       <ul className="flex flex-col gap-2">
         {sortedSlides(day).map((s) => (
           <li key={s.id}>
@@ -453,6 +623,7 @@ function TimeRow({ t, e, one, onT, onE, onOne }: { t: string; e: string; one: bo
 
 function SlideEdit({ date, id, slide, onClose }: { date: string; id: string; slide: Slide; onClose: () => void }) {
   const [h, setH] = useState(slide.h ?? "");
+  const [d, setD] = useState((slide.d ?? []).join("\n"));
   const [t, setT] = useState(slide.t ?? "");
   const [e, setE] = useState(slide.e ?? "");
   const [one, setOne] = useState(Boolean(slide.one));
@@ -460,7 +631,7 @@ function SlideEdit({ date, id, slide, onClose }: { date: string; id: string; sli
   const src = useImage(id, true);
   const db = getDb();
   const save = async () => {
-    if (db) await set(ref(db, `${DATA_PATH}/feed/${date}/slides/${id}`), { y: Math.round(y), ...(t ? { t } : {}), ...(one ? { one: true } : e ? { e } : {}), ...(h.trim() ? { h: h.trim() } : {}), }).catch(() => undefined);
+    if (db) await set(ref(db, `${DATA_PATH}/feed/${date}/slides/${id}`), { y: Math.round(y), ...(t ? { t } : {}), ...(one ? { one: true } : e ? { e } : {}), ...(h.trim() ? { h: h.trim() } : {}), ...(lines(d).length ? { d: lines(d) } : {}) }).catch(() => undefined);
     onClose();
   };
   const del = async () => {
@@ -470,10 +641,11 @@ function SlideEdit({ date, id, slide, onClose }: { date: string; id: string; sli
   return (
     <Panel title="Edit photo" onClose={onClose}>
       <div className="flex gap-3">
-        {src && <Frame src={src} k={K}><SlideText y={y} time={range(t, one ? undefined : e)} h={h} onY={setY} /></Frame>}
+        {src && <Frame src={src} k={K}><SlideText y={y} time={range(t, one ? undefined : e)} h={h} d={lines(d)} onY={setY} /></Frame>}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <TimeRow t={t} e={e} one={one} onT={setT} onE={setE} onOne={setOne} />
           <input value={h} onChange={(x) => setH(x.target.value)} placeholder="Breakfast" className={field} />
+          <textarea value={d} onChange={(x) => setD(x.target.value)} rows={3} placeholder="Optional bullet points, one per line" className={`${field} resize-none text-[14px]`} />
           <p className="text-[12px] text-white/40">Drag the text to move it.</p>
         </div>
       </div>
@@ -484,6 +656,41 @@ function SlideEdit({ date, id, slide, onClose }: { date: string; id: string; sli
 }
 
 /* ---------- profile: stats, posts, calendar ---------- */
+
+function CalGrid({ feed, onPick }: { feed: Feed; onPick: (date: string) => void }) {
+  const { habits, ratings } = useContext(Ctx);
+  const [month, setMonth] = useState(() => { const d = new Date(); d.setDate(1); return d; });
+  const first = (month.getDay() + 6) % 7;
+  const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const cells = [...Array(first).fill(null), ...Array.from({ length: count }, (_, i) => keyFromDate(new Date(month.getFullYear(), month.getMonth(), i + 1)))];
+  const shift = (n: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
+  void habits;
+  return (
+    <div className="px-4 pt-4">
+      <div className="mb-3 flex items-center justify-between">
+        <button type="button" onClick={() => shift(-1)} className="h-9 w-9 rounded-full bg-white/10 text-[20px]">‹</button>
+        <p className="text-[16px] font-bold">{month.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</p>
+        <button type="button" onClick={() => shift(1)} className="h-9 w-9 rounded-full bg-white/10 text-[20px]">›</button>
+      </div>
+      <div className="grid grid-cols-7 gap-1.5 text-center">
+        {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <p key={i} className="pb-1 text-[12px] text-white/40">{d}</p>)}
+        {cells.map((d, i) => {
+          if (!d) return <span key={i} />;
+          const posted = feed[d];
+          const r = ratings[d];
+          const bg = r !== undefined ? rateColor(r) : posted ? "#3a3a3a" : "rgba(255,255,255,0.06)";
+          const gooned = posted && !(posted.hd ?? []).includes(NO_GOON);
+          return (
+            <button key={d} type="button" onClick={() => onPick(d)} className={`relative flex aspect-square items-center justify-center overflow-hidden rounded-lg text-[15px] ${posted ? "font-bold text-black" : "text-white/70"} ${posted && r === undefined ? "!text-white" : ""} ${d === todayKey() ? "ring-2 ring-white" : ""}`} style={{ background: bg }}>
+              {Number(d.slice(8))}
+              {gooned && <span className="absolute inset-0 flex items-center justify-center text-[34px] font-light leading-none text-black/70">✕</span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function Tile({ date, day, onClick }: { date: string; day: DayData; onClick: () => void }) {
   const src = useImage(day.cover ?? "", Boolean(day.cover));
@@ -498,13 +705,13 @@ function Tile({ date, day, onClick }: { date: string; day: DayData; onClick: () 
 }
 
 function Me({ feed, onPost }: { feed: Feed; onPost: (date: string) => void }) {
+  const { habits } = useContext(Ctx);
   const [view, setView] = useState<"grid" | "cal">("grid");
   const [open, setOpen] = useState<string | null>(null);
   const [slideId, setSlideId] = useState<string | null>(null);
   const dates = Object.keys(feed).sort().reverse();
-  const perfect = dates.filter((d) => HABITS.every((h) => feed[d].habits?.[h.id])).length;
-  let streak = 0;
-  for (let d = feed[todayKey()] ? todayKey() : addDays(todayKey(), -1); feed[d]; d = addDays(d, -1)) streak++;
+  const perfect = dates.filter((d) => habits.length > 0 && habits.every((h) => (feed[d].hd ?? []).includes(h.id))).length;
+  const streak = streakAt(feed[todayKey()] ? todayKey() : addDays(todayKey(), -1), feed);
   const pick = (d: string) => (feed[d] ? setOpen(d) : onPost(d));
   const stat = (n: number, l: string) => <div className="flex-1"><p className="text-[18px] font-bold">{n}</p><p className="text-[13px] text-white/55">{l}</p></div>;
   const icon = (on: boolean) => `flex flex-1 justify-center border-b-2 py-3 ${on ? "border-white text-white" : "border-transparent text-white/40"}`;

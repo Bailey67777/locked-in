@@ -22,7 +22,7 @@ const INSTRUCTIONS = [
   "What he says is dictated, so read past transcription slips.",
   "When a subject has been worked through, call save_lesson_notes once for that subject.",
   "Never write to-dos for him, anywhere: he picks his own, three a day at most.",
-  "When asked to rate a day (or when running as his morning routine), read get_day for the day just gone and get_progress for your earlier marks, then call rate_day once with a number out of 10 to two decimal places.",
+  "When asked to rate a day (or when running as his morning routine), read get_day for the day just gone and get_progress for your earlier marks, then call rate_day once with a number out of 12 to two decimal places.",
   "Dates are YYYY-MM-DD and \"today\" is the date in Europe/London.",
 ].join(" ");
 

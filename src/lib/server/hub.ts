@@ -398,7 +398,7 @@ export function renderDay({ date, today, data, events, calendarFailed, habits, p
   } else if (data.settings.whoop) out.push("WHOOP: nothing recorded for this day.");
 
   const rating = data.ratings[date];
-  out.push("", "## Your rating of this day", rating ? `${rating.score.toFixed(2)} out of 10${rating.why ? `: ${oneLine(rating.why)}` : ""}` : "Not rated yet.");
+  out.push("", "## Your rating of this day", rating ? `${rating.score.toFixed(2)} out of 12${rating.why ? `: ${oneLine(rating.why)}` : ""}` : "Not rated yet.");
 
   out.push("", date === today ? "## To-dos" : "## To-dos (as they stand today)", ...renderTodos(londonTodoLists(data.todos, today), today));
 
@@ -444,7 +444,7 @@ export function renderProgress({ today, days, data, records, defs }: ProgressInp
   const out = [`# Last ${days} day${days === 1 ? "" : "s"}: ${dates[0]} to ${today}`, "", "## Totals"];
   out.push(`Stare at Wall sessions: ${staresIn} (${stares.length} ever)`);
   const scores = dates.map((d) => data.ratings[d]?.score).filter((s): s is number => typeof s === "number");
-  out.push(scores.length ? `Your day ratings: ${scores.length} in this window, average ${(scores.reduce((t, s) => t + s, 0) / scores.length).toFixed(2)} out of 10.` : "Your day ratings: none in this window yet.");
+  out.push(scores.length ? `Your day ratings: ${scores.length} in this window, average ${(scores.reduce((t, s) => t + s, 0) / scores.length).toFixed(2)} out of 12.` : "Your day ratings: none in this window yet.");
   out.push("", "## Day by day", ...(lines.length ? lines : ["Nothing recorded in this window."]));
   if (quiet && lines.length) out.push(`(${quiet} day${quiet === 1 ? "" : "s"} with nothing recorded left out.)`);
 
@@ -507,7 +507,7 @@ export const TOOLS: ToolDef[] = [
   tool(
     "rate_day",
     "Rate a day",
-    "Give one finished day a single mark out of 10, to two decimal places (for example 6.85). The app shows him just the number the next time he opens it, so the number has to carry your whole judgement. Read get_day for that date first, and get_progress for your earlier marks so you stay consistent. Judge the day against what it asked of him: a school day with lessons on the timetable is held to more than a Sunday. Weigh his habits (the first one is his must-do, and missing it should cost a lot), his academics, to-dos finished, the photos, and the one-junk-item rule (nothing written under Goy means he ate none, which is a win). He does not time his studying, so there are no study minutes: never judge a day by time spent. For academics, look at which exams are coming and how close they were on that day, his grades against his targets, and schoolwork to-dos. The app does not ask him to log his lessons: never mark a day down because nothing is written under a lesson. His WHOOP numbers, if shown, are for context only and never move the mark up or down. Be honest and exact: an ordinary day is around 5 to 6, 8 and above is rare and earned, and never round to a whole or half number out of politeness. Rating the same day again replaces the mark and shows it to him again.",
+    "Give one finished day a single mark out of 12, to two decimal places (for example 8.20). The app shows him just the number the next time he opens it, so the number has to carry your whole judgement. Read get_day for that date first, and get_progress for your earlier marks so you stay consistent. Judge the day against what it asked of him: a school day with lessons on the timetable is held to more than a Sunday. Weigh his habits (the first one is his must-do, and missing it should cost a lot), his academics, to-dos finished, the photos, and the one-junk-item rule (nothing written under Goy means he ate none, which is a win). He does not time his studying, so there are no study minutes: never judge a day by time spent. For academics, look at which exams are coming and how close they were on that day, his grades against his targets, and schoolwork to-dos. The app does not ask him to log his lessons: never mark a day down because nothing is written under a lesson. His WHOOP numbers, if shown, are for context only and never move the mark up or down. Be honest and exact: an ordinary day is around 6 to 7, 9.5 and above is rare and earned. If the first habit (No gooning) was not kept, the day is marked down hard and the app puts a red X on it, and never round to a whole or half number out of politeness. Rating the same day again replaces the mark and shows it to him again.",
     {
       date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "YYYY-MM-DD, Europe/London. Defaults to yesterday. A day can only be rated once it is over." },
       score: { type: "number", minimum: 0, maximum: 10, description: "Out of 10, two decimal places." },
@@ -688,11 +688,11 @@ async function rateDay(args: Args, { db, now, today }: Ctx): Promise<string> {
   const date = args.date === undefined || args.date === null ? addDays(today, -1) : dateArg(args, today);
   if (date >= today) throw new ToolError(`A day can only be rated once it is over. Today is ${today}; rate ${addDays(today, -1)} or earlier.`);
   const raw = args.score;
-  if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0 || raw > 10) throw new ToolError("score must be a number from 0 to 10, with two decimal places (for example 6.85).");
+  if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0 || raw > 12) throw new ToolError("score must be a number from 0 to 12, with two decimal places (for example 8.20).");
   const score = Math.round(raw * 100) / 100;
   const why = optionalText(args, "why", 300);
   await db.put(`hub/ratings/${date}`, { score, at: now, ...(why ? { why } : {}) });
-  return `Rated ${date}: ${score.toFixed(2)} out of 10. He will see the number the next time he opens the app.`;
+  return `Rated ${date}: ${score.toFixed(2)} out of 12. He will see the number on that day's last slide in his feed.`;
 }
 
 async function saveLessonNotes(args: Args, { db, now, today }: Ctx): Promise<string> {
