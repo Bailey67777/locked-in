@@ -117,7 +117,7 @@ const DB_URL = (process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL ?? "").replace(/\/
 const DATA_KEY = process.env.NEXT_PUBLIC_DATA_KEY || "default";
 
 /** The only places the connector may read. */
-const READABLE = /^(hub\/(settings|days|stares|grades|todos|ratings|goy|whoop|plan)(\/|$)|hub\/photos\/\d{4}-\d{2}-\d{2}$|settings\/habits$|days\/\d{4}-\d{2}-\d{2}\/habits$)/;
+const READABLE = /^(hub\/(settings|days|stares|grades|todos|ratings|goy|whoop|plan)(\/|$)|hub\/photos\/\d{4}-\d{2}-\d{2}$|settings\/habits$|days\/\d{4}-\d{2}-\d{2}\/habits$|feed\/\d{4}-\d{2}-\d{2}$|feedimg\/[A-Za-z0-9]+$)/;
 /** The only places it may write, each a specific child (never a whole parent). */
 const WRITABLE = /^hub\/(days\/\d{4}-\d{2}-\d{2}\/claude|plan\/rules\/[^/]+|plan\/days\/\d{4}-\d{2}-\d{2}\/[^/]+|grades\/[^/]+|todos\/[^/]+\/done|settings\/exams\/[^/]+|ratings\/\d{4}-\d{2}-\d{2})$/;
 
@@ -510,11 +510,19 @@ export const TOOLS: ToolDef[] = [
     "Give one finished day a single mark out of 12, to two decimal places (for example 8.20). The app shows him just the number the next time he opens it, so the number has to carry your whole judgement. Read get_day for that date first, and get_progress for your earlier marks so you stay consistent. Judge the day against what it asked of him: a school day with lessons on the timetable is held to more than a Sunday. Weigh his habits (the first one is his must-do, and missing it should cost a lot), his academics, to-dos finished, the photos, and the one-junk-item rule (nothing written under Goy means he ate none, which is a win). He does not time his studying, so there are no study minutes: never judge a day by time spent. For academics, look at which exams are coming and how close they were on that day, his grades against his targets, and schoolwork to-dos. The app does not ask him to log his lessons: never mark a day down because nothing is written under a lesson. His WHOOP numbers, if shown, are for context only and never move the mark up or down. Be honest and exact: an ordinary day is around 6 to 7, 9.5 and above is rare and earned. If the first habit (No gooning) was not kept, the day is marked down hard and the app puts a red X on it, and never round to a whole or half number out of politeness. Rating the same day again replaces the mark and shows it to him again.",
     {
       date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "YYYY-MM-DD, Europe/London. Defaults to yesterday. A day can only be rated once it is over." },
-      score: { type: "number", minimum: 0, maximum: 10, description: "Out of 10, two decimal places." },
+      score: { type: "number", minimum: 0, maximum: 12, description: "Out of 12, two decimal places." },
       why: { type: "string", maxLength: 300, description: "One line on what decided it, for your own later reference. He does not see this in the pop-up." },
     },
     ["score"],
     { idempotent: true },
+  ),
+  tool(
+    "get_photos",
+    "See the photos from Hugo's day",
+    "The photos he posted to his feed for one day, as images, each with its time and what he said it was. Look at them when rating a day: they show what he actually did. Call get_day first (it lists the same moments as text).",
+    { date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "YYYY-MM-DD, Europe/London." } },
+    ["date"],
+    { readOnly: true },
   ),
   tool(
     "get_progress",
@@ -680,7 +688,49 @@ async function getDay(args: Args, { db, now, today, calendar }: Ctx): Promise<st
     const latest = await Promise.race([whoopSync(now), new Promise<null>((done) => setTimeout(() => done(null), 7000))]).catch(() => null);
     whoop = latest?.[date] ?? normalizeWhoop(await db.get(`hub/whoop/${date}`).catch(() => null));
   }
-  return renderDay({ date, today, now, data, events, calendarFailed, habits: habitsOn(date, today, habitDefs(defsRaw), habitRecord(ticksRaw)), photos, whoop });
+  const feed = await db.get(`feed/${date}`).catch(() => null);
+  return renderDay({ date, today, now, data, events, calendarFailed, habits: habitsOn(date, today, habitDefs(defsRaw), habitRecord(ticksRaw)), photos, whoop }) + feedSection(feed);
+}
+
+type FeedSlide = { t?: string; e?: string; one?: boolean; h?: string; d?: string[] };
+function feedSlides(feed: unknown): (FeedSlide & { id: string })[] {
+  const slides = feed && typeof feed === "object" ? (feed as { slides?: Record<string, FeedSlide> }).slides : undefined;
+  return Object.entries(slides ?? {}).map(([id, v]) => ({ id, ...v })).sort((a, b) => (a.t ?? "99").localeCompare(b.t ?? "99") || a.id.localeCompare(b.id));
+}
+
+/** What he posted to his own feed for the day: the moments, in time order, as he captioned them. */
+function feedSection(feed: unknown): string {
+  if (!feed || typeof feed !== "object") return "\n\n## His feed post\nHe has not posted this day to his feed (no photos, no captions).\n";
+  const f = feed as { title?: string; cover?: string; sound?: { title?: string; artist?: string } };
+  const slides = feedSlides(feed);
+  const lines = slides.map((x) => `- ${x.t ?? "(no time)"}${x.e && !x.one ? ` to ${x.e}` : ""}: ${x.h ? oneLine(String(x.h)) : "(photo, no caption)"}${x.d?.length ? ` (${x.d.map((b) => oneLine(String(b))).join("; ")})` : ""}`);
+  return [
+    "", "", "## His feed post (the photos and captions he posted that night; this is what he actually did)",
+    f.title ? `Title: ${oneLine(String(f.title))}` : "",
+    `${slides.length} captioned moment${slides.length === 1 ? "" : "s"}${f.cover ? " plus a cover photo" : ""}. Call get_photos with this date to SEE the photos, and weigh what they show.`,
+    ...lines, "",
+  ].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
+}
+
+type Out = string | { text: string; images: string[] };
+async function getPhotos(args: Args, { db, today }: Ctx): Promise<Out> {
+  only(args, ["date"]);
+  const date = dateArg(args, today);
+  const feed = (await db.get(`feed/${date}`)) as { cover?: string } | null;
+  if (!feed) return `No feed post for ${date}.`;
+  const slides = feedSlides(feed);
+  const ids = [...(feed.cover ? [feed.cover] : []), ...slides.map((x) => x.id)].slice(0, 10);
+  const images: string[] = [];
+  const names: string[] = [];
+  for (const id of ids) {
+    const raw = await db.get(`feedimg/${id}`).catch(() => null);
+    const m = typeof raw === "string" ? /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(raw) : null;
+    if (!m) continue;
+    images.push(m[2]);
+    const sl = slides.find((x) => x.id === id);
+    names.push(`Photo ${images.length}: ${sl ? `${sl.t ?? ""} ${sl.h ?? ""}`.trim() || "no caption" : "cover photo"}`);
+  }
+  return { text: images.length ? `${images.length} photo${images.length === 1 ? "" : "s"} from ${date}, in order. ${names.join(". ")}.` : `No photos found for ${date}.`, images };
 }
 
 async function rateDay(args: Args, { db, now, today }: Ctx): Promise<string> {
@@ -890,8 +940,9 @@ async function removePlanTask(args: Args, { db, today }: Ctx): Promise<string> {
   return `Removed it from the plan for ${date}.`;
 }
 
-const HANDLERS = new Map<string, (args: Args, ctx: Ctx) => Promise<string>>([
+const HANDLERS = new Map<string, (args: Args, ctx: Ctx) => Promise<Out>>([
   ["get_day", getDay],
+  ["get_photos", getPhotos],
   ["save_lesson_notes", saveLessonNotes],
   ["rate_day", rateDay],
   ["get_progress", getProgress],
@@ -906,7 +957,7 @@ const HANDLERS = new Map<string, (args: Args, ctx: Ctx) => Promise<string>>([
 
 export const hasTool = (name: string) => HANDLERS.has(name);
 
-export type ToolResult = { content: { type: "text"; text: string }[]; isError?: true };
+export type ToolResult = { content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[]; isError?: true };
 
 /** Run a tool. Never throws: anything that goes wrong comes back as a result marked `isError`. */
 export async function callTool(name: string, rawArgs: unknown, deps: Partial<ToolDeps> = {}): Promise<ToolResult> {
@@ -916,8 +967,9 @@ export async function callTool(name: string, rawArgs: unknown, deps: Partial<Too
   if (rawArgs !== undefined && rawArgs !== null && (typeof rawArgs !== "object" || Array.isArray(rawArgs))) return fail("arguments must be an object.");
   const now = deps.now ?? Date.now();
   try {
-    const text = await handler((rawArgs ?? {}) as Args, { db: deps.db ?? restDb, calendar: deps.calendar ?? fetchCalendar, now, today: londonDate(now) });
-    return { content: [{ type: "text", text }] };
+    const out = await handler((rawArgs ?? {}) as Args, { db: deps.db ?? restDb, calendar: deps.calendar ?? fetchCalendar, now, today: londonDate(now) });
+    if (typeof out === "string") return { content: [{ type: "text", text: out }] };
+    return { content: [{ type: "text", text: out.text }, ...out.images.map((data) => ({ type: "image" as const, data, mimeType: "image/jpeg" }))] };
   } catch (e) {
     if (e instanceof ToolError) return fail(e.message);
     console.error(`[mcp] ${name} failed:`, e instanceof Error ? e.message : e);
