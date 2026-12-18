@@ -76,7 +76,7 @@ function SlideText({ y, time, h, d, title, onY }: { y: number; time?: string; h?
       style={{ top: `${y}%`, transform: "translateY(-50%)", padding: "0 5.3cqw", touchAction: onY ? "none" : undefined, cursor: onY ? "grab" : undefined }}
     >
       {title ? <p style={ink()}>{title}</p> : <div style={ink()}>{time && <div>{time}</div>}{h && <div>{h}</div>}</div>}
-      {d && d.length > 0 && <div style={{ ...ink(4.7), marginTop: "2.2cqw" }}>{d.map((x, i) => <div key={i}>• {x}</div>)}</div>}
+      {d && d.length > 0 && <div style={ink(4.7)}>{d.map((x, i) => <div key={i}>• {x}</div>)}</div>}
     </div>
   );
 }
