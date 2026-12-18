@@ -247,11 +247,15 @@ function Fyp({ feed, ready }: { feed: Feed; ready: boolean }) {
   useEffect(() => {
     const a = getPlayer();
     if (!url) { a.pause(); return; }
-    if (a.src !== url) a.src = url;
-    a.loop = true;
-    a.muted = false;
-    a.play().catch(() => undefined);
-    return () => a.pause();
+    let live = true;
+    soundSrc(url).then((src) => {
+      if (!live) return;
+      if (a.src !== src) a.src = src;
+      a.loop = true;
+      a.muted = false;
+      a.play().catch(() => undefined);
+    }).catch(() => undefined);
+    return () => { live = false; a.pause(); };
   }, [url]);
 
   return (
@@ -397,6 +401,50 @@ function HabitPick({ habits, done, onToggle }: { habits: Habit[]; done: Set<stri
 const flip = (s: Set<string>, id: string) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; };
 const lines = (t: string) => t.split("\n").map((x) => x.trim()).filter(Boolean);
 
+/** Pulls the sound out of a video or audio file the browser can decode and shrinks it to a small mono WAV (max 60s). */
+async function extractAudio(file: File): Promise<string> {
+  const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const ctx = new AC();
+  try {
+    const buf = await ctx.decodeAudioData(await file.arrayBuffer());
+    const rate = 22050;
+    const secs = Math.min(60, buf.duration);
+    const off = new OfflineAudioContext(1, Math.max(1, Math.floor(secs * rate)), rate);
+    const src = off.createBufferSource();
+    src.buffer = buf;
+    src.connect(off.destination);
+    src.start(0);
+    const pcm = (await off.startRendering()).getChannelData(0);
+    const wav = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+    const w = (o: number, t: string) => [...t].forEach((c, i) => wav.setUint8(o + i, c.charCodeAt(0)));
+    w(0, "RIFF"); wav.setUint32(4, 36 + pcm.length * 2, true); w(8, "WAVE"); w(12, "fmt "); wav.setUint32(16, 16, true);
+    wav.setUint16(20, 1, true); wav.setUint16(22, 1, true); wav.setUint32(24, rate, true); wav.setUint32(28, rate * 2, true);
+    wav.setUint16(32, 2, true); wav.setUint16(34, 16, true); w(36, "data"); wav.setUint32(40, pcm.length * 2, true);
+    for (let i = 0; i < pcm.length; i++) wav.setInt16(44 + i * 2, Math.max(-1, Math.min(1, pcm[i])) * 0x7fff, true);
+    const bytes = new Uint8Array(wav.buffer);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return `data:audio/wav;base64,${btoa(bin)}`;
+  } finally {
+    ctx.close().catch(() => undefined);
+  }
+}
+
+const audCache = new Map<string, string>();
+/** A sound's playable address: uploaded ones ("aud:<id>") are fetched from the database first. */
+async function soundSrc(url: string): Promise<string> {
+  if (!url.startsWith("aud:")) return url;
+  const id = url.slice(4);
+  const hit = audCache.get(id);
+  if (hit) return hit;
+  const db = getDb();
+  const snap = db ? await get(ref(db, `${DATA_PATH}/feedaud/${id}`)) : null;
+  const v = snap?.val();
+  if (typeof v !== "string") throw new Error("missing");
+  audCache.set(id, v);
+  return v;
+}
+
 /* ---------- sounds (the iTunes catalogue: every song, with 30 second previews) ---------- */
 
 function SoundPicker({ onPick, onClose }: { onPick: (s: Sound) => void; onClose: () => void }) {
@@ -405,6 +453,22 @@ function SoundPicker({ onPick, onClose }: { onPick: (s: Sound) => void; onClose:
   const [busy, setBusy] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState("");
+  const [upMsg, setUpMsg] = useState("");
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    const db = getDb();
+    if (!db) return setUpMsg("No connection to the database.");
+    setUpMsg("Extracting the sound…");
+    try {
+      const data = await extractAudio(file);
+      const id = uid();
+      await set(ref(db, `${DATA_PATH}/feedaud/${id}`), data);
+      audCache.set(id, data);
+      onPick({ title: file.name.replace(/\.[^.]+$/, "") || "My sound", artist: "My upload", url: `aud:${id}` });
+    } catch {
+      setUpMsg("Couldn't read the sound from that file. Try an mp4, mov, m4a or mp3.");
+    }
+  };
 
   useEffect(() => {
     const term = q.trim();
@@ -434,7 +498,12 @@ function SoundPicker({ onPick, onClose }: { onPick: (s: Sound) => void; onClose:
 
   return (
     <Panel title="Add sound" onClose={onClose} z={40}>
-      <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search any song or artist" className={field} />
+      <label className="mb-3 flex cursor-pointer items-center justify-center rounded-xl bg-white py-3 text-[16px] font-bold text-black">
+        Upload a video or song
+        <input type="file" accept="video/*,audio/*" className="hidden" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
+      </label>
+      {upMsg && <p className="mb-3 text-center text-[14px] text-white/60">{upMsg}</p>}
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search any song or artist" className={field} />
       {busy && <p className="mt-4 text-center text-[14px] text-white/50">Searching…</p>}
       <ul className="mt-3 flex flex-col">
         {rows.map((r) => (
