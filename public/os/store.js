@@ -1,9 +1,9 @@
 /* Where everything is kept. Inside Claude: a private store that follows him between phone and laptop. Opened from disk: this browser only.
    data/users/<id>/lists/days/<date>    { ticks: {habit: 1 done, -1 missed}, why: {habit: words}, todos: [{id,text,done}], health: {...}, learn: {n, right, by}, score, title, chat: [{id,r,t}] }
-   data/users/<id>/lists/videos/<id>    { ch, title, k: steps done 0-5, script, out: date, at }
+   data/users/<id>/lists/videos/<id>    { ch, title, k: steps done 0-5, pct + doing + upd: said by the chat making it, fix: [{id,t}] what he wants changed, script, out: date, at }
    data/users/<id>/lists/prog/<subject> { c: { card: {b,d,n,x,l} }, q: { topic: {n,r} } }
    data/users/<id>/lists/decks/<id>     { name, at, cards: { id: {s: subject, t: topic, f: front, b: back, w: weak spot} } }
-   data/users/<id>/lists/about/<x>      me { mode, sun, code, talk }   channels { c1: {name} ... }   grades { id: {...} } */
+   data/users/<id>/lists/about/<x>      me { mode, sun, code, talk }   channels { c1: {name, about, yt} ... }   views { c1: {v: {video: views}, d: {date: total}} }   lost { id: {s,w,m,t,from,d,done} }   grades { id: {...} } */
 window.Store = (() => {
   const C = window.Core, KEY = 'hugoos4:', LISTS = ['days', 'videos', 'prog', 'decks', 'about'], copy = o => o == null ? null : JSON.parse(JSON.stringify(o))
   const read = k => { try { return JSON.parse(localStorage.getItem(KEY + k)) } catch { return null } }, keep = (k, v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)) } catch { /* private window or full: carry on without */ } }

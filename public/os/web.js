@@ -48,6 +48,10 @@
   const voice = () => window.speechSynthesis ? { speak: t => new Promise((ok, no) => { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'en-GB'; u.onend = ok; u.onerror = no; speechSynthesis.speak(u) }), stop: () => speechSynthesis.cancel() } : null
 
   window.claude = { use: async n => ({ db: base ? { doc, collection } : null, user: base ? { id: async () => 'me' } : null, sample: getKey() ? sample : null, dictation: n === 'dictation' ? mic() : null, tts: n === 'tts' ? voice() : null })[n] ?? null }
-  window.WEB = { get key() { return getKey() }, set: async k => { if (!k) { localStorage.removeItem(KEY); return } let r; try { r = await fetch(API + 'models?limit=1', { headers: heads(k) }) } catch { throw fail('offline') } if (!r.ok) throw await wrong(r); localStorage.setItem(KEY, k) } }
+  window.WEB = { get key() { return getKey() },
+    // the marks he put in the old app. Read once and copied; the old app's own data is never changed
+    marks: async () => { if (!base) return null; const r = await fetch(`${cfg.db}/spaces/${cfg.key}/hub/grades.json`, { cache: 'no-store' }); if (!r.ok) throw fail('offline'); return r.json() },
+    views: async c => { const r = await fetch('/api/os-views?c=' + encodeURIComponent(c)); if (!r.ok) throw fail(r.status === 404 ? 'none' : 'offline'); return r.json() },
+    set: async k => { if (!k) { localStorage.removeItem(KEY); return } let r; try { r = await fetch(API + 'models?limit=1', { headers: heads(k) }) } catch { throw fail('offline') } if (!r.ok) throw await wrong(r); localStorage.setItem(KEY, k) } }
   navigator.serviceWorker?.register('/sw.js').catch(() => {})
 })()

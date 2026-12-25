@@ -38,6 +38,11 @@ window.Core = (() => {
   // how shaky each topic is, 0 solid to 1 lost: his answers count, and before there are any, the weak spots he tagged in Anki
   const topics = (cards, prog, qs = {}) => { const T = {}; for (const c of cards) { const t = T[c.t] ||= { name: c.t, n: 0, seen: 0, bad: 0, weak: 0 }; t.n++; t.weak += c.w || 0; const p = prog(c); if (p?.n) { t.seen++; t.bad += p.l === 0 ? 1 : p.l === 1 ? .5 : p.b < 2 ? .15 : 0 } } for (const k in qs) { const t = T[k] ||= { name: k, n: 0, seen: 0, bad: 0, weak: 0 }; t.seen += qs[k].n; t.bad += qs[k].n - qs[k].r } return Object.values(T).map(t => ({ ...t, shaky: t.seen >= 3 ? t.bad / t.seen : t.n ? .5 * t.weak / t.n : 0 })).sort((a, b) => b.shaky - a.shaky) }
 
+  /* ---- a video: how far it is, and what is happening to it. A chat that is making one can say so itself (pct, doing); otherwise it goes by the steps ticked off */
+  const vid = v => { const k = v.k || 0, ready = k === 4 || (k < 5 && v.pct >= 100), pct = k >= 5 || ready ? 100 : Math.max(0, Math.min(99, Math.round(v.pct ?? k * 25))); return { pct, ready, say: k >= 5 ? 'Posted' : ready ? 'Ready to review' : v.doing || ['Just an idea', 'Script next', 'Voice next', 'Edit next'][k] } }
+  // a mark as a percentage. A letter on its own sits in the middle of its band
+  const pct = g => g.o ? Math.round(Math.max(0, Math.min(1, g.m / g.o)) * 100) : { 'A*': 95, A: 85, B: 75, C: 65, D: 55, E: 45, U: 25 }[g.g] ?? 50
+
   /* ---- the same thing changed on two devices: what each did to it is kept. `was` is what they both started from */
   const same = (a, b) => a === b || (a == null && b == null) || (!!a && !!b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b) && [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k => same(a[k], b[k])))
   const tag = x => x && typeof x === 'object' ? x.id ?? x.at : x
@@ -47,5 +52,5 @@ window.Core = (() => {
     if (mine && there && typeof mine === 'object' && typeof there === 'object') { const out = {}; for (const k of new Set([...Object.keys(there), ...Object.keys(mine)])) { const v = blend(was?.[k], mine[k], there[k]); if (v !== undefined) out[k] = v } return out }
     return mine ?? there }
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
-  return { WEEK, MONTH, pad, valid, add, gap, dow, today, day, date, near, DAY1, start, HABITS, STAGES, HEALTH, lived, did, missed, kept, guess, mark, slept, long, clock, mins, sun, sky, slug, answer, due, pick, topics, rnd, same, blend, uid }
+  return { WEEK, MONTH, pad, valid, add, gap, dow, today, day, date, near, DAY1, start, HABITS, STAGES, HEALTH, lived, did, missed, kept, guess, mark, slept, long, clock, mins, sun, sky, slug, answer, due, pick, topics, rnd, same, blend, uid, vid, pct }
 })()

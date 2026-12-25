@@ -1,5 +1,5 @@
 /* Hugo (was Locked In) service worker: app shell offline + cache-first static assets. */
-const VERSION = "hugo-v9"; // bumped when a file kept under the same address changes (the icons), so the old copies are dropped
+const VERSION = "hugo-v10"; // bumped when a file kept under the same address changes (the icons), so the old copies are dropped
 const OS = ["index.html", "app.css", "config.js", "web.js", "core.js", "store.js", "map.js", "anki.js", "ai.js", "app.js", "img/brain1.webp", "img/brain2.webp", "img/brain3.webp"].map((f) => "/os/" + f);
 const SHELL = ["/", ...OS, "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 

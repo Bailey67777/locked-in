@@ -2,7 +2,7 @@
    Four big hubs (the tabs), little hubs round them (topics, channels, months...), and a ball of dots round every little hub.
    Everything he gets done adds one more bright dot next to what it belongs to. */
 window.Cloud = (() => {
-  const HUBS = [['learn', 'Learn', -112, -138, 46], ['youtube', 'YouTube', 122, -112, -62], ['health', 'Health', -108, 128, -58], ['stats', 'Stats', 112, 150, 62]]
+  const HUBS = [['learn', 'Academics', -112, -138, 46], ['youtube', 'YouTube', 122, -112, -62], ['health', 'Health', -108, 128, -58], ['stats', 'Stats', 112, 150, 62]]
   // colours of the dots in each mode; the last one is the hubs
   const PAL = {
     light: { n: [[34, 97, 255], [122, 163, 255], [14, 20, 38], [34, 97, 255], [150, 165, 196], [34, 97, 255]], ln: [60, 92, 170], lab: [7, 11, 22], halo: [255, 255, 255], glow: 0, sh: [8, 14, 60] },
