@@ -1,6 +1,7 @@
 /* Hugo (was Locked In) service worker: app shell offline + cache-first static assets. */
-const VERSION = "hugo-v8"; // bumped when a file kept under the same address changes (the icons), so the old copies are dropped
-const SHELL = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+const VERSION = "hugo-v9"; // bumped when a file kept under the same address changes (the icons), so the old copies are dropped
+const OS = ["index.html", "app.css", "config.js", "web.js", "core.js", "store.js", "map.js", "anki.js", "ai.js", "app.js", "img/brain1.webp", "img/brain2.webp", "img/brain3.webp"].map((f) => "/os/" + f);
+const SHELL = ["/", ...OS, "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -32,10 +33,24 @@ self.addEventListener("fetch", (event) => {
       fetch(req)
         .then((res) => {
           const copy = res.clone();
-          caches.open(VERSION).then((cache) => cache.put("/", copy));
+          if (res.ok) caches.open(VERSION).then((cache) => cache.put(url.pathname, copy));
           return res;
         })
-        .catch(() => caches.match("/")),
+        .catch(async () => (await caches.match(url.pathname)) || caches.match("/")),
+    );
+    return;
+  }
+
+  // The app itself (plain files that keep their names): the newest when there is signal, the last copy when there is not.
+  if (url.pathname.startsWith("/os/")) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          const copy = res.clone();
+          if (res.ok) caches.open(VERSION).then((cache) => cache.put(url.pathname, copy));
+          return res;
+        })
+        .catch(() => caches.match(url.pathname)),
     );
     return;
   }

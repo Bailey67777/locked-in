@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<base href="/os/">
+<title>Hugo OS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hugo">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&family=Caveat:wght@600&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="light" data-view="lock">
+<div id="sky" aria-hidden="true"><i class="light"></i><i class="rise"></i><i class="set"></i><i class="dark"></i></div>
+<div id="space"><canvas id="cloud" role="img" aria-label="Your map"></canvas><canvas id="names" aria-hidden="true"></canvas></div>
+<section id="lock" aria-label="Code"><div id="slots" aria-hidden="true"><i></i><i></i></div><div id="keys"></div></section>
+<main id="col">
+  <div id="home">
+    <section id="today"><header><h1 id="dayname"></h1></header><div id="todos"></div><div id="grid"></div></section>
+    <section id="tabs" aria-label="Tabs"></section>
+  </div>
+  <div id="page" hidden></div>
+  <div id="claude" hidden><button id="up" aria-label="Open the map"></button><div id="talkbox"><div id="chat" aria-live="polite"></div><form id="say"></form></div></div>
+  <button id="dot" aria-label="Claude"></button>
+</main>
+<div id="veil" hidden></div>
+<div id="sheet" role="dialog" aria-modal="true" hidden></div>
+<noscript>This page needs JavaScript.</noscript>
+<script src="config.js"></script>
+<script src="web.js"></script>
+<script src="core.js"></script>
+<script src="store.js"></script>
+<script src="map.js"></script>
+<script src="anki.js"></script>
+<script src="ai.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
