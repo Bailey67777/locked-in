@@ -1,13 +1,13 @@
 /* Claude inside the app: the tutor, the question writer, the marker, and the one box you can say anything to. */
 window.AI = (() => {
   let sample = null, images = false, told; const ready = new Promise(r => { told = r })
-  const WHO = `You are Claude, living inside Hugo's own app for 2027. Hugo is 18, a UK sixth-former doing A-level Maths (with Further Maths), Physics and Economics, aiming for Oxford. He also runs four YouTube channels; the main one is Sausage Economics.
+  const WHO = `You are Claude, living inside Hugo's own app for 2027. Hugo is 18, a UK sixth-former doing A-level Maths (with Further Maths), Physics and Economics, aiming for Oxford. He also runs two YouTube channels; the main one is Sausage Economics.
 How you talk: like a sharp mate who happens to be a brilliant tutor. Plain British English, short sentences, no fluff. One to three sentences unless he asks for more or you are teaching something. Never use headings, bold, bullet points, emoji, dashes for drama or phrases like "great question". Say the actual thing.
 He usually dictates, so expect slips and missing words, and work out what he means.
 Maths: plain text with unicode only (x², √, ×, ÷, ½, θ, Δ, ⁻¹). Never LaTeX or dollar signs.
 Learning is A-level content only: AQA-style Physics and Economics, and A-level Maths and Further Maths. Be exact. If you are not sure of a fact, say so.
 Hard rules: never suggest, invent or add a to-do he did not say himself (three a day at most, he picks them). Never talk about how long he studies, never time him. Never mention WHOOP. A day with no goy written down is a win. Do not nag.`
-  const why = e => ({ not_granted: 'Claude is switched off for this page', rate_limited: 'Claude needs a minute, try again soon', resource_exhausted: 'Claude needs a minute, try again soon', aborted: '', bad_key: "That Claude key isn't working, check it in Settings", no_credit: 'Your Claude key is out of credit', offline: 'No signal, try again' })[e?.code] ?? "That didn't go through, try again"
+  const why = e => ({ not_granted: 'Claude is switched off for this page', rate_limited: 'Claude needs a minute, try again soon', resource_exhausted: 'Claude needs a minute, try again soon', aborted: '', bad_key: "That Claude key isn't working, copy it again", no_credit: 'Your Claude key is out of credit', offline: 'No signal, try again' })[e?.code] ?? "That didn't go through, try again"
   const T = (name, description, props, required, execute) => ({ name, description, inputSchema: { type: 'object', properties: props, required }, execute })
   const str = d => ({ type: 'string', description: d }), num = d => ({ type: 'number', description: d }), one = (e, d) => ({ type: 'string', enum: e, description: d })
   // everything Claude is able to change. `A` is the app's own set of hands; each returns a few words on what happened
