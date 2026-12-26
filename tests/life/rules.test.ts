@@ -102,6 +102,16 @@ test("Oxford: only dates that are out are counted, and every one has its page", 
   assert.equal(must(run(base, noon, { do: "project", week: "2027-01-04", text: "Read chapter 1", done: false })).oxford!.projects!["2027-01-04"].text, "Read chapter 1");
 });
 
+test("YouTube: only he approves, only what is waiting, and only approved videos can be marked posted", () => {
+  const v = (state: "making" | "review" | "approved") => ({ ...base, youtube: { videos: { v1: { channel: "c1", title: "T", at: 1, state } } } });
+  assert.equal(must(run(v("review"), noon, { do: "approve", video: "v1" })).youtube!.videos!.v1.state, "approved");
+  assert.equal(must(run(v("making"), noon, { do: "approve", video: "v1" })).youtube!.videos!.v1.state, "making");
+  assert.equal(must(run(v("review"), noon, { do: "posted", video: "v1" })).youtube!.videos!.v1.state, "review");
+  const back = must(run(v("review"), noon, { do: "change", video: "v1", text: "Slower" })).youtube!.videos!.v1;
+  assert.deepEqual([back.state, Object.values(back.fix!)], ["making", ["Slower"]]);
+  assert.equal(run(v("review"), noon, { do: "approve", video: "nope" }), "bad");
+});
+
 test("sleep from the iPhone: stages don't count twice, lying awake doesn't count", () => {
   const now = londonMs(D, "09:00");
   const w = readHealth({ sleep: "2027-01-04T23:00:00Z | 2027-01-05T07:00:00Z | In Bed\n2027-01-04T23:30:00Z | 2027-01-05T03:00:00Z | Core\n2027-01-05T02:00:00Z | 2027-01-05T06:30:00Z | REM\n2027-01-05T03:00:00Z | 2027-01-05T03:10:00Z | Awake\nrubbish", steps: "8,412 count" }, now);

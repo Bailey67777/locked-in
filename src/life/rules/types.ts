@@ -81,7 +81,31 @@ export type Oxford = {
   answers?: Record<DayKey, { id: string; secs: number; at: number }>;
 };
 
+/** A video on its way out. Claude moves it along; only he can approve it, and only he posts it. */
+export type Video = {
+  channel: string;
+  title: string;
+  at: number;
+  state: "making" | "review" | "approved" | "posted";
+  pct?: number;
+  doing?: string;
+  about?: string;
+  /** Where to watch it before it goes out. */
+  link?: string;
+  thumb?: string;
+  /** What he asked to change, newest last. */
+  fix?: Record<string, string>;
+};
+export type YouTube = {
+  channels?: Record<string, { name: string; yt?: string; at: number }>;
+  views?: Record<string, Record<DayKey, number>>;
+  videos?: Record<string, Video>;
+  /** This week's Claude, sent by the Mac. */
+  usage?: { pct: number; resets: number; at: number };
+};
+
 export type Tree = {
+  youtube?: YouTube;
   oxford?: Oxford;
   visits?: Record<string, Visit>;
   habits?: Record<DayKey, HabitList>;

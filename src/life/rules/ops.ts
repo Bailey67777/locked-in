@@ -27,6 +27,10 @@ export type Op = { id: string; t: number } & (
   | { do: "read"; item: string; title: string; argued: string; disagree: string }
   | { do: "proof"; item: string; kind: string; text: string; date: DayKey }
   | { do: "answer"; week: DayKey; file: string; secs: number }
+  | { do: "channel"; item: string; name: string }
+  | { do: "approve"; video: string }
+  | { do: "change"; video: string; text: string }
+  | { do: "posted"; video: string }
   | { do: "seen"; day: DayKey }
   | { do: "place"; place: Place }
 );
@@ -178,6 +182,22 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
     case "answer":
       if (!isDay(op.week) || mondayOf(op.week) !== op.week || !/^[a-f0-9]{24}$/.test(op.file) || !(op.secs > 0 && op.secs <= 130)) return no("bad");
       return { writes: { [`oxford/answers/${op.week}`]: { id: op.file, secs: Math.round(op.secs), at: t } } };
+    case "channel": {
+      const name = clean(op.name, 60);
+      if (!ID.test(op.item) || !name) return no("bad");
+      return { writes: tree.youtube?.channels?.[op.item] ? { [`youtube/channels/${op.item}/name`]: name } : { [`youtube/channels/${op.item}`]: { name, at: t } } };
+    }
+    case "approve":
+    case "change":
+    case "posted": {
+      const v = tree.youtube?.videos?.[op.video], at = `youtube/videos/${op.video}`;
+      if (!ID.test(op.video) || !v) return no("bad");
+      if (op.do === "approve") return v.state === "review" ? { writes: { [`${at}/state`]: "approved", [`${at}/fix`]: null } } : NOTHING;
+      if (op.do === "posted") return v.state === "approved" ? { writes: { [`${at}/state`]: "posted" } } : NOTHING;
+      const text = typeof op.text === "string" ? op.text.trim().slice(0, 2000) : "";
+      if (!text) return no("empty");
+      return { writes: { [`${at}/state`]: "making", [`${at}/pct`]: 80, [`${at}/doing`]: "Your changes next", [`${at}/fix/${t}`]: text } };
+    }
     case "seen": {
       if (!isDay(op.day)) return no("bad");
       return (tree.settings?.morningSeen ?? "") >= op.day ? NOTHING : { writes: { "settings/morningSeen": op.day } };

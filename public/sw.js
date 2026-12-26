@@ -28,6 +28,15 @@ self.addEventListener("activate", (e) => e.waitUntil((async () => {
   // Taking over from an older version: show the new one straight away.
   if (old.length) for (const c of await self.clients.matchAll({ type: "window" })) await c.navigate(c.url).catch(() => undefined);
 })()));
+self.addEventListener("push", (e) => {
+  let n = {};
+  try { n = e.data.json().notification || {}; } catch { /* still has to show something */ }
+  e.waitUntil(self.registration.showNotification(n.title || "Life Right", { body: n.body || "", icon: "/icons/icon-192.png", tag: "life" }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window" }).then((c) => (c[0] ? c[0].focus() : self.clients.openWindow("/"))));
+});
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin || u.pathname.startsWith("/api/")) return;

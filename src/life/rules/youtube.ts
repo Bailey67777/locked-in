@@ -1,0 +1,25 @@
+import { addDays, type DayKey } from "./days.ts";
+import type { Tree, Video } from "./types.ts";
+
+/** Each channel keeps its colour for good, in the order they were added. */
+export const COLOURS = ["#12a84f", "#6a5ae0", "#e08a00", "#2f8fd8"];
+export const DAYS = 28;
+/** Over this much of the week's Claude used, making videos waits. Studying comes first. */
+export const PAUSE_AT = 70;
+
+export const channels = (tree: Tree) => Object.entries(tree.youtube?.channels ?? {}).map(([id, c]) => ({ id, ...c })).sort((a, b) => a.at - b.at).map((c, i) => ({ ...c, colour: COLOURS[i % COLOURS.length] }));
+
+const known = (tree: Tree, id: string) => Object.entries(tree.youtube?.views?.[id] ?? {}).sort((a, b) => a[0].localeCompare(b[0]));
+export const totalViews = (tree: Tree) => channels(tree).reduce((n, c) => n + (known(tree, c.id).at(-1)?.[1] ?? 0), 0);
+
+/** New views on each of the last days, for each channel. Only counts between two days that were really looked at. */
+export function dailyViews(tree: Tree, today: DayKey): { day: DayKey; by: number[] }[] {
+  const list = channels(tree), all = list.map((c) => known(tree, c.id));
+  return Array.from({ length: DAYS }, (_, i) => addDays(today, i - DAYS + 1)).map((day) => ({
+    day,
+    by: all.map((k) => { const i = k.findIndex(([d]) => d === day); return i > 0 ? Math.max(0, k[i][1] - k[i - 1][1]) : 0; }),
+  }));
+}
+
+export const videos = (tree: Tree) => Object.entries(tree.youtube?.videos ?? {}).map(([id, v]) => ({ id, ...v })).sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.state === "making" ? (b.pct ?? 0) - (a.pct ?? 0) : 0) || b.at - a.at);
+const ORDER: Record<Video["state"], number> = { review: 0, approved: 1, making: 2, posted: 3 };

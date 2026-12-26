@@ -40,9 +40,16 @@ Photos and recordings are locked in `files/` (`src/life/server/files.ts`) and on
 
 Never against the real space. `CLAUDE_API_SECRET=test-<random> LIFE_LOCAL=1 npx next build && … npx next start -p 3190`, then `node tests/life/server.mjs`. Delete the test spaces afterwards.
 
+## YouTube
+
+- Views come from each channel's public list, which only carries its last 15 videos. They are looked up when he opens the tab, at most once an hour, and kept once a day in `youtube/views`. A day he doesn't open it has no bar; its views land on the next day he does.
+- Claude chats move videos along with `scripts/video-progress.mjs`. At 100 it goes to him for review and his phone is told. Only he can approve, and only he uploads and marks it posted.
+- Notifications: `scripts/lib.mjs` (`tell`), only from the Mac. He turns them on in the YouTube tab.
+- Claude's weekly use: `scripts/claude-usage.mjs` is Claude Code's status line, so it only updates while Claude Code runs in a terminal. Over 70% the script tells video chats to stop.
+
 ## Not built yet
 
-YouTube and the video pipeline; the morning Claude routine is off. `scripts/video-progress.mjs` still writes to the old app.
+The video pipeline itself (making videos without being asked); the morning Claude routine is off.
 
 ## Live
 

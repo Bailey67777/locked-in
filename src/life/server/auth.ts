@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createECDH, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { del, derive, get, patch, put, space, swap } from "./db";
 
 /**
@@ -102,6 +102,14 @@ export async function allowed(req: Request): Promise<string | null> {
 
 /** For the iPhone Shortcut: only lets it add sleep and steps. */
 export const healthKey = () => derive("health").slice(0, 40);
+
+/** The keys for notifications, made from the server's secret so there is nothing more to set up. */
+export function pushKeys() {
+  const e = createECDH("prime256v1");
+  e.setPrivateKey(Buffer.from(derive("push"), "hex"));
+  return { public: e.getPublicKey().toString("base64url") };
+}
+export const keepPush = (id: string, sub: unknown) => patch(at(`devices/${id}`), { push: sub });
 
 export async function devices(): Promise<{ id: string; name: string; made: number; seen?: number }[]> {
   return Object.entries((await get<Record<string, Device>>(at("devices"))) ?? {}).map(([id, d]) => ({ id, name: d.name, made: d.made, seen: d.seen }));

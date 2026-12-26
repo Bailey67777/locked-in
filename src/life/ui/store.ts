@@ -255,6 +255,14 @@ export async function askOld<T>(body: Record<string, unknown>): Promise<T | null
   const r = await post("old", body).catch(() => null);
   return r?.ok ? ((await r.json()) as T) : null;
 }
+/** Looks up views on YouTube, or links a channel to it. */
+export async function lookUp(body: { channel?: string; link?: string } = {}): Promise<"ok" | "none" | "offline"> {
+  const mark = pass, r = await post("views", body).catch(() => null);
+  if (!r?.ok) return r?.status === 404 ? "none" : "offline";
+  const got = (await r.json()) as { tree: Tree };
+  if (snap.phase === "open" && pass === mark) { base = got.tree; show(); save(); }
+  return "ok";
+}
 /** Sends one picture or recording. Returns its id, or null without signal. */
 export async function upload(file: Blob): Promise<string | null> {
   const r = await fetch("/api/life/photo", { method: "POST", cache: "no-store", headers: { "Content-Type": file.type, ...(pass ? { "x-life": pass } : {}) }, body: file }).catch(() => null);
