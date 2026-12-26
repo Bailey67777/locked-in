@@ -39,10 +39,10 @@ Also save this spec in the project, so future sessions know what was agreed.
 
 ## 3. Opening the app
 
-* Every time I open it, ask for my passcode: 55. Big number buttons, instant unlock.
+* Every time I open it, ask for my passcode (two digits, left out of this file on purpose). Big number buttons, instant unlock.
 * Two digits is easy to guess, so lock it for 5 minutes after 5 wrong tries.
 * Check the passcode on the server and never put it in the code that reaches the browser. No data should load before it's correct.
-* The passcode only stops people picking up my phone. To protect the app from the internet, pair each device once with a long one-time code. An unpaired device sees nothing, even with 55.
+* The passcode only stops people picking up my phone. To protect the app from the internet, pair each device once with a long one-time code. An unpaired device sees nothing, even with the right passcode.
 * Hide the screen contents when I switch apps, if iOS allows it.
 
 ## 4. Habits (home page)

@@ -1,0 +1,98 @@
+import type { DayKey } from "./days.ts";
+
+/**
+ * Everything Life Right keeps, in the shape it is stored in. The server and the phone hold the same tree, and both
+ * change it only through `writesFor` in ops.ts, so the rules can't drift apart.
+ *
+ * Kept in the database under a name only the server can work out. Pictures are kept apart (see `files`), never here.
+ */
+
+export type SubjectId = "maths" | "further" | "physics" | "econ";
+
+export type Habit = { id: string; name: string; icon?: string };
+/** A list of habits and the day it starts from. The list that counts for a day is the latest one starting on or before it. */
+export type HabitList = { from: DayKey; at: number; list: Habit[] };
+
+export type DayKind = "school" | "rest";
+
+export type PhotoMeta = { id: string; w: number; h: number; at: number; cap?: string };
+
+/** Things about a day that come from the Health and School tabs. All optional: nothing is ever expected of him. */
+export type DayBody = {
+  /** Minutes asleep the night before. */
+  slept?: number;
+  steps?: number;
+  /** One tap each, 1 low to 3 good. */
+  sleep?: 1 | 2 | 3;
+  energy?: 1 | 2 | 3;
+  skin?: 1 | 2 | 3;
+  /** Glasses. */
+  water?: number;
+  exercise?: Record<string, { what: string; mins: number; at: number }>;
+};
+
+export type Day = {
+  /** Habit id → when it was ticked (a time), or unticked (the time, negative). The later one wins between two devices. */
+  ticks?: Record<string, number>;
+  journal?: string;
+  journalAt?: number;
+  /** When he pressed Submit day. */
+  submitted?: number;
+  /** Only when he said so himself; otherwise it is worked out from the weekday and the holidays. */
+  kind?: DayKind;
+  /** Days that came from the old app carry the habits they were kept with. */
+  list?: Habit[];
+  photos?: Record<string, PhotoMeta>;
+  body?: DayBody;
+  /** Subject → minutes studied in Lock In. */
+  study?: Partial<Record<SubjectId, number>>;
+};
+
+/** A mark out of 12. No score means there wasn't enough to go on. He only ever sees the number; `why` is for Claude. */
+export type Rating = { score?: number; why?: string; at: number };
+
+/** The lines a day's to-dos go on. He writes them the night before, usually five or more; ten is the most that fits. */
+export const SLOTS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"] as const;
+export type Slot = (typeof SLOTS)[number];
+export type Todo = { text: string; done?: number };
+export type Grade = { subject: SubjectId; grade: string; date: DayKey; label: string; score?: string; at: number };
+export type Exam = { title: string; date: DayKey; subject?: SubjectId; at?: number };
+export type LessonNote = { summary: string; solid?: string[]; open?: string[]; at: number };
+export type NotNow = { text: string; at: number; by: "hugo" | "claude" };
+export type Place = { lat: number; lon: number; name: string };
+
+export type Settings = {
+  place?: Place;
+  /** The last day the morning rating was put away, on any device. */
+  morningSeen?: DayKey;
+  /** Weekdays inside these are rest days. */
+  holidays?: Record<string, { from: DayKey; to: DayKey; name?: string }>;
+  targets?: Partial<Record<SubjectId, string>>;
+};
+
+export type Tree = {
+  habits?: Record<DayKey, HabitList>;
+  days?: Record<DayKey, Day>;
+  ratings?: Record<DayKey, Rating>;
+  todos?: Record<DayKey, Partial<Record<Slot, Todo>>>;
+  grades?: Record<string, Grade>;
+  exams?: Record<string, Exam>;
+  notes?: Record<DayKey, Partial<Record<SubjectId, LessonNote>>>;
+  notnow?: Record<string, NotNow>;
+  settings?: Settings;
+};
+
+/** Path in the tree → what goes there. `null` takes it away. */
+export type Writes = Record<string, unknown>;
+
+export const SUBJECTS: { id: SubjectId; name: string }[] = [
+  { id: "maths", name: "Maths" },
+  { id: "further", name: "Further Maths" },
+  { id: "physics", name: "Physics" },
+  { id: "econ", name: "Economics" },
+];
+export const subjectName = (id: SubjectId) => SUBJECTS.find((s) => s.id === id)?.name ?? id;
+export const isSubject = (v: unknown): v is SubjectId => SUBJECTS.some((s) => s.id === v);
+export const GRADES = ["A*", "A", "B", "C", "D", "E", "U"];
+
+export const BRISTOL: Place = { lat: 51.45, lon: -2.59, name: "Bristol" };

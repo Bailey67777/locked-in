@@ -1,0 +1,236 @@
+import "server-only";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { addDays, clock24, dateName, dayAt, inDays, isDay, isOpen, longName, type DayKey } from "../rules/days.ts";
+import { habitsOn, isTicked, kindOf, progressOn } from "../rules/habits.ts";
+import { todosOn } from "../rules/ops.ts";
+import { isThin } from "../rules/rate.ts";
+import { GRADES, SUBJECTS, isSubject, subjectName, type SubjectId, type Tree, type Writes } from "../rules/types.ts";
+import { secret } from "./db";
+import { load, write } from "./store";
+
+/**
+ * What Claude can see and do from claude.ai, through the link he already added there. The address and the names of the
+ * tools are the ones the old app had, so his chats keep working. It can read his journal (he wants it in the mark for
+ * the day) but not photos of his face and body: nothing here can reach them, on purpose.
+ */
+export const safeEqual = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
+
+/** The same token as before, so the link in claude.ai stays the same. To replace a leaked link, set CONNECTOR_VERSION. */
+export function connectorToken(): string | null {
+  try {
+    return createHmac("sha256", secret()).update(`hugo-connector-token:${process.env.CONNECTOR_VERSION || "1"}`).digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+export const INSTRUCTIONS = [
+  "This is Life Right, Hugo's own app: his fifteen habits, his day, his schoolwork. He is an A-level student: Maths, Further Maths, Physics and Economics, aiming for an A* in all four.",
+  "When he runs /today or starts talking about his day or what he did at school, call get_day first so he doesn't have to repeat himself.",
+  "What he says is dictated, so read past transcription slips.",
+  "When a subject has been worked through, call save_lesson_notes once for that subject.",
+  "Never write to-dos for him, anywhere: he picks his own the night before.",
+  "Never comment on his face, body or looks.",
+  "If he asks for something to be built or added that isn't in the app, put it on his Not now list with add_not_now.",
+  "When asked to rate a day (or when running as his morning routine), read get_day for the day just gone and get_progress for your earlier marks, then call rate_day once with a number out of 12 to two decimal places.",
+  'Dates are YYYY-MM-DD and "today" is the day in London, which turns at four in the morning.',
+].join(" ");
+
+const DATE = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "YYYY-MM-DD, London. Defaults to today." };
+const SUBJECT = { type: "string", enum: SUBJECTS.map((s) => s.id), description: "maths, further (Further Maths), physics or econ (Economics)." };
+
+const tool = (name: string, title: string, description: string, properties: Record<string, unknown> = {}, required: string[] = [], hints: { read?: boolean; again?: boolean } = {}) => ({
+  name,
+  title,
+  description,
+  inputSchema: { type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false },
+  annotations: { title, readOnlyHint: Boolean(hints.read), destructiveHint: false, idempotentHint: Boolean(hints.read || hints.again), openWorldHint: false },
+});
+
+export const TOOLS = [
+  tool("get_day", "Read Hugo's day", "One day in a single read: whether it was a school day or a rest day, his habits (the first is his top habit), what he wrote in his journal, to-dos, study time, sleep and exercise if he logged any, notes you saved, your mark for the day, upcoming exams, grades and targets.", { date: DATE }, [], { read: true }),
+  tool("save_lesson_notes", "Save lesson notes", "Save your notes on one subject for one day. Call once per subject after working it through with him. Saving again for the same day and subject replaces the earlier notes.", {
+    date: DATE,
+    subject: SUBJECT,
+    summary: { type: "string", maxLength: 1200, description: "What was covered, in precise terms, in 1 to 3 sentences." },
+    solid: { type: "array", items: { type: "string", maxLength: 400 }, maxItems: 8, description: "Points he now has." },
+    open: { type: "array", items: { type: "string", maxLength: 400 }, maxItems: 8, description: "Points still shaky or unresolved." },
+  }, ["subject", "summary"], { again: true }),
+  tool("rate_day", "Rate a day", "Give one finished day a single mark out of 12, to two decimal places (for example 8.20). It is the first thing he sees the next morning, as just the number, so the number has to carry your whole judgement. Read get_day for that date first, and get_progress for your earlier marks so you stay consistent. Take everything into account: his habits, his top habit (missing it should cost a lot), the journal, to-dos done, hours studied, exercise, sleep, and whether it was a school day or a rest day, which is held to less. Something he didn't log is unknown, not bad: never mark him down for it. Be honest and exact: an ordinary day is around 6 to 7, 9.5 and above is rare and earned, and never round to a whole or half number out of politeness. If too little was logged the app keeps no mark at all, so never give a tiny one. Rating the same day again replaces the mark.", {
+    date: { ...DATE, description: "YYYY-MM-DD, London. Defaults to yesterday. A day can only be rated once it is over." },
+    score: { type: "number", minimum: 0, maximum: 12, description: "Out of 12, two decimal places." },
+    why: { type: "string", maxLength: 300, description: "One line on what decided it, for your own later reference. He does not see this." },
+  }, ["score"], { again: true }),
+  tool("get_progress", "Read Hugo's progress", "The last N days ending today: habits done, top habit kept, your marks, every grade against its target, and exams.", { days: { type: "integer", minimum: 1, maximum: 120, description: "How many days back, counting today. Defaults to 14." } }, [], { read: true }),
+  tool("add_grade", "Add a grade", "Record a grade Hugo got on a test, mock or piece of work. Adds a new entry each time.", {
+    subject: SUBJECT,
+    grade: { type: "string", enum: GRADES, description: "A-level letter grade." },
+    date: { ...DATE, description: "The day he got it. Defaults to today. Not in the future." },
+    label: { type: "string", maxLength: 120, description: 'What it was, e.g. "Mechanics end-of-topic test".' },
+    score: { type: "string", maxLength: 40, description: 'The raw mark if he gave one, e.g. "34/50".' },
+  }, ["subject", "grade"]),
+  tool("set_exam", "Set an exam", "Add an exam or test, or change one that has the same title (matched ignoring case). Leave `date` out to remove the one with that title.", {
+    title: { type: "string", maxLength: 120, description: 'Its name, e.g. "Physics Paper 1".' },
+    date: { ...DATE, description: "YYYY-MM-DD. Omit to remove it." },
+    subject: SUBJECT,
+  }, ["title"], { again: true }),
+  tool("list_todos", "Read to-dos", "His to-dos for today and tomorrow, with the id each needs for complete_todo.", {}, [], { read: true }),
+  tool("complete_todo", "Tick a to-do", "Tick one of today's to-dos off, or untick it with done=false. Ids come from list_todos.", { id: { type: "string" }, done: { type: "boolean", description: "Defaults to true." } }, ["id"], { again: true }),
+  tool("add_not_now", "Add to the Not now list", "Life Right is his only app until 1 January 2028. Ideas for new features, apps or trackers go on this list instead of being built. He looks at it on the 1st of each month.", { idea: { type: "string", maxLength: 300, description: "The idea, in a short line." } }, ["idea"]),
+];
+
+/** A problem Claude can fix by calling again: its words are sent back as they are. */
+class Fix extends Error {}
+type Args = Record<string, unknown>;
+type Ctx = { tree: Tree; now: number; today: DayKey };
+
+const line = (s: string) => s.replace(/\s+/g, " ").trim();
+const uid = () => randomBytes(8).toString("hex");
+const hours = (min: number) => `${Math.floor(min / 60)}h ${min % 60}m`;
+
+function dateOf(args: Args, otherwise: DayKey): DayKey {
+  if (args.date === undefined || args.date === null || args.date === "") return otherwise;
+  if (!isDay(args.date)) throw new Fix("date must be a real date written YYYY-MM-DD.");
+  return args.date;
+}
+function subjectOf(args: Args): SubjectId {
+  if (!isSubject(args.subject)) throw new Fix(`subject must be one of: ${SUBJECTS.map((s) => s.id).join(", ")}.`);
+  return args.subject;
+}
+function words(args: Args, key: string, max: number, needed = false): string {
+  const v = args[key];
+  if (v !== undefined && v !== null && typeof v !== "string") throw new Fix(`${key} must be text.`);
+  const s = line(v ?? "");
+  if (needed && !s) throw new Fix(`${key} is required.`);
+  return s.slice(0, max);
+}
+
+const exams = (tree: Tree, from: DayKey) => Object.values(tree.exams ?? {}).filter((e) => e.date >= from).sort((a, b) => a.date.localeCompare(b.date)).map((e) => `- ${e.title}${e.subject ? ` (${subjectName(e.subject)})` : ""}: ${e.date}, ${inDays(from, e.date)}`);
+const grades = (tree: Tree) => SUBJECTS.map(({ id, name }) => {
+  const all = Object.values(tree.grades ?? {}).filter((g) => g.subject === id).sort((a, b) => a.date.localeCompare(b.date) || a.at - b.at);
+  return `- ${name}: ${all.length ? all.slice(-6).map((g) => [g.grade, g.score && `(${g.score})`, g.label, g.date].filter(Boolean).join(" ")).join("; ") : "none yet"}. Target ${tree.settings?.targets?.[id] ?? "A*"}.`;
+});
+const orNone = (l: string[]) => (l.length ? l : ["None."]);
+
+function getDay(args: Args, { tree, now, today }: Ctx): string {
+  const day = dateOf(args, today);
+  const d = tree.days?.[day] ?? {};
+  const p = progressOn(tree, day, now);
+  const habits = habitsOn(tree, day);
+  const names = (on: boolean) => habits.filter((h) => isTicked(d, h.id) === on).map((h) => h.name).join(", ") || "none";
+  const out = [`# ${longName(day)} ${day.slice(0, 4)}${day === today ? " (today, still going)" : ""}`, `A ${kindOf(tree, day)} day. ${d.submitted ? `He submitted it at ${clock24(d.submitted)} on ${dateName(dayAt(d.submitted))}.` : "He hasn't submitted it."}`, "", `## Habits: ${p.done} of ${p.total}`];
+  if (!p.logged) out.push("Nothing was logged on this day.");
+  else if (habits.length) out.push(`Top habit, ${habits[0].name}: ${p.topDone ? "kept" : "not ticked"}.`, `Done: ${names(true)}`, `Not ticked: ${names(false)}`);
+  out.push("", "## Journal", d.journal?.trim() ? d.journal.trim().split("\n").map((l) => `> ${l}`).join("\n") : "Nothing written.");
+  out.push("", "## To-dos", ...orNone(todosOn(tree, day).map((t) => `- [${t.done ? "x" : " "}] ${t.text}`)));
+  const b = d.body ?? {};
+  const word = (n?: number) => (n ? ["", "low", "okay", "good"][n] : "");
+  const facts = [b.slept && `slept ${hours(b.slept)}`, b.sleep && `sleep felt ${word(b.sleep)}`, b.energy && `energy ${word(b.energy)}`, b.steps && `${b.steps} steps`, b.water && `${b.water} glasses of water`, ...Object.values(b.exercise ?? {}).map((e) => `${e.what} for ${e.mins} minutes`)].filter(Boolean);
+  if (facts.length) out.push("", "## Health", facts.join(", "));
+  const study = Object.entries(d.study ?? {}).filter(([, m]) => m).map(([s, m]) => `${subjectName(s as SubjectId)} ${hours(m!)}`);
+  if (study.length) out.push("", "## Studied", study.join(", "));
+  const notes = Object.entries(tree.notes?.[day] ?? {});
+  if (notes.length) out.push("", "## Notes you saved", ...notes.flatMap(([s, n]) => (n ? [`### ${subjectName(s as SubjectId)}`, n.summary, ...(n.solid?.length ? [`Solid: ${n.solid.join("; ")}`] : []), ...(n.open?.length ? [`Open: ${n.open.join("; ")}`] : [])] : [])));
+  const r = tree.ratings?.[day];
+  out.push("", "## Your mark", isThin(tree, day) && day < today ? "Not enough was logged to rate this day." : typeof r?.score === "number" ? `${r.score.toFixed(2)} out of 12${r.why ? `: ${r.why}` : ""}` : "None yet.");
+  out.push("", `## Exams and tests coming up${day < today ? ` (counted from ${day})` : ""}`, ...orNone(exams(tree, day)), "", "## Grades", ...grades(tree));
+  return out.join("\n");
+}
+
+function getProgress(args: Args, { tree, now, today }: Ctx): string {
+  const days = args.days ?? 14;
+  if (typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > 120) throw new Fix("days must be a whole number from 1 to 120.");
+  const all = Array.from({ length: days }, (_, i) => addDays(today, i - days + 1));
+  const rows = all.flatMap((day) => {
+    const p = progressOn(tree, day, now);
+    if (!p.logged) return [];
+    const r = tree.ratings?.[day];
+    return [`- ${day}: ${p.done} of ${p.total}, top habit ${p.topDone ? "kept" : "not ticked"}, ${kindOf(tree, day)} day${typeof r?.score === "number" ? `, rated ${r.score.toFixed(2)}` : ""}`];
+  });
+  const marks = all.filter((d) => !isThin(tree, d)).map((d) => tree.ratings?.[d]?.score).filter((s): s is number => typeof s === "number");
+  const quiet = all.length - rows.length;
+  return [`# Last ${days} days, to ${today}`, marks.length ? `Your marks: ${marks.length}, average ${(marks.reduce((a, b) => a + b, 0) / marks.length).toFixed(2)} out of 12.` : "No marks in this time.", "", ...orNone(rows), ...(quiet ? [`(${quiet} with nothing logged left out.)`] : []), "", "## Grades", ...grades(tree), "", "## Exams and tests", ...orNone(exams(tree, today))].join("\n");
+}
+
+/** What a tool wants to say, and what it wants written. */
+function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes } {
+  const { tree, now, today } = ctx;
+  switch (name) {
+    case "get_day":
+      return { say: getDay(args, ctx) };
+    case "get_progress":
+      return { say: getProgress(args, ctx) };
+    case "rate_day": {
+      const day = dateOf(args, addDays(today, -1));
+      if (day >= today) throw new Fix(`A day can only be rated once it is over. Today is ${today}.`);
+      if (typeof args.score !== "number" || !(args.score >= 0 && args.score <= 12)) throw new Fix("score must be a number from 0 to 12, with two decimal places.");
+      if (isThin(tree, day)) return { say: `Too little was logged on ${day} to rate it, so no mark was kept. That's fine: don't try again and don't give a small one.` };
+      const why = words(args, "why", 300);
+      const score = Math.round(args.score * 100) / 100;
+      return { say: `Rated ${day}: ${score.toFixed(2)} out of 12.`, writes: { [`ratings/${day}`]: { score, at: now, ...(why ? { why } : {}) } } };
+    }
+    case "save_lesson_notes": {
+      const day = dateOf(args, today);
+      const subject = subjectOf(args);
+      const points = (k: string) => {
+        const v = args[k] ?? [];
+        if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) throw new Fix(`${k} must be a list of short strings.`);
+        return (v as string[]).map((x) => line(x).slice(0, 400)).filter(Boolean).slice(0, 8);
+      };
+      return { say: `Saved ${subjectName(subject)} notes for ${day}.`, writes: { [`notes/${day}/${subject}`]: { summary: words(args, "summary", 1200, true), solid: points("solid"), open: points("open"), at: now } } };
+    }
+    case "add_grade": {
+      const subject = subjectOf(args);
+      const grade = String(args.grade ?? "").trim().toUpperCase();
+      if (!GRADES.includes(grade)) throw new Fix(`grade must be one of: ${GRADES.join(", ")}.`);
+      const date = dateOf(args, today);
+      if (date > today) throw new Fix(`date can't be in the future (today is ${today}).`);
+      const score = words(args, "score", 40);
+      return { say: `Recorded ${subjectName(subject)} ${grade} for ${date}.`, writes: { [`grades/${uid()}`]: { subject, grade, date, label: words(args, "label", 120), ...(score ? { score } : {}), at: now } } };
+    }
+    case "set_exam": {
+      const title = words(args, "title", 120, true);
+      const same = Object.entries(tree.exams ?? {}).filter(([, e]) => e.title.trim().toLowerCase() === title.toLowerCase());
+      if (!args.date) {
+        if (!same.length) throw new Fix(`There is no exam called "${title}" to remove. Give a date to add it.`);
+        return { say: `Removed "${title}".`, writes: Object.fromEntries(same.map(([id]) => [`exams/${id}`, null])) };
+      }
+      const date = dateOf(args, today);
+      const subject = args.subject ? subjectOf(args) : same[0]?.[1].subject;
+      return { say: `${same.length ? "Changed" : "Added"} "${title}" on ${date}, ${inDays(today, date)}.`, writes: { [`exams/${same[0]?.[0] ?? uid()}`]: { title, date, ...(subject ? { subject } : {}), at: now } } };
+    }
+    case "list_todos":
+      return { say: [today, addDays(today, 1)].flatMap((d, i) => [`## ${i ? "Tomorrow" : "Today"}`, ...orNone(todosOn(tree, d).map((t) => `- [${t.done ? "x" : " "}] ${t.text} (id ${d}/${t.slot})`))]).join("\n") };
+    case "complete_todo": {
+      const [day, slot] = String(args.id ?? "").split("/");
+      const t = isDay(day) ? todosOn(tree, day).find((x) => x.slot === slot) : undefined;
+      if (!t || !isOpen(day, now)) throw new Fix("There is no open to-do with that id. Call list_todos for the current ones.");
+      const done = args.done !== false;
+      return { say: `${done ? "Ticked" : "Unticked"}: "${t.text}".`, writes: { [`todos/${day}/${slot}/done`]: done ? now : null } };
+    }
+    case "add_not_now": {
+      const text = words(args, "idea", 300, true);
+      return { say: `On the Not now list: "${text}". He looks at it on the 1st of each month.`, writes: { [`notnow/${uid()}`]: { text, at: now, by: "claude" } } };
+    }
+    default:
+      throw new Fix("Unknown tool.");
+  }
+}
+
+export const hasTool = (name: string) => TOOLS.some((t) => t.name === name);
+
+export async function callTool(name: string, given: unknown): Promise<{ content: { type: "text"; text: string }[]; isError?: true }> {
+  try {
+    const args = given && typeof given === "object" && !Array.isArray(given) ? (given as Args) : {};
+    const known = Object.keys(TOOLS.find((t) => t.name === name)?.inputSchema.properties ?? {});
+    const extra = Object.keys(args).filter((k) => !known.includes(k));
+    if (extra.length) throw new Fix(`Unknown argument: ${extra.join(", ")}. Allowed: ${known.join(", ") || "none"}.`);
+    const now = Date.now();
+    const { say, writes } = act(name, args, { tree: await load(), now, today: dayAt(now) });
+    if (writes) await write(writes);
+    return { content: [{ type: "text", text: say }] };
+  } catch (e) {
+    if (!(e instanceof Fix)) console.error("connector:", e instanceof Error ? e.message : "failed");
+    return { content: [{ type: "text", text: e instanceof Fix ? e.message : "The app couldn't be reached just now. Try again in a minute." }], isError: true };
+  }
+}

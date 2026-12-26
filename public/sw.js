@@ -1,79 +1,35 @@
-/* Hugo (was Locked In) service worker: app shell offline + cache-first static assets. */
-const VERSION = "hugo-v10"; // bumped when a file kept under the same address changes (the icons), so the old copies are dropped
-const OS = ["index.html", "app.css", "config.js", "web.js", "core.js", "store.js", "map.js", "anki.js", "ai.js", "app.js", "img/brain1.webp", "img/brain2.webp", "img/brain3.webp"].map((f) => "/os/" + f);
-const SHELL = ["/", ...OS, "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+/* Keeps the app itself (never anything of his) on the phone, so it opens at once and without signal. */
+const CACHE = "life-right-1";
+const EXTRA = ["/manifest.webmanifest", "/icons/icon-192.png"];
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(VERSION)
-      .then((cache) => cache.addAll(SHELL))
-      .then(() => self.skipWaiting()),
-  );
-});
-
-self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
-});
-
-self.addEventListener("fetch", (event) => {
-  const req = event.request;
-  if (req.method !== "GET") return;
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // Firebase and fonts go straight to the network
-
-  // Pages: network first, fall back to the cached shell.
-  if (req.mode === "navigate") {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          if (res.ok) caches.open(VERSION).then((cache) => cache.put(url.pathname, copy));
-          return res;
-        })
-        .catch(async () => (await caches.match(url.pathname)) || caches.match("/")),
-    );
-    return;
+/** Fetches the page and every file it names, and only then swaps it in: the kept copy is always whole. */
+async function refresh() {
+  const res = await fetch("/", { cache: "no-store" });
+  if (!res.ok || res.redirected) return;
+  const html = await res.clone().text();
+  const cache = await caches.open(CACHE);
+  const files = new Set([...(html.match(/\/_next\/static\/[^"'\\\s)<>]+/g) || []), ...EXTRA]);
+  for (const f of [...files].filter((f) => f.includes(".css"))) {
+    const css = await (await fetch(f)).text();
+    for (const m of css.matchAll(/url\(["']?([^"')]+)["']?\)/g)) if (!m[1].startsWith("data:")) files.add(new URL(m[1], new URL(f, location.origin)).pathname);
   }
+  await Promise.all([...files].map(async (f) => (await cache.match(f)) || cache.add(f)));
+  await cache.put("/", res);
+  for (const k of await cache.keys()) { const u = new URL(k.url); if (u.pathname !== "/" && !files.has(u.pathname + u.search) && !files.has(u.pathname)) await cache.delete(k); }
+}
 
-  // The app itself (plain files that keep their names): the newest when there is signal, the last copy when there is not.
-  if (url.pathname.startsWith("/os/")) {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          if (res.ok) caches.open(VERSION).then((cache) => cache.put(url.pathname, copy));
-          return res;
-        })
-        .catch(() => caches.match(url.pathname)),
-    );
-    return;
-  }
-
-  // Hashed build assets, icons and photos: cache first.
-  if (
-    url.pathname.startsWith("/_next/static/") ||
-    url.pathname.startsWith("/icons/") ||
-    url.pathname.startsWith("/photos/") ||
-    url.pathname === "/manifest.webmanifest"
-  ) {
-    event.respondWith(
-      caches.match(req).then(
-        (hit) =>
-          hit ||
-          fetch(req).then((res) => {
-            if (res.ok) {
-              const copy = res.clone();
-              caches.open(VERSION).then((cache) => cache.put(req, copy));
-            }
-            return res;
-          }),
-      ),
-    );
+self.addEventListener("install", (e) => e.waitUntil(refresh().then(() => self.skipWaiting())));
+self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener("fetch", (e) => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== "GET" || u.origin !== location.origin || u.pathname.startsWith("/api/")) return;
+  if (e.request.mode === "navigate") {
+    if (u.pathname !== "/") return;
+    // The kept page straight away; the newest one is fetched behind it for next time.
+    const fresh = refresh().catch(() => undefined);
+    e.waitUntil(fresh);
+    e.respondWith(caches.match("/").then((hit) => hit || fetch(e.request)));
+  } else if (u.pathname.startsWith("/_next/static/") || EXTRA.includes(u.pathname)) {
+    e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request)));
   }
 });

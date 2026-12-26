@@ -1,0 +1,248 @@
+"use client";
+
+import { dayAt } from "../rules/days.ts";
+import { applyWrites, writesFor, type Op } from "../rules/ops.ts";
+import type { Tree } from "../rules/types.ts";
+
+/**
+ * What the phone holds while the app is open. Everything he does shows at once, is written to the phone straight
+ * after, and goes to the server when there is signal. On the phone it is kept locked with the passcode, so there is
+ * nothing to read before the right two numbers are in, with or without signal.
+ */
+export type Phase = "pair" | "lock" | "open";
+export type Lock = { busy: boolean; wrong: number; left?: number; until?: number; note?: string };
+export type Draft = { day: string; text: string };
+export type Snap = { phase: Phase; tree: Tree; online: boolean; unsent: number; lock: Lock };
+
+const FLAG = "life:paired";
+const HELD = "life:held";
+type Cache = { tree: Tree; out: Op[]; draft?: Draft };
+
+let snap: Snap = { phase: "lock", tree: {}, online: true, unsent: 0, lock: { busy: false, wrong: 0 } };
+let base: Tree = {}; // as the server last had it
+let out: Op[] = []; // what he did that the server hasn't confirmed
+let draft: Draft | undefined;
+let pass: string | null = null; // the server's pass: only ever in memory
+let digits = ""; // kept only while open, to get a new pass when signal comes back
+let key: CryptoKey | null = null;
+let salt: Uint8Array<ArrayBuffer> | null = null;
+let timer = 0;
+let sending = false;
+const ears = new Set<() => void>();
+
+const set = (next: Partial<Snap>) => { snap = { ...snap, ...next }; ears.forEach((f) => f()); };
+export const subscribe = (f: () => void) => { ears.add(f); return () => void ears.delete(f); };
+export const getSnap = () => snap;
+export const serverSnap: Snap = snap;
+
+/* ---------- the locked copy on the phone ---------- */
+
+async function idb<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await new Promise<IDBDatabase>((ok, no) => {
+    const r = indexedDB.open("life", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kept");
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  });
+  try {
+    return await new Promise<T>((ok, no) => {
+      const t = db.transaction("kept", mode);
+      const r = run(t.objectStore("kept"));
+      t.oncomplete = () => ok(r.result);
+      t.onerror = t.onabort = () => no(t.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+type Sealed = { salt: Uint8Array<ArrayBuffer>; iv: Uint8Array<ArrayBuffer>; ct: ArrayBuffer };
+const kept = () => idb<Sealed | undefined>("readonly", (s) => s.get("cache")).catch(() => undefined);
+
+async function makeKey(code: string, s: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
+  const raw = await crypto.subtle.importKey("raw", new TextEncoder().encode(code), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: s, iterations: 150_000 }, raw, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function unseal(k: CryptoKey, c: Sealed): Promise<Cache | null> {
+  try {
+    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: c.iv }, k, c.ct))) as Cache;
+  } catch {
+    return null;
+  }
+}
+let saving = Promise.resolve();
+function save() {
+  const k = key, s = salt, what: Cache = { tree: base, out, draft };
+  if (!k || !s) return;
+  saving = saving.then(async () => {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, new TextEncoder().encode(JSON.stringify(what)));
+    await idb("readwrite", (st) => st.put({ salt: s, iv, ct } satisfies Sealed, "cache"));
+  }).catch(() => undefined);
+}
+
+/* ---------- opening and locking ---------- */
+
+const post = (path: string, body: unknown, more: RequestInit = {}) => fetch(`/api/life/${path}`, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", ...(pass ? { "x-life": pass } : {}) }, body: JSON.stringify(body), ...more });
+
+export function begin() {
+  let paired = false;
+  try { paired = localStorage.getItem(FLAG) === "1"; } catch { /* asked for the code, then */ }
+  if (!paired) set({ phase: "pair" });
+  navigator.storage?.persist?.().catch(() => undefined);
+  const hide = () => document.visibilityState === "hidden" && lock();
+  document.addEventListener("visibilitychange", hide);
+  window.addEventListener("pagehide", lock);
+  const back = () => { if (snap.phase === "open") void (pass ? sync() : renew()); };
+  window.addEventListener("online", back);
+  const every = window.setInterval(() => snap.phase === "open" && (out.length || !document.hidden) && back(), 60_000);
+  return () => { document.removeEventListener("visibilitychange", hide); window.removeEventListener("pagehide", lock); window.removeEventListener("online", back); clearInterval(every); };
+}
+
+export async function pairWith(code: string): Promise<"ok" | "code" | "offline"> {
+  try {
+    const name = /iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) ? "iPad" : /Mac/.test(navigator.userAgent) ? "Mac" : "A device";
+    const r = await post("pair", { code, name });
+    if (!r.ok) return r.status === 401 ? "code" : "offline";
+    try { localStorage.setItem(FLAG, "1"); } catch { /* the server still knows it */ }
+    set({ phase: "lock", lock: { busy: false, wrong: 0 } });
+    return "ok";
+  } catch {
+    return "offline";
+  }
+}
+/** He says this one is already paired (Safari passes the pairing on when the app is added to the Home Screen). */
+export const skipPairing = () => set({ phase: "lock", lock: { busy: false, wrong: 0 } });
+
+const view = () => out.reduce((t, op) => { const r = writesFor(t, op, Date.now()); return "writes" in r ? applyWrites(t, r.writes) : t; }, base);
+const show = (more: Partial<Snap> = {}) => set({ tree: view(), unsent: out.length, ...more });
+
+/** Wrong tries made without signal are counted on the phone, by the same rule. */
+function held(): { n: number; until: number } {
+  try { return { n: 0, until: 0, ...JSON.parse(localStorage.getItem(HELD) ?? "{}") }; } catch { return { n: 0, until: 0 }; }
+}
+const hold = (h: { n: number; until: number } | null) => { try { if (h) localStorage.setItem(HELD, JSON.stringify(h)); else localStorage.removeItem(HELD); } catch { /* nothing to keep it in */ } };
+
+export async function enter(code: string) {
+  if (snap.lock.busy) return;
+  set({ lock: { ...snap.lock, busy: true, note: undefined } });
+  const fail = (l: Partial<Lock>) => set({ lock: { busy: false, wrong: snap.lock.wrong + 1, ...l } });
+  const have = await kept();
+  const s = have?.salt ?? crypto.getRandomValues(new Uint8Array(16));
+  const local = makeKey(code, s);
+  const cut = new AbortController();
+  const t = window.setTimeout(() => cut.abort(), have ? 3500 : 12_000);
+  let r: Response | null = null;
+  try { r = await post("open", { pass: code }, { signal: cut.signal }); } catch { /* no signal */ }
+  clearTimeout(t);
+  if (r && r.status < 500) {
+    const body = (await r.json().catch(() => ({}))) as { error?: string; left?: number; until?: number; pass?: string; tree?: Tree };
+    if (r.status === 401) { forgetDevice(); return; }
+    if (r.status === 423) return fail({ until: body.until });
+    if (!r.ok || !body.pass) return fail({ left: body.left });
+    hold(null);
+    const k = await local;
+    const mine = have ? await unseal(k, have) : null;
+    key = k; salt = s; pass = body.pass; digits = code; base = body.tree ?? {}; out = mine?.out ?? []; draft = mine?.draft;
+    save();
+    show({ phase: "open", online: true, lock: { busy: false, wrong: 0 } });
+    if (out.length) void sync();
+    return;
+  }
+  // No signal: the right numbers are the ones that open the copy on the phone.
+  const h = held();
+  if (h.until > Date.now()) return fail({ until: h.until });
+  if (!have) return fail({ note: "The first time needs signal." });
+  const k = await local;
+  const mine = await unseal(k, have);
+  if (!mine) {
+    const n = (h.until ? 0 : h.n) + 1;
+    const until = n >= 5 ? Date.now() + 5 * 60_000 : 0;
+    hold({ n, until });
+    return fail(until ? { until } : { left: 5 - n });
+  }
+  hold(null);
+  key = k; salt = s; pass = null; digits = code; base = mine.tree; out = mine.out; draft = mine.draft;
+  show({ phase: "open", online: false, lock: { busy: false, wrong: 0 } });
+}
+
+function forgetDevice() {
+  wipe();
+  try { localStorage.removeItem(FLAG); } catch { /* fine */ }
+  set({ phase: "pair", tree: {}, unsent: 0, lock: { busy: false, wrong: 0 } });
+}
+function wipe() { base = {}; out = []; draft = undefined; pass = null; digits = ""; key = null; salt = null; clearTimeout(timer); }
+
+/** Leaving the app locks it: everything is dropped from the page, not just covered. */
+export function lock() {
+  if (snap.phase !== "open") return;
+  if (out.length && pass) void post("sync", { ops: out }, { keepalive: true }).catch(() => undefined);
+  wipe();
+  set({ phase: "lock", tree: {}, unsent: 0, lock: { busy: false, wrong: 0 } });
+}
+
+async function renew() {
+  if (!digits) return;
+  const r = await post("open", { pass: digits }).catch(() => null);
+  if (!r || r.status >= 500) return set({ online: false });
+  if (!r.ok) return lock();
+  const body = (await r.json()) as { pass: string; tree: Tree };
+  if (snap.phase !== "open") return;
+  pass = body.pass;
+  base = body.tree ?? {};
+  show({ online: true });
+  save();
+  if (out.length) void sync();
+}
+
+/* ---------- doing things ---------- */
+
+type NoId<T> = T extends unknown ? Omit<T, "id" | "t"> : never;
+export const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36).padStart(2, "0")).join("").slice(0, 12);
+
+/** Does it now, on the phone. Returns why not, when the rules say no. */
+export function act(what: NoId<Op>): string | null {
+  const op = { ...what, id: uid(), t: Date.now() } as Op;
+  const r = writesFor(snap.tree, op, op.t);
+  if ("refused" in r) return r.refused;
+  if (!Object.keys(r.writes).length) return null;
+  out = [...out, op];
+  set({ tree: applyWrites(snap.tree, r.writes), unsent: out.length });
+  save();
+  clearTimeout(timer);
+  timer = window.setTimeout(() => void (pass ? sync() : renew()), 500);
+  return null;
+}
+
+async function sync() {
+  if (sending || !pass) return;
+  sending = true;
+  const mine = out;
+  const mark = pass;
+  try {
+    const r = await post("sync", { ops: mine }).catch(() => null);
+    if (snap.phase !== "open" || pass !== mark) return;
+    if (!r || r.status >= 500) return set({ online: false });
+    if (r.status === 401) { pass = null; void renew(); return; }
+    if (!r.ok) return;
+    const body = (await r.json()) as { tree: Tree };
+    if (snap.phase !== "open" || pass !== mark) return;
+    const sent = new Set(mine.map((o) => o.id));
+    out = out.filter((o) => !sent.has(o.id));
+    base = body.tree;
+    show({ online: true });
+    save();
+  } finally {
+    sending = false;
+    if (out.length && snap.phase === "open" && snap.online && pass) timer = window.setTimeout(() => void sync(), 400);
+  }
+}
+
+export const getDraft = (day: string) => (draft?.day === day ? draft.text : "");
+export function keepDraft(day: string, text: string) { draft = text.trim() ? { day, text } : undefined; save(); }
+
+/** Things in Settings that only the server can answer. */
+export async function ask<T>(body: Record<string, unknown>): Promise<T | null> {
+  const r = await post("code", body).catch(() => null);
+  return r?.ok ? ((await r.json()) as T) : null;
+}
+export const today = () => dayAt(Date.now());

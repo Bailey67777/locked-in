@@ -1,0 +1,86 @@
+// Tries to get in the wrong ways, then the right one, against a running test server.
+//   CLAUDE_API_SECRET=test-... LIFE_LOCAL=1 npx next start -p 3190     then     node tests/life/server.mjs
+// Refuses to run on anything but a throwaway space. Leaves the test passcode as 42.
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+if (!process.env.CLAUDE_API_SECRET?.startsWith("test-")) throw new Error("Only with a test secret.");
+const base = "http://localhost:3190";
+const call = async (path, body, { cookie = "", pass = "", headers = {} } = {}) => { const r = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json", cookie, "x-life": pass, ...headers }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null), cookie: r.headers.get("set-cookie")?.split(";")[0] ?? "", set: r.headers.get("set-cookie") ?? "", cache: r.headers.get("cache-control") }; };
+const code = () => execFileSync("node", ["scripts/life.mjs", "pair"]).toString().split("\n")[0];
+const ok = (m) => console.log("ok  " + m);
+
+for (const pass of ["42", "00", undefined]) assert.deepEqual([(await call("/api/life/open", { pass })).status, (await call("/api/life/open", { pass })).body], [401, { error: "unpaired" }]);
+ok("an unpaired device gets the same answer whatever passcode it tries, even the right one");
+for (const [p, b] of [["sync", { ops: [] }], ["code", { want: "code" }], ["code", { want: "connector" }], ["code", { want: "devices" }]]) assert.deepEqual((await call("/api/life/" + p, b)).body, { error: "locked" });
+assert.equal((await call("/api/life/open", { pass: "42" }, { cookie: "life=" + "a".repeat(18) + "." + "b".repeat(43) })).status, 401);
+ok("every other door is shut to it too, and a made-up cookie doesn't help");
+assert.equal((await call("/api/life/pair", { code: "AAAAA-AAAAA-AAAAA-AAAAA" })).status, 401);
+const c = code(), a = await call("/api/life/pair", { code: c, name: "Test" });
+assert.equal(a.status, 200);
+assert.match(a.set, /HttpOnly; SameSite=Strict/);
+assert.equal((await call("/api/life/pair", { code: c })).status, 401);
+ok("a pairing code works once");
+const cookie = a.cookie;
+assert.equal((await call("/api/life/sync", { ops: [] }, { cookie })).status, 401);
+ok("a paired device still can't read anything before the passcode");
+const lefts = [];
+for (const p of ["00", "01", "02", "03"]) lefts.push((await call("/api/life/open", { pass: p }, { cookie })).body.left);
+assert.deepEqual(lefts, [4, 3, 2, 1]);
+const fifth = await call("/api/life/open", { pass: "04" }, { cookie });
+assert.equal(fifth.status, 423);
+assert.ok(Math.abs(fifth.body.until - Date.now() - 300_000) < 5000);
+assert.equal((await call("/api/life/open", { pass: "42" }, { cookie })).status, 423);
+ok("five wrong tries lock it for five minutes, even for the right passcode");
+const b = (await call("/api/life/pair", { code: code(), name: "Burst" })).cookie;
+const burst = await Promise.all(Array.from({ length: 30 }, (_, i) => call("/api/life/open", { pass: String(10 + i) }, { cookie: b })));
+assert.ok(burst.filter((r) => r.status !== 423 && r.status !== 503).length <= 5);
+ok(`thirty guesses at once: only ${burst.filter((r) => r.status === 403 || r.status === 200).length} were looked at`);
+const good = (await call("/api/life/pair", { code: code(), name: "Good" })).cookie;
+const open = await call("/api/life/open", { pass: "42" }, { cookie: good });
+assert.equal(open.status, 200);
+assert.equal(open.cache, "private, no-store");
+const pass = open.body.pass;
+assert.equal((await call("/api/life/sync", { ops: [] }, { cookie: good, pass })).status, 200);
+assert.equal((await call("/api/life/sync", { ops: [] }, { cookie: b, pass })).status, 401);
+assert.equal((await call("/api/life/sync", { ops: [] }, { pass })).status, 401);
+assert.equal((await call("/api/life/sync", { ops: [] }, { cookie: good, pass: pass.slice(0, -2) + "xx" })).status, 401);
+ok("the right passcode opens it, and that pass is no use on another device or with a bit changed");
+assert.equal((await call("/api/life/sync", { ops: [] }, { cookie: good, pass, headers: { "sec-fetch-site": "cross-site" } })).status, 400);
+ok("another website can't send it anything");
+const me = (await call("/api/life/code", { want: "devices" }, { cookie: good, pass })).body;
+await call("/api/life/code", { want: "forget", id: me.me }, { cookie: good, pass });
+assert.equal((await call("/api/life/sync", { ops: [] }, { cookie: good, pass })).status, 401);
+ok("a device taken off is out at once");
+
+const html = await (await fetch(base)).text();
+const files = [...new Set(html.match(/\/_next\/static\/[^"'\\\s)<>]+/g))];
+const all = html + (await Promise.all([...files, "/sw.js"].map(async (f) => (await fetch(base + f)).text()))).join("");
+const env = Object.fromEntries(readFileSync(".env.local", "utf8").split("\n").map((l) => /^([A-Z0-9_]+)=(.*)$/.exec(l)).filter(Boolean).map((m) => [m[1], m[2].replace(/^["']|["']$/g, "")]));
+for (const [name, v] of [...Object.entries(env), ["the database's address", new URL(env.NEXT_PUBLIC_FIREBASE_DATABASE_URL).host], ["the test secret", process.env.CLAUDE_API_SECRET]]) assert.ok(!all.includes(v), name + " is in the page");
+ok(`none of the keys, the database's address or the passcode check is in the ${files.length} files the browser gets`);
+for (const p of ["/os/config.js", "/os/index.html", "/days", "/journal", "/photos/profile.jpg", "/api/mcp-link", "/api/claude/day", "/api/vault"]) assert.equal((await fetch(base + p)).status, 404, p);
+ok("the old app's pages, photos and doors are gone");
+
+// Claude's side
+const token = createHmac("sha256", process.env.CLAUDE_API_SECRET).update("hugo-connector-token:1").digest("hex");
+const rpc = async (method, params, t = token) => { const r = await fetch(`${base}/api/mcp/${t}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }); return r.status === 200 ? (await r.json()).result : r.status; };
+assert.equal(await rpc("tools/list", {}, "nope"), 404);
+const names = (await rpc("tools/list")).tools.map((t) => t.name);
+for (const n of ["get_day", "get_progress", "rate_day", "add_grade", "set_exam", "save_lesson_notes"]) assert.ok(names.includes(n), n);
+assert.ok(!names.some((n) => /add_todo|photo|plan/.test(n)));
+const tool = async (name, args = {}) => { const r = await rpc("tools/call", { name, arguments: args }); return { text: r.content[0].text, bad: Boolean(r.isError) }; };
+assert.match((await tool("get_day", { date: "2027-03-05" })).text, /## Habits: \d+ of 15[\s\S]*## Journal/);
+assert.match((await tool("get_progress", { days: 7 })).text, /# Last 7 days/);
+assert.ok((await tool("rate_day", { score: 13 })).bad);
+assert.ok((await tool("rate_day", { date: "2030-01-01", score: 7 })).bad);
+assert.match((await tool("rate_day", { date: "2026-12-01", score: 0.05 })).text, /Too little was logged/);
+assert.match((await tool("set_exam", { title: "Test paper", date: "2027-05-01", subject: "further" })).text, /Added/);
+assert.match((await tool("set_exam", { title: "test PAPER" })).text, /Removed/);
+assert.match((await tool("add_grade", { subject: "physics", grade: "A*", score: "50/50" })).text, /Recorded/);
+assert.match((await tool("save_lesson_notes", { subject: "maths", summary: "Integration by parts." })).text, /Saved/);
+assert.match((await tool("get_day")).text, /Integration by parts/);
+assert.match((await tool("add_not_now", { idea: "A tracker for the tracker" })).text, /Not now/);
+ok("the Claude connector: all six names work, it can't add to-dos or see photos, and tiny marks for empty days are refused");
+console.log("all good");

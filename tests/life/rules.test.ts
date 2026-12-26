@@ -1,0 +1,136 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { addDays, closesAt, dayAt, isOpen, londonMs } from "../../src/life/rules/days.ts";
+import { canChangeHabits, kindOf, nextChange, progressOn, stepOf } from "../../src/life/rules/habits.ts";
+import { applyWrites, todosOn, writesFor, type Op } from "../../src/life/rules/ops.ts";
+import { lookVars, skyAt } from "../../src/life/rules/look.ts";
+import { sunTimes } from "../../src/life/rules/sun.ts";
+import { morningScore } from "../../src/life/rules/rate.ts";
+import { iconFor } from "../../src/life/rules/icons.ts";
+import type { Tree } from "../../src/life/rules/types.ts";
+
+const list = Array.from({ length: 15 }, (_, i) => ({ id: `h${i}`, name: `Habit ${i}` }));
+const D = "2027-01-05";
+const base: Tree = { habits: { "2027-01-01": { from: "2027-01-01", at: 1, list } } };
+let n = 0;
+type NoId<T> = T extends unknown ? Omit<T, "id" | "t"> : never;
+const run = (tree: Tree, t: number, op: NoId<Op>, now = t) => { const r = writesFor(tree, { ...op, id: `o${n++}`, t } as Op, now); return "refused" in r ? r.refused : applyWrites(tree, r.writes); };
+const must = (r: Tree | string) => { assert.notEqual(typeof r, "string", String(r)); return r as Tree; };
+const noon = londonMs(D, "12:30");
+
+test("the day turns at four, and yesterday closes at midday", () => {
+  assert.equal(dayAt(londonMs("2027-01-06", "03:59")), D);
+  assert.equal(dayAt(londonMs("2027-01-06", "04:00")), "2027-01-06");
+  assert.equal(isOpen(D, londonMs("2027-01-06", "11:59")), true);
+  assert.equal(isOpen(D, londonMs("2027-01-06", "12:00")), false);
+  assert.equal(isOpen("2027-01-06", noon), false);
+  assert.equal(new Date(closesAt("2027-07-01")).toISOString(), "2027-07-02T11:00:00.000Z"); // summer time
+});
+
+test("a perfect day is neon with a crown", () => {
+  let t = base;
+  for (const h of list) t = must(run(t, noon, { do: "tick", day: D, habit: h.id, on: true }));
+  const p = progressOn(t, D, noon);
+  assert.deepEqual([p.done, p.step, p.crown, p.look], [15, 5, true, "done"]);
+});
+
+test("missing the top habit means no crown, whatever the rest", () => {
+  let t = base;
+  for (const h of list.slice(1)) t = must(run(t, noon, { do: "tick", day: D, habit: h.id, on: true }));
+  const p = progressOn(t, D, noon);
+  assert.deepEqual([p.done, p.step, p.crown], [14, 4, false]);
+});
+
+test("a day never logged is blank, not zero", () => {
+  assert.equal(progressOn(base, D, londonMs("2027-01-08")).look, "blank");
+  assert.equal(morningScore(base, "2027-01-06", londonMs("2027-01-06", "08:00")), null);
+  assert.equal(stepOf(0, 15), 0);
+});
+
+test("ticks: late ones are refused, offline ones keep their time, the newest wins", () => {
+  assert.equal(run(base, londonMs("2027-01-06", "12:01"), { do: "tick", day: D, habit: "h1", on: true }), "closed");
+  const late = londonMs("2027-01-07", "18:00");
+  let t = must(run(base, noon, { do: "tick", day: D, habit: "h1", on: true }, late));
+  assert.ok(t.days![D].ticks!.h1 > 0);
+  t = must(run(t, noon + 5000, { do: "tick", day: D, habit: "h1", on: false }));
+  t = must(run(t, noon + 1000, { do: "tick", day: D, habit: "h1", on: true }));
+  assert.ok(t.days![D].ticks!.h1 < 0);
+  assert.equal(run(base, noon, { do: "tick", day: D, habit: "nope", on: true }), "no-habit");
+});
+
+test("submitting needs words, works for yesterday until midday, and never loses any", () => {
+  assert.equal(run(base, noon, { do: "submit", day: D, text: "  " }), "empty");
+  const am = londonMs("2027-01-06", "10:00");
+  let t = must(run(base, am, { do: "submit", day: D, text: "Good one." }));
+  assert.equal(t.days![D].submitted, am);
+  t = must(run(t, am - 60_000, { do: "journal", day: D, text: "From the laptop." }, am));
+  assert.equal(t.days![D].journal, "Good one.\n\nFrom the laptop.");
+  assert.equal(run(base, londonMs("2027-01-06", "12:00"), { do: "submit", day: D, text: "x" }), "closed");
+});
+
+test("to-dos: up to ten lines, for today and tomorrow only", () => {
+  const next = addDays(D, 1);
+  let t = must(run(base, noon, { do: "todo", day: next, slot: "a", text: " Essay  plan " }));
+  assert.equal(todosOn(t, next)[0].text, "Essay plan");
+  assert.equal(run(t, noon, { do: "todo-tick", day: next, slot: "a", on: true }), "closed");
+  t = must(run(t, londonMs(next, "09:00"), { do: "todo-tick", day: next, slot: "a", on: true }));
+  assert.ok(todosOn(t, next)[0].done);
+  assert.equal(run(base, noon, { do: "todo", day: addDays(D, 2), slot: "a", text: "x" }), "closed");
+  assert.equal(run(base, noon, { do: "todo", day: next, slot: "k" as "a", text: "x" }), "bad");
+});
+
+test("habits change only on the 1st, except before the year starts and the first time", () => {
+  const op = { do: "habits" as const, list: list.slice(0, 3) };
+  assert.equal(run(base, noon, op), "not-the-first");
+  assert.equal(nextChange(noon), "2027-02-01");
+  const feb = londonMs("2027-02-01", "09:00");
+  const t = must(run(base, feb, op));
+  assert.equal(progressOn(t, "2027-01-20", feb).total, 15);
+  assert.equal(progressOn(t, "2027-02-02", feb).total, 3);
+  assert.equal(canChangeHabits({}, noon), true);
+  assert.equal(canChangeHabits(base, londonMs("2026-12-30", "12:00")), true);
+  assert.equal(run({}, noon, { do: "habits", list: [...list, { id: "x", name: "one more" }] }), "bad");
+});
+
+test("weekends and holidays are rest days", () => {
+  assert.equal(kindOf(base, "2027-01-09"), "rest");
+  assert.equal(kindOf(base, D), "school");
+});
+
+test("the mark: Claude's first, the app's own when it is missing or out of date", () => {
+  const am = londonMs("2027-01-06", "08:00");
+  let t = base;
+  for (const h of list.slice(0, 10)) t = must(run(t, noon, { do: "tick", day: D, habit: h.id, on: true }));
+  const rough = morningScore(t, "2027-01-06", am)!;
+  assert.ok(rough > 5 && rough < 9, String(rough));
+  t = { ...t, ratings: { [D]: { score: 7.35, at: am - 1000 } } };
+  assert.equal(morningScore(t, "2027-01-06", am), 7.35);
+  t = must(run(t, am, { do: "submit", day: D, text: "late" }));
+  assert.notEqual(morningScore(t, "2027-01-06", am), 7.35);
+  assert.equal(morningScore({ ...base, ratings: { [D]: { score: 0.05, at: am } } }, "2027-01-06", am), null);
+});
+
+test("the sun over Bristol is right to a few minutes", () => {
+  // timeanddate.com, Bristol: 21 June 2027 04:53 and 21:31; 1 January 2027 08:16 and 16:12
+  const near = (a: number, day: string, t: string) => assert.ok(Math.abs(a - londonMs(day, t)) < 4 * 60_000, `${new Date(a).toISOString()} should be ${t}`);
+  const june = sunTimes("2027-06-21", 51.45, -2.59)!, jan = sunTimes("2027-01-01", 51.45, -2.59)!;
+  near(june.rise, "2027-06-21", "04:53"); near(june.set, "2027-06-21", "21:31"); near(jan.rise, "2027-01-01", "08:16"); near(jan.set, "2027-01-01", "16:12");
+});
+
+test("writing can be read at every minute of the day, all year", () => {
+  const Y = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const C = (a: string, b: string) => { const [x, y] = [Y(a), Y(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  let worst = 99, where = "";
+  for (const day of ["2027-01-01", "2027-03-28", "2027-06-21", "2027-10-31"]) for (let m = 0; m < 1440; m += 3) {
+    const v = lookVars(skyAt(londonMs(day) + m * 60_000).scene);
+    for (const [ink, need] of [["--ink", 7], ["--mute", 4.5]] as const) for (const bg of ["--sky0", "--sky1", "--sky2", "--card"]) {
+      const c = C(v[ink], v[bg]);
+      if (c / need < worst) { worst = c / need; where = `${day} minute ${m} ${ink} on ${bg}: ${c.toFixed(2)}`; }
+    }
+  }
+  assert.ok(worst >= 1, where);
+});
+
+test("icons come from the words", () => {
+  assert.deepEqual(["No gooning", "3.5 l water", "Tech off 9:30", "Read 30 min", "No phone til 9"].map((name) => iconFor({ name })), ["no", "water", "off", "book", "phone"]);
+});

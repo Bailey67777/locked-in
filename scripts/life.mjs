@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+// Looks after Life Right from this Mac. Reads the secret from .env.local and never prints it, or anything he wrote.
+//   node scripts/life.mjs pair              makes a one-time code for a new device, and copies it
+//   node scripts/life.mjs passcode          sets the passcode (type it, press return)
+//   node scripts/life.mjs devices           who is paired
+//   node scripts/life.mjs unpair <id>       takes a device off
+//   node scripts/life.mjs import            brings over the old app's days, marks, grades, targets and exams (safe to run again)
+//   node scripts/life.mjs backup            saves everything in Life Right to backups/
+//   node scripts/life.mjs not-now "idea"    puts an idea on the Not now list
+import { createHash, createHmac, randomBytes } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const file = Object.fromEntries(readFileSync(join(root, ".env.local"), "utf8").split("\n").map((l) => /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(l)).filter(Boolean).map((m) => [m[1], m[2].replace(/^(['"])(.*)\1$/, "$2")]));
+const env = { ...file, ...process.env };
+const db = (env.NEXT_PUBLIC_FIREBASE_DATABASE_URL || "").replace(/\/$/, "");
+const derive = (what) => createHmac("sha256", env.CLAUDE_API_SECRET).update(`life-right:${what}`).digest("hex");
+const space = (w) => `srv-${derive(`space:${w}`).slice(0, 40)}`;
+const sha = (s) => createHash("sha256").update(s).digest("hex");
+async function call(method, path, body) {
+  const r = await fetch(`${db}/spaces/${path}.json`, { method, headers: { "Content-Type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(60_000) }).catch(() => null);
+  if (!r?.ok) { console.error(`The database didn't answer (${r?.status ?? "no signal"}).`); process.exit(1); }
+  return r.json();
+}
+const LETTERS = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
+const [cmd, arg] = process.argv.slice(2);
+const cmds = {
+  async pair() {
+    const code = Array.from(randomBytes(60)).filter((b) => b < 240).slice(0, 20).map((b) => LETTERS[b % 30]).join("");
+    await call("PUT", `${space("auth")}/codes/${sha(code)}`, { until: Date.now() + 60 * 60_000 });
+    const shown = code.match(/.{5}/g).join("-");
+    if (process.platform === "darwin" && process.stdout.isTTY) spawnSync("pbcopy", { input: shown });
+    console.log(`${shown}\nWorks once, for the next hour.`);
+  },
+  async passcode() {
+    let pass = "";
+    if (process.stdin.isTTY) { const rl = createInterface({ input: process.stdin, output: process.stdout }); pass = await rl.question("New passcode: "); rl.close(); } else pass = readFileSync(0, "utf8");
+    pass = pass.trim();
+    if (!/^\d{2}$/.test(pass)) { console.error("It has to be two digits."); process.exit(1); }
+    await call("PUT", `${space("auth")}/passcode`, createHmac("sha256", derive("passcode")).update(pass).digest("hex"));
+    console.log("Passcode set.");
+  },
+  async devices() {
+    const all = Object.entries((await call("GET", `${space("auth")}/devices`)) ?? {});
+    console.log(all.map(([id, d]) => `${id}  ${d.name}  last opened ${d.seen ? new Date(d.seen).toLocaleString("en-GB") : "never"}`).join("\n") || "Nothing paired.");
+  },
+  async unpair() { if (!/^[a-f0-9]{18}$/.test(arg ?? "")) return console.error("Give the id from devices."); await call("DELETE", `${space("auth")}/devices/${arg}`); console.log("Off."); },
+  async import() {
+    const old = `${env.NEXT_PUBLIC_DATA_KEY}`;
+    const [days, hub, have] = await Promise.all([call("GET", `${old}/days`), call("GET", `${old}/hub`), call("GET", space("life"))]);
+    const w = {}, arr = (v) => (Array.isArray(v) ? v : Object.values(v ?? {})).filter(Boolean);
+    let n = 0;
+    for (const [day, d] of Object.entries(days ?? {})) {
+      const now = have?.days?.[day];
+      if (now && !now.list) continue; // already lived in Life Right
+      const todos = arr(d.todos), habits = arr(d.habits);
+      const list = (habits.length ? habits : todos.filter((t) => t.habitId).map((t) => ({ id: t.habitId, name: t.text, done: t.done }))).filter((h) => /^[A-Za-z0-9_-]{1,40}$/.test(h.id ?? "") && h.name);
+      const journal = [d.journal, d.recall].map((x) => (x ?? "").trim()).filter(Boolean).join("\n\n");
+      const at = d.submitted?.at ?? d.updatedAt ?? Date.parse(`${day}T21:00:00Z`);
+      const ticks = Object.fromEntries(list.filter((h) => h.done || todos.some((t) => t.habitId === h.id && t.done)).map((h) => [h.id, at]));
+      if (!Object.keys(ticks).length && !journal && !d.submitted) continue;
+      w[`days/${day}`] = { list: list.map((h) => ({ id: h.id, name: String(h.name).slice(0, 60) })), ...(Object.keys(ticks).length ? { ticks } : {}), ...(journal ? { journal, journalAt: at } : {}), ...(d.submitted ? { submitted: at } : {}) };
+      n++;
+    }
+    const count = (o) => Object.keys(o ?? {}).length;
+    for (const [day, r] of Object.entries(hub?.ratings ?? {})) if (!have?.ratings?.[day]) w[`ratings/${day}`] = { score: r.score, at: r.at, ...(r.why ? { why: r.why } : {}) };
+    for (const [id, g] of Object.entries(hub?.grades ?? {})) w[`grades/${id}`] = { subject: g.subject, grade: g.grade ?? "", date: g.date, label: g.label ?? "", ...(g.score ? { score: g.score } : {}), at: g.at };
+    for (const [id, e] of Object.entries(hub?.settings?.exams ?? {})) if (!have?.exams?.[id]) w[`exams/${id}`] = { title: e.title, date: e.date, ...(e.subject ? { subject: e.subject } : {}) };
+    for (const [s, t] of Object.entries({ further: "A*", ...(hub?.settings?.targets ?? {}) })) if (!have?.settings?.targets?.[s]) w[`settings/targets/${s}`] = t;
+    await call("PATCH", space("life"), w);
+    const now = await call("GET", space("life"));
+    console.log(`Brought over ${n} days, ${count(hub?.ratings)} marks, ${count(hub?.grades)} grades, ${count(hub?.settings?.exams)} exams and the targets. The old app was only read.`);
+    console.log(`Life Right now holds ${count(now.days)} days, ${count(now.ratings)} marks, ${count(now.grades)} grades, ${count(now.exams)} exams, ${count(now.settings?.targets)} targets.`);
+  },
+  async backup() {
+    const dir = join(root, "backups"), to = join(dir, `life-right-${new Date().toISOString().slice(0, 16).replace(":", "")}.json`);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(to, JSON.stringify(await call("GET", space("life"))), { mode: 0o600 });
+    console.log(`Saved to ${to}`);
+  },
+  async "not-now"() { const text = (arg ?? "").trim().slice(0, 300); if (!text) return console.error("What's the idea?"); await call("PUT", `${space("life")}/notnow/${randomBytes(8).toString("hex")}`, { text, at: Date.now(), by: "claude" }); console.log("On the Not now list."); },
+};
+if (!db || !env.CLAUDE_API_SECRET) { console.error("No settings in .env.local"); process.exit(1); }
+await (cmds[cmd] ?? (() => console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 9).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"))))();

@@ -1,10 +1,16 @@
 import type { NextConfig } from "next";
 
+const dev = process.env.NODE_ENV === "development";
+const csp = ["default-src 'self'", `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`, "style-src 'self' 'unsafe-inline'", "img-src 'self' blob: data:", "font-src 'self'", "connect-src 'self'", "worker-src 'self'", "manifest-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"].join("; ");
+
 const nextConfig: NextConfig = {
   devIndicators: false,
-  // The front page is Hugo OS (public/os, plain files). The app before it is still at /days and /journal.
-  async rewrites() {
-    return { beforeFiles: [{ source: "/", destination: "/os/index.html" }], afterFiles: [], fallback: [] };
+  poweredByHeader: false,
+  async headers() {
+    return [
+      { source: "/(.*)", headers: [{ key: "Content-Security-Policy", value: csp }, { key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(self)" }] },
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
+    ];
   },
 };
 

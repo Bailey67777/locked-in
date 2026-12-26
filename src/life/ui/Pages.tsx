@@ -1,0 +1,112 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { dateName, longName, dayAt, isOpen, type DayKey } from "../rules/days.ts";
+import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn, isTicked, latestHabits, nextChange, progressOn } from "../rules/habits.ts";
+import { ICON_IDS, iconFor } from "../rules/icons.ts";
+import type { LookChoice } from "../rules/look.ts";
+import { todosOn } from "../rules/ops.ts";
+import { isThin } from "../rules/rate.ts";
+import type { Habit, Tree } from "../rules/types.ts";
+import { Cross, Icon, Tick } from "./bits.tsx";
+import { isQuiet, setQuiet } from "./sound.ts";
+import { act, ask, uid } from "./store.ts";
+
+/** Yesterday's mark and nothing else. */
+export const Mark = ({ score, onClose }: { score: number; onClose: () => void }) => <button type="button" className="mark" onClick={onClose}><span>Yesterday</span><b>{score.toFixed(2)}</b><span className="of">out of 12</span></button>;
+
+export function DayPage({ tree, day, now, onClose }: { tree: Tree; day: DayKey; now: number; onClose: () => void }) {
+  const d = tree.days?.[day], p = progressOn(tree, day, now), r = tree.ratings?.[day], todos = todosOn(tree, day);
+  return (
+    <main className="page">
+      <header><h1>{longName(day)}</h1><button type="button" className="x" aria-label="Close" onClick={onClose}><Cross /></button></header>
+      <div className="scroll">
+        {!p.logged ? <p className="big">Nothing written on this one.</p> : (
+          <>
+            <p className="score">{typeof r?.score === "number" && !isThin(tree, day) && !isOpen(day, now) && <b>{r.score.toFixed(2)}</b>}<span>{p.done} of {p.total}</span></p>
+            {d?.journal && <p className="journal">{d.journal}</p>}
+            <div className="card">{habitsOn(tree, day).map((h) => <div key={h.id} className="line still"><Icon id={iconFor(h)} size={19} /><span>{h.name}</span><i className={`k${isTicked(d, h.id) ? " on" : ""}`}>{isTicked(d, h.id) && <Tick />}</i></div>)}</div>
+            {todos.length > 0 && <><h2>To do</h2><div className="card">{todos.map((t) => <div key={t.slot} className="line still"><span>{t.text}</span><i className={`k${t.done ? " on" : ""}`}>{t.done && <Tick />}</i></div>)}</div></>}
+          </>
+        )}
+      </div>
+    </main>
+  );
+}
+
+/** Fifteen lines to type in, and a handle to drag each one into its place. */
+export function Setup({ tree, onDone, first }: { tree: Tree; onDone: () => void; first: boolean }) {
+  const [rows, setRows] = useState<Habit[]>(() => { const have = latestHabits(tree); return [...have, ...Array.from({ length: MAX_HABITS - have.length }, () => ({ id: uid(), name: "" }))]; });
+  const [picking, setPicking] = useState<string | null>(null);
+  const [drag, setDrag] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  const filled = rows.filter((h) => h.name.trim());
+  const rename = (id: string, name: string) => setRows((r) => r.map((h) => (h.id === id ? { ...h, name } : h)));
+  const move = (id: string, y: number) => {
+    const els = [...(list.current?.children ?? [])] as HTMLElement[];
+    const to = els.findIndex((el) => { const b = el.getBoundingClientRect(); return y < b.top + b.height / 2; });
+    setRows((r) => { const from = r.findIndex((h) => h.id === id); let i = to < 0 ? r.length - 1 : to; if (i > from) i = to < 0 ? i : i - 1; if (i === from) return r; const n = [...r]; const [h] = n.splice(from, 1); n.splice(i, 0, h); return n; });
+  };
+  const save = () => { const why = act({ do: "habits", list: filled.map((h) => ({ id: h.id, name: h.name.trim(), ...(h.icon ? { icon: h.icon } : {}) })) }); if (why) setNote(why === "not-the-first" ? `Your habits open up again on ${dateName(nextChange(Date.now()))}.` : "That didn't save. Check the names."); else onDone(); };
+  return (
+    <main className="page setup">
+      <header><h1>{first ? "Your habits" : "Change habits"}</h1>{!first && <button type="button" className="x" aria-label="Close" onClick={onDone}><Cross /></button>}</header>
+      <p className="sub">The top one gets the crown. Drag to reorder.</p>
+      <div className="scroll">
+        <div className="card" ref={list}>
+          {rows.map((h, i) => (
+            <div key={h.id} className={`edit${drag === h.id ? " drag" : ""}`}>
+              <button type="button" className="pick" aria-label={`Icon for habit ${i + 1}`} onClick={() => setPicking(picking === h.id ? null : h.id)} disabled={!h.name.trim()}>{h.name.trim() ? <Icon id={iconFor(h)} size={20} /> : <b>{i + 1}</b>}</button>
+              <input value={h.name} maxLength={MAX_NAME} onChange={(e) => rename(h.id, e.target.value)} aria-label={`Habit ${i + 1}`} autoCorrect="off" enterKeyHint={i < MAX_HABITS - 1 ? "next" : "done"} onKeyDown={(e) => { if (e.key !== "Enter") return; const all = list.current?.querySelectorAll("input"); if (all?.[i + 1]) all[i + 1].focus(); else e.currentTarget.blur(); }} />
+              <button type="button" className="grip" aria-label={`Move habit ${i + 1}. Use the arrow keys.`} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDrag(h.id); }} onPointerMove={(e) => drag === h.id && move(h.id, e.clientY)} onPointerUp={() => setDrag(null)} onPointerCancel={() => setDrag(null)} onKeyDown={(e) => { const by = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0; if (!by || !rows[i + by]) return; e.preventDefault(); const n = [...rows]; [n[i], n[i + by]] = [n[i + by], n[i]]; setRows(n); }}><i /><i /><i /></button>
+              {picking === h.id && <div className="icons">{ICON_IDS.map((id) => <button key={id} type="button" aria-label={id} className={iconFor(h) === id ? "on" : ""} onClick={() => { setRows((r) => r.map((x) => (x.id === h.id ? { ...x, icon: id } : x))); setPicking(null); }}><Icon id={id} size={22} /></button>)}</div>}
+            </div>
+          ))}
+        </div>
+      </div>
+      <p className="say" role="status">{note}</p>
+      <button type="button" className="btn" disabled={!filled.length} onClick={save}>{filled.length === MAX_HABITS || !filled.length ? "Save" : `Save ${filled.length}`}</button>
+    </main>
+  );
+}
+
+const LOOK_NAMES: [LookChoice, string][] = [["auto", "Follow the sun"], ["sunrise", "Sunrise"], ["day", "Day"], ["sunset", "Sunset"], ["night", "Night"]];
+type Paired = { me: string; devices: { id: string; name: string; seen?: number }[] };
+
+export function Settings({ tree, now, look, setLook, onHabits, onClose, unsent, online }: { tree: Tree; now: number; look: LookChoice; setLook: (l: LookChoice) => void; onHabits: () => void; onClose: () => void; unsent: number; online: boolean }) {
+  const [quiet, setQ] = useState(isQuiet);
+  const [code, setCode] = useState("");
+  const [paired, setPaired] = useState<Paired | null>(null);
+  const [note, setNote] = useState("");
+  const open = canChangeHabits(tree, now);
+  const ideas = Object.entries(tree.notnow ?? {}).sort((a, b) => a[1].at - b[1].at);
+  const idea = useRef<HTMLInputElement>(null);
+  const need = () => setNote("That needs signal.");
+  return (
+    <main className="page">
+      <header><h1>Settings</h1><button type="button" className="x" aria-label="Close" onClick={onClose}><Cross /></button></header>
+      <div className="scroll">
+        <div className="card">{LOOK_NAMES.map(([id, name]) => <button key={id} type="button" className="line" onClick={() => setLook(id)}><span>{name}</span><i className={`k${look === id ? " on" : ""}`}>{look === id && <Tick />}</i></button>)}</div>
+        <div className="card">
+          <button type="button" className="line" onClick={open ? onHabits : undefined} disabled={!open}><span>Change habits</span><em>{open ? "" : `from ${dateName(nextChange(now))}`}</em></button>
+          <button type="button" className="line" onClick={() => { setQuiet(!quiet); setQ(!quiet); }}><span>Tick sounds</span><i className={`k${quiet ? "" : " on"}`}>{!quiet && <Tick />}</i></button>
+          <button type="button" className="line" onClick={() => navigator.geolocation?.getCurrentPosition((p) => { act({ do: "place", place: { lat: p.coords.latitude, lon: p.coords.longitude, name: "Here" } }); setNote("The sun now follows where you are."); }, () => setNote("Your phone didn't share where you are."), { maximumAge: 6e5, timeout: 1e4 })}><span>Use the sun where I am</span><em>{tree.settings?.place?.name ?? "Bristol"}</em></button>
+        </div>
+        <h2>Not now</h2>
+        <div className="card">
+          {ideas.map(([id, n]) => <div key={id} className="line"><span>{n.text}</span><button type="button" className="x" aria-label={`Remove ${n.text}`} onClick={() => act({ do: "not-now", item: id, text: "" })}><Cross /></button></div>)}
+          <form className="line" onSubmit={(e) => { e.preventDefault(); const v = idea.current?.value ?? ""; if (!v.trim()) return; act({ do: "not-now", item: uid(), text: v }); if (idea.current) idea.current.value = ""; }}><input ref={idea} placeholder="An idea for later" maxLength={300} aria-label="An idea for later" /></form>
+        </div>
+        {dayAt(now).endsWith("-01") && ideas.length > 0 && <p className="sub">It&apos;s the 1st. You can pick one small thing from this list.</p>}
+        <h2>Devices</h2>
+        <div className="card">
+          <button type="button" className="line" onClick={async () => { const r = await ask<{ code: string }>({ want: "code" }); if (r) setCode(r.code); else need(); }}><span>{code || "Pair another device"}</span><em>{code && "15 minutes"}</em></button>
+          {paired ? paired.devices.map((d) => <div key={d.id} className="line"><span>{d.name}{d.id === paired.me && ", this one"}</span>{d.id !== paired.me && <button type="button" className="x" aria-label={`Remove ${d.name}`} onClick={async () => setPaired((await ask<Paired>({ want: "forget", id: d.id })) ?? paired)}><Cross /></button>}</div>) : <button type="button" className="line" onClick={async () => { const r = await ask<Paired>({ want: "devices" }); if (r) setPaired(r); else need(); }}><span>See paired devices</span></button>}
+          <button type="button" className="line" onClick={async () => { const r = await ask<{ path: string }>({ want: "connector" }); if (!r) return need(); await navigator.clipboard.writeText(location.origin + r.path).catch(() => undefined); setNote("Copied. Treat that link like a password."); }}><span>Copy the Claude link</span></button>
+        </div>
+        <p className="say" role="status">{note || (unsent ? `${unsent} waiting for signal` : online ? "Everything's saved" : "No signal")}</p>
+      </div>
+    </main>
+  );
+}

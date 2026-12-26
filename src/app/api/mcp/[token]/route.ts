@@ -1,8 +1,8 @@
-import { TOOLS, callTool, connectorToken, hasTool, safeEqual } from "@/lib/server/hub";
+import { INSTRUCTIONS, TOOLS, callTool, connectorToken, hasTool, safeEqual } from "@/life/server/connector";
 
 /**
  * The Claude connector: a remote MCP server (Streamable HTTP, stateless, JSON-RPC 2.0 by hand) at
- * /api/mcp/<CLAUDE_API_SECRET>. The secret in the path is the only credential, so the link is the key.
+ * /api/mcp/<token>. The token in the path is made from the server's secret and is the only credential, so the link is the key.
  *
  * POST takes one JSON-RPC message (or an array of them) and answers with plain JSON; there is no SSE stream and
  * no session, so GET and DELETE are 405. Route Handlers aren't cached in this version of Next.js (and a POST never
@@ -15,16 +15,6 @@ const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const HEADERS = { "Cache-Control": "no-store" };
 const MAX_BODY = 1_000_000;
 const MAX_BATCH = 20;
-
-const INSTRUCTIONS = [
-  'This is Hugo\'s own app ("Hugo": his habits, academics and health). He is an A-level student: Maths (with Further Maths), Physics and Economics.',
-  "When he runs /today or starts talking about what he did at school, call get_day first. It already has his lessons and what he said about each one, so don't ask him to repeat it.",
-  "What he says is dictated, so read past transcription slips.",
-  "When a subject has been worked through, call save_lesson_notes once for that subject.",
-  "Never write to-dos for him, anywhere: he picks his own, three a day at most.",
-  "When asked to rate a day (or when running as his morning routine), read get_day for the day just gone and get_progress for your earlier marks, then call rate_day once with a number out of 12 to two decimal places.",
-  "Dates are YYYY-MM-DD and \"today\" is the date in Europe/London.",
-].join(" ");
 
 type Ctx = { params: Promise<{ token: string }> };
 type Id = string | number;
@@ -62,7 +52,7 @@ async function handle(message: unknown): Promise<RpcResponse | null> {
       return ok(id, {
         protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
         capabilities: { tools: {} },
-        serverInfo: { name: "hugo", title: "Hugo", version: "1.0.0" },
+        serverInfo: { name: "hugo", title: "Life Right", version: "2.0.0" },
         instructions: INSTRUCTIONS,
       });
     }
