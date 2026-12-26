@@ -8,12 +8,8 @@ const moved = (d: Day) => Object.keys(d.body?.exercise ?? {}).length > 0;
 const share = (d: Day, day: DayKey, tree: Tree) => { const h = habitsOn(tree, day); return h.length && d.submitted ? (3 * h.filter((x) => isTicked(d, x.id)).length) / h.length : null; };
 const slept = (d: Day) => (d.body?.slept ? (d.body.slept >= 480 ? true : d.body.slept < 450 ? false : null) : null);
 const SPLITS: Split[] = [
-  { say: "Your energy is higher after 8 hours of sleep.", by: slept, of: (d) => d.body?.energy ?? null },
   { say: "You do more of your habits after 8 hours of sleep.", by: slept, of: share },
-  { say: "Your energy is higher on days you exercise.", by: moved, of: (d) => d.body?.energy ?? null },
   { say: "You do more of your habits on days you exercise.", by: moved, of: share },
-  { say: "Your skin is better on days you drink more water.", by: (d) => (d.body?.water ? d.body.water >= 7 : null), of: (d) => d.body?.skin ?? null },
-  { say: "You sleep better the night after you exercise.", by: (d, day, tree) => moved(tree.days?.[addDays(day, -1)] ?? {}), of: (d) => d.body?.sleep ?? null },
 ];
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
 const spread = (a: number[]) => { const m = mean(a); return a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1); };

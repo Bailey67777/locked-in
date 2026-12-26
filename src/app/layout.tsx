@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false },
   // "default" lets the bar at the top take the colour of the page. Don't use black-translucent: iOS 27 blurs it.
   appleWebApp: { capable: true, title: "Life Right", statusBarStyle: "default" },
-  other: { "apple-mobile-web-app-capable": "yes" },
+  other: { "apple-mobile-web-app-capable": "yes", "life-build": process.env.NEXT_PUBLIC_BUILD ?? "local" },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, maximumScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content" };
 

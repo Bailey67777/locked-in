@@ -4,8 +4,6 @@ import type { Tree, Video } from "./types.ts";
 /** Each channel keeps its colour for good, in the order they were added. */
 export const COLOURS = ["#12a84f", "#6a5ae0", "#e08a00", "#2f8fd8"];
 export const DAYS = 28;
-/** Over this much of the week's Claude used, making videos waits. Studying comes first. */
-export const PAUSE_AT = 70;
 
 export const channels = (tree: Tree) => Object.entries(tree.youtube?.channels ?? {}).map(([id, c]) => ({ id, ...c })).sort((a, b) => a.at - b.at).map((c, i) => ({ ...c, colour: COLOURS[i % COLOURS.length] }));
 
@@ -21,5 +19,8 @@ export function dailyViews(tree: Tree, today: DayKey): { day: DayKey; by: number
   }));
 }
 
-export const videos = (tree: Tree) => Object.entries(tree.youtube?.videos ?? {}).map(([id, v]) => ({ id, ...v })).sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.state === "making" ? (b.pct ?? 0) - (a.pct ?? 0) : 0) || b.at - a.at);
+/** Only this many are worked on at once. The rest wait their turn, the furthest along first. */
+export const AT_ONCE = 3;
+
+export const videos = (tree: Tree) => Object.entries(tree.youtube?.videos ?? {}).map(([id, v]) => ({ id, ...v })).sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.state === "making" ? (b.pct ?? 0) - (a.pct ?? 0) : 0) || a.at - b.at || a.id.localeCompare(b.id));
 const ORDER: Record<Video["state"], number> = { review: 0, approved: 1, making: 2, posted: 3 };

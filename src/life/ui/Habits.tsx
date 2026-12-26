@@ -43,22 +43,20 @@ export function Habits({ tree, today, now, onDay, onSubmit }: { tree: Tree; toda
       <div className="daypick">
         <h1><button type="button" onClick={() => setPick(null)} className={day === today ? "on" : ""}>{weekdayName(today)}</button></h1>
         {canBack && <button type="button" onClick={() => setPick(yesterday)} className={`other${day === yesterday ? " on" : ""}`}>{weekdayName(yesterday)}</button>}
+        {offer && <button type="button" className={`send${record?.submitted ? " sent" : ""}`} onClick={() => onSubmit(day)}>{record?.submitted ? <><Tick />Submitted</> : "Submit day"}</button>}
       </div>
-      <div className="flow">
       <Week tree={tree} today={today} now={now} shown={day} onDay={(d) => onDay(d)} />
-      <div className="card habits">
+      {/* One block that never changes height: every line in it gets the same share, however many to-dos there are. */}
+      <div className="fit" style={{ "--n": Math.max(12, list.length + todos.length) } as React.CSSProperties}>
+      <div className="card" style={{ flexGrow: list.length }}>
         {list.map((h) => (
           <Row key={h.id} on={isTicked(record, h.id)} label={h.name} icon={iconFor(h)} change={(on) => { if (!act({ do: "tick", day, habit: h.id, on }) && on) chime(p.done + 1, p.done + 1 === p.total); }} />
         ))}
       </div>
       {todos.length > 0 && (
-        <>
-          <h2>To do</h2>
-          <div className="card">{todos.map((t) => <Row key={t.slot} on={Boolean(t.done)} label={t.text} change={(on) => { act({ do: "todo-tick", day, slot: t.slot, on }); if (on) chime(3); }} />)}</div>
-        </>
+          <div className="card" role="group" aria-label="To do" style={{ flexGrow: todos.length }}>{todos.map((t) => <Row key={t.slot} on={Boolean(t.done)} label={t.text} change={(on) => { act({ do: "todo-tick", day, slot: t.slot, on }); if (on) chime(3); }} />)}</div>
       )}
       </div>
-      {offer && <button type="button" className={`submit${record?.submitted ? " sent" : ""}`} onClick={() => onSubmit(day)}>{record?.submitted ? <><Tick />Submitted</> : "Submit day"}</button>}
     </section>
   );
 }

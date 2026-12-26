@@ -6,7 +6,7 @@ The spec is `LIFE-RIGHT-SPEC.md`. This is what was built, and what Hugo changed 
 
 - Tabs: YouTube, Health, **Habits in the middle**, Academics, Oxford.
 - Every opening: passcode, then the year fills the screen, a tap closes it, then Habits. The first time each morning, yesterday's mark comes before the year: just the number.
-- The year: neon green for all fifteen, fading to white. Days not logged are white. No key. A **crown** on days he **kept** his top habit (the spec had a cross for missing it). It stops short of the bottom.
+- The year: neon green for all ten, fading to white. Days not logged are white. No key. A **crown** on days he **kept** his top habit (the spec had a cross for missing it). It stops short of the bottom.
 - Neon green is only for the calendar. Ticks, rings and tabs are a calmer mid green. Submit day is yellow.
 - Habits: one list, icon, name, tick, all the same size, seven rings on top. No switches, no colouring in, no morning/day/night split.
 - To-dos: five or more a day (up to ten fit), written the night before on the submit page. This replaces the three in the spec. Nothing on Habits asks him to write one.
@@ -39,6 +39,15 @@ Photos and recordings are locked in `files/` (`src/life/server/files.ts`) and on
 ## Testing
 
 Never against the real space. `CLAUDE_API_SECRET=test-<random> LIFE_LOCAL=1 npx next build && … npx next start -p 3190`, then `node tests/life/server.mjs`. Delete the test spaces afterwards.
+
+## His changes on 26 December 2026, evening
+
+- **Ten habits**, not fifteen. Habits and to-dos share one block that never scrolls and never changes height: lines get thinner as he adds to-dos. Submit day sits top right so nothing moves when it appears. The bottom bar is as low as the phone allows.
+- YouTube: only three videos worked on at once (`AT_ONCE`, and `video-progress.mjs` refuses a fourth). Channels and notifications are in Settings. The usage bar is gone from the page; the number is still kept, for the pause.
+- Health: no check-in and no appointments. Claude marks sleep, energy and skin out of 10 from the day before's **face photo**: he asked for this, and it replaces the spec's "never score". It is never about looks, and body photos and older ones can't be opened (`get_face_photo`). Steps, sleep and heart rate will come from his WHOOP later; until then the iPhone Shortcut can fill them.
+- Academics: marks over time, and Claude's guess at hours studied (`ratings/*/study`), which never touches the mark. He wasn't sure about the guess: take it out if he says so.
+- Oxford: current projects with a countdown instead of one project a week, and Claude marks his spoken answer overnight (`get_answer`, `mark_answer`).
+- The app looks for a newer version every time he comes back to it, and switches on the lock screen.
 
 ## YouTube
 

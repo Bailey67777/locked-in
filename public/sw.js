@@ -20,6 +20,15 @@ async function refresh() {
   for (const k of await cache.keys()) { const u = new URL(k.url); if (u.pathname !== "/" && !files.has(u.pathname + u.search) && !files.has(u.pathname)) await cache.delete(k); }
 }
 
+/** Which version is kept, for a page that asks whether it is still the newest. */
+async function build() {
+  const html = await (await caches.match("/"))?.text();
+  return html?.match(/name="life-build" content="([^"]+)"/)?.[1];
+}
+self.addEventListener("message", (e) => {
+  if (e.data === "check") e.waitUntil(refresh().then(build).then((b) => b && e.source?.postMessage({ build: b })).catch(() => undefined));
+});
+
 self.addEventListener("install", (e) => e.waitUntil(refresh().then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
   const old = (await caches.keys()).filter((k) => k !== CACHE);

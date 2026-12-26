@@ -14,10 +14,12 @@ const args = process.argv.slice(2), opt = {};
 for (const k of ["channel", "about", "thumb", "link"]) { const i = args.indexOf(`--${k}`); if (i >= 0) { opt[k] = args[i + 1]; args.splice(i, 2); } }
 const at = `${space("life")}/youtube`, yt = (await call("GET", at)) ?? {}, all = Object.entries(yt.videos ?? {}).map(([id, v]) => ({ id, ...v }));
 const plain = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), paused = yt.usage?.pct > 70 && yt.usage.resets > Date.now();
+const AT_ONCE = 3, making = all.filter((v) => v.state === "making").sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0) || a.at - b.at || a.id.localeCompare(b.id)), active = making.slice(0, AT_ONCE);
 const line = (v) => `${v.state === "making" ? `${v.pct ?? 0}%${v.doing ? `, ${v.doing}` : ""}` : { review: "waiting for Hugo", approved: "approved by Hugo", posted: "posted" }[v.state]}: ${v.title}${Object.values(v.fix ?? {}).map((f) => `\n  Hugo wants changed: ${f}`).join("")}`;
 if (args[0] === "--list" || !args.length) {
   if (paused) console.log(`PAUSED: ${Math.round(yt.usage.pct)}% of this week's Claude is used. Don't start or carry on with a video until ${new Date(yt.usage.resets).toLocaleString("en-GB")}, unless Hugo says so himself.`);
-  console.log(all.filter((v) => v.state !== "posted").map(line).join("\n") || "Nothing being made");
+  console.log([...all.filter((v) => v.state === "review" || v.state === "approved"), ...active].map(line).join("\n") || "Nothing being made");
+  if (making.length > AT_ONCE) console.log(`\nNOT NOW. Hugo wants only ${AT_ONCE} videos worked on at a time, so leave these alone until one above is approved:\n${making.slice(AT_ONCE).map((v) => `  ${v.title}`).join("\n")}`);
   process.exit();
 }
 const [title, p, doing] = args, pct = Number(p);
@@ -25,6 +27,7 @@ if (!title || !Number.isFinite(pct) || pct < 0 || pct > 100) stop('Use: video-pr
 if (opt.link && !/^https:\/\//.test(opt.link)) stop("The link has to start with https://");
 const q = plain(title), hit = all.find((v) => plain(v.title) === q) ?? all.filter((v) => v.state !== "posted").find((v) => plain(v.title).includes(q) || q.includes(plain(v.title)));
 if (hit?.state === "posted" || hit?.state === "approved") stop("Hugo has already approved that one. Leave it as it is.");
+if (hit?.state !== "review" && !active.some((v) => v.id === hit?.id) && active.length >= AT_ONCE) stop(`Hugo wants only ${AT_ONCE} videos worked on at a time. Stop this one. Being made now: ${active.map((v) => v.title).join("; ")}.`);
 const list = Object.entries(yt.channels ?? {}).sort((a, b) => a[1].at - b[1].at).map(([id]) => id), channel = list[(Number(opt.channel) || 1) - 1] ?? list[0] ?? "c1";
 const id = hit?.id ?? randomBytes(6).toString("hex"), done = pct >= 100;
 await call("PATCH", `${at}/videos/${id}`, {

@@ -10,6 +10,7 @@ import { iconFor } from "../../src/life/rules/icons.ts";
 import { readHealth } from "../../src/life/rules/apple.ts";
 import { weeklyPattern } from "../../src/life/rules/pattern.ts";
 import { DATES, questionFor } from "../../src/life/rules/oxford.ts";
+import { AT_ONCE, videos } from "../../src/life/rules/youtube.ts";
 import type { Tree } from "../../src/life/rules/types.ts";
 
 const list = Array.from({ length: 15 }, (_, i) => ({ id: `h${i}`, name: `Habit ${i}` }));
@@ -98,8 +99,8 @@ test("habits change only on the 1st, except before the year starts and the first
 test("Oxford: only dates that are out are counted, and every one has its page", () => {
   for (const d of DATES) { assert.match(d.link, /^https:\/\/([\w-]+\.)*(ox\.ac\.uk|ucas\.com|esat-tmua\.ac\.uk)\//); assert.ok(d.date ? !d.last : d.last); }
   assert.notEqual(questionFor("2027-01-04"), questionFor("2027-01-11"));
-  assert.equal(run(base, noon, { do: "project", week: D, text: "x", done: false }), "bad");
-  assert.equal(must(run(base, noon, { do: "project", week: "2027-01-04", text: "Read chapter 1", done: false })).oxford!.projects!["2027-01-04"].text, "Read chapter 1");
+  assert.equal(run(base, noon, { do: "now", item: "p1", text: "x", date: "soon" }), "bad");
+  assert.equal(must(run(base, noon, { do: "now", item: "p1", text: "A talk" })).oxford!.now!.p1.text, "A talk");
 });
 
 test("YouTube: only he approves, only what is waiting, and only approved videos can be marked posted", () => {
@@ -112,6 +113,12 @@ test("YouTube: only he approves, only what is waiting, and only approved videos 
   assert.equal(run(v("review"), noon, { do: "approve", video: "nope" }), "bad");
 });
 
+test("only three videos are worked on at once, the furthest along first", () => {
+  const v = (pct: number, at: number) => ({ channel: "c1", title: `T${at}`, at, pct, state: "making" as const });
+  const t = { ...base, youtube: { videos: { a: v(20, 1), b: v(40, 2), c: v(20, 3), d: v(20, 4), e: v(25, 5) } } };
+  assert.deepEqual(videos(t).slice(0, AT_ONCE).map((x) => x.id), ["b", "e", "a"]);
+});
+
 test("sleep from the iPhone: stages don't count twice, lying awake doesn't count", () => {
   const now = londonMs(D, "09:00");
   const w = readHealth({ sleep: "2027-01-04T23:00:00Z | 2027-01-05T07:00:00Z | In Bed\n2027-01-04T23:30:00Z | 2027-01-05T03:00:00Z | Core\n2027-01-05T02:00:00Z | 2027-01-05T06:30:00Z | REM\n2027-01-05T03:00:00Z | 2027-01-05T03:10:00Z | Awake\nrubbish", steps: "8,412 count" }, now);
@@ -120,10 +127,11 @@ test("sleep from the iPhone: stages don't count twice, lying awake doesn't count
 });
 
 test("a pattern is only shown when the days really show it", () => {
-  const days = (good: number, bad: number) => Object.fromEntries(Array.from({ length: 40 }, (_, i) => [addDays("2027-02-01", i), { body: { slept: i % 2 ? 500 : 400, energy: ((i % 2 ? good : bad) + (i % 5 === 0 ? 1 : 0)) as 1 | 2 | 3 } }]));
-  assert.equal(weeklyPattern({ ...base, days: days(2, 1) }, "2027-03-20"), "Your energy is higher after 8 hours of sleep.");
-  assert.equal(weeklyPattern({ ...base, days: days(2, 2) }, "2027-03-20"), null);
-  assert.equal(weeklyPattern({ ...base, days: Object.fromEntries(Object.entries(days(3, 1)).slice(0, 9)) }, "2027-03-20"), null);
+  const ticks = (n: number) => Object.fromEntries(list.slice(0, n).map((h) => [h.id, 1]));
+  const days = (good: number, bad: number) => Object.fromEntries(Array.from({ length: 40 }, (_, i) => [addDays("2027-02-01", i), { submitted: 1, ticks: ticks((i % 2 ? good : bad) + (i % 5 === 0 ? 1 : 0)), body: { slept: i % 2 ? 500 : 400 } }]));
+  assert.equal(weeklyPattern({ ...base, days: days(12, 6) }, "2027-03-20"), "You do more of your habits after 8 hours of sleep.");
+  assert.equal(weeklyPattern({ ...base, days: days(8, 8) }, "2027-03-20"), null);
+  assert.equal(weeklyPattern({ ...base, days: Object.fromEntries(Object.entries(days(12, 4)).slice(0, 9)) }, "2027-03-20"), null);
 });
 
 test("weekends and holidays are rest days", () => {

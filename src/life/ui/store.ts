@@ -91,8 +91,19 @@ export function begin() {
   try { paired = localStorage.getItem(FLAG) === "1"; } catch { /* asked for the code, then */ }
   // No note of it here doesn't mean it isn't paired: only the server knows. The code is asked for if it says no.
   if (!paired) void post("hello", {}).then((r) => (r.ok ? r.json() : null)).then((b: { paired?: boolean } | null) => { if (b?.paired) remember(); else if (b && snap.phase === "lock") set({ phase: "pair" }); }).catch(() => undefined);
-  // A newer version has arrived behind this one: take it now if he hasn't started anything.
-  navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data === "new" && snap.phase !== "open") location.reload(); });
+  // A newer version has arrived behind this one: take it on the lock screen, never while he is in the middle of something.
+  let old = false;
+  const take = () => { if (snap.phase !== "open" && !snap.lock.busy && !document.hidden) location.reload(); else old = true; };
+  navigator.serviceWorker?.addEventListener("message", (e) => {
+    const build = (e.data as { build?: string } | null)?.build;
+    if (e.data !== "new" && (!build || build === process.env.NEXT_PUBLIC_BUILD)) return;
+    // Once for each version, so a page that can't change never goes round in circles.
+    if (build) try { if (sessionStorage.getItem("life:build") === build) return; sessionStorage.setItem("life:build", build); } catch { return; }
+    take();
+  });
+  // The phone keeps the app running for days, so coming back to it has to look for a newer version too.
+  const look = () => { if (document.hidden) return; if (old) take(); else navigator.serviceWorker?.controller?.postMessage("check"); };
+  document.addEventListener("visibilitychange", look);
   navigator.storage?.persist?.().catch(() => undefined);
   const hide = () => document.visibilityState === "hidden" && lock();
   document.addEventListener("visibilitychange", hide);
@@ -100,7 +111,7 @@ export function begin() {
   const back = () => { if (snap.phase === "open") void (pass ? sync() : renew()); };
   window.addEventListener("online", back);
   const every = window.setInterval(() => snap.phase === "open" && (out.length || !document.hidden) && back(), 60_000);
-  return () => { document.removeEventListener("visibilitychange", hide); window.removeEventListener("pagehide", lock); window.removeEventListener("online", back); clearInterval(every); };
+  return () => { document.removeEventListener("visibilitychange", look); document.removeEventListener("visibilitychange", hide); window.removeEventListener("pagehide", lock); window.removeEventListener("online", back); clearInterval(every); };
 }
 
 export async function pairWith(code: string): Promise<"ok" | "code" | "offline"> {

@@ -22,10 +22,8 @@ export type DayBody = {
   /** Minutes asleep the night before. */
   slept?: number;
   steps?: number;
-  /** One tap each, 1 low to 3 good. */
-  sleep?: 1 | 2 | 3;
-  energy?: 1 | 2 | 3;
-  skin?: 1 | 2 | 3;
+  /** Resting heart rate. */
+  heart?: number;
   /** Glasses. */
   water?: number;
   exercise?: Record<string, { what: string; mins: number; at: number }>;
@@ -47,7 +45,10 @@ export type Day = {
 };
 
 /** A mark out of 12. No score means there wasn't enough to go on. He only ever sees the number; `why` is for Claude. */
-export type Rating = { score?: number; why?: string; at: number };
+/** `study` is Claude's guess at the hours he studied, from what he wrote. It never changes the mark. */
+export type Rating = { score?: number; why?: string; at: number; study?: number };
+/** How rested and clear he looks in the day's face photo, out of 10. Never how good-looking. */
+export type Face = { sleep: number; energy: number; skin: number; at: number };
 
 /** The lines a day's to-dos go on. He writes them the night before, usually five or more; ten is the most that fits. */
 export const SLOTS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"] as const;
@@ -68,18 +69,18 @@ export type Settings = {
   targets?: Partial<Record<SubjectId, string>>;
 };
 
-/** An appointment, such as the chiropractor. */
-export type Visit = { title: string; date: DayKey; time?: string };
-
 /** The Oxford tab. Weeks are named by their Monday. */
 export type Read = { title: string; argued?: string; disagree?: string; at: number };
 export type Proof = { kind: string; text: string; date: DayKey };
 export type Oxford = {
-  projects?: Record<DayKey, { text: string; done?: number }>;
+  /** What he is working on now, with a day to count down to if it has one. */
+  now?: Record<string, { text: string; date?: DayKey; at: number }>;
   reads?: Record<string, Read>;
   proof?: Record<string, Proof>;
-  answers?: Record<DayKey, { id: string; secs: number; at: number }>;
+  answers?: Record<DayKey, { id: string; secs: number; at: number; review?: Review }>;
 };
+/** What Claude made of his two minutes, the morning after. */
+export type Review = { score: number; said: string; good: string; better: string; at: number };
 
 /** A video on its way out. Claude moves it along; only he can approve it, and only he posts it. */
 export type Video = {
@@ -107,7 +108,7 @@ export type YouTube = {
 export type Tree = {
   youtube?: YouTube;
   oxford?: Oxford;
-  visits?: Record<string, Visit>;
+  faces?: Record<DayKey, Face>;
   habits?: Record<DayKey, HabitList>;
   days?: Record<DayKey, Day>;
   ratings?: Record<DayKey, Rating>;

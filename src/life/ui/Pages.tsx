@@ -12,6 +12,7 @@ import { Cross, Icon, Tick } from "./bits.tsx";
 import { isQuiet, setQuiet } from "./sound.ts";
 import { Picture } from "./Health.tsx";
 import { act, ask, uid } from "./store.ts";
+import { Channels } from "./YouTube.tsx";
 
 /** Yesterday's mark and nothing else. */
 export const Mark = ({ score, onClose }: { score: number; onClose: () => void }) => <button type="button" className="mark" onClick={onClose}><span>Yesterday</span><b>{score.toFixed(2)}</b><span className="of">out of 12</span></button>;
@@ -36,7 +37,7 @@ export function DayPage({ tree, day, now, onClose }: { tree: Tree; day: DayKey; 
   );
 }
 
-/** Fifteen lines to type in, and a handle to drag each one into its place. */
+/** Ten lines to type in, and a handle to drag each one into its place. */
 export function Setup({ tree, onDone, first }: { tree: Tree; onDone: () => void; first: boolean }) {
   const [rows, setRows] = useState<Habit[]>(() => { const have = latestHabits(tree); return [...have, ...Array.from({ length: MAX_HABITS - have.length }, () => ({ id: uid(), name: "" }))]; });
   const [picking, setPicking] = useState<string | null>(null);
@@ -76,7 +77,7 @@ export function Setup({ tree, onDone, first }: { tree: Tree; onDone: () => void;
 const LOOK_NAMES: [LookChoice, string][] = [["auto", "Follow the sun"], ["sunrise", "Sunrise"], ["day", "Day"], ["sunset", "Sunset"], ["night", "Night"]];
 type Paired = { me: string; devices: { id: string; name: string; seen?: number }[] };
 
-export function Settings({ tree, now, look, setLook, onHabits, onClose, unsent, online }: { tree: Tree; now: number; look: LookChoice; setLook: (l: LookChoice) => void; onHabits: () => void; onClose: () => void; unsent: number; online: boolean }) {
+export function Settings({ tree, now, look, setLook, onHabits, onPhone, onClose, unsent, online }: { tree: Tree; now: number; look: LookChoice; setLook: (l: LookChoice) => void; onHabits: () => void; onPhone: () => void; onClose: () => void; unsent: number; online: boolean }) {
   const [quiet, setQ] = useState(isQuiet);
   const [code, setCode] = useState("");
   const [paired, setPaired] = useState<Paired | null>(null);
@@ -95,6 +96,10 @@ export function Settings({ tree, now, look, setLook, onHabits, onClose, unsent, 
           <button type="button" className="line" onClick={() => { setQuiet(!quiet); setQ(!quiet); }}><span>Tick sounds</span><i className={`k${quiet ? "" : " on"}`}>{!quiet && <Tick />}</i></button>
           <button type="button" className="line" onClick={() => navigator.geolocation?.getCurrentPosition((p) => { act({ do: "place", place: { lat: p.coords.latitude, lon: p.coords.longitude, name: "Here" } }); setNote("The sun now follows where you are."); }, () => setNote("Your phone didn't share where you are."), { maximumAge: 6e5, timeout: 1e4 })}><span>Use the sun where I am</span><em>{tree.settings?.place?.name ?? "Bristol"}</em></button>
         </div>
+        <h2>YouTube</h2>
+        <Channels tree={tree} />
+        <h2>iPhone</h2>
+        <div className="card"><button type="button" className="line" onClick={onPhone}><span>Sleep and steps from your iPhone</span></button></div>
         <h2>Not now</h2>
         <div className="card">
           {ideas.map(([id, n]) => <div key={id} className="line"><span>{n.text}</span><button type="button" className="x" aria-label={`Remove ${n.text}`} onClick={() => act({ do: "not-now", item: id, text: "" })}><Cross /></button></div>)}

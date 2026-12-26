@@ -22,5 +22,7 @@ export function readHealth(body: Record<string, unknown>, now: number): Writes {
   const steps = Math.round(Number(String(body.steps ?? "").replace(/[^\d.]/g, "")));
   const day = isDay(body.day) ? body.day : today;
   if (steps > 0 && steps < 150_000 && okay(day)) writes[`days/${day}/body/steps`] = steps;
+  const heart = Math.round(Number(String(body.heart ?? "").replace(/[^\d.]/g, "")));
+  if (heart >= 30 && heart <= 150 && okay(day)) writes[`days/${day}/body/heart`] = heart;
   return writes;
 }

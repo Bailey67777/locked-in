@@ -17,13 +17,11 @@ export type Op = { id: string; t: number } & (
   | { do: "not-now"; item: string; text: string }
   | { do: "exam"; item: string; title: string; date: DayKey; subject?: SubjectId }
   | { do: "grade"; item: string; label: string; date: DayKey; subject: SubjectId; grade: string; score?: string }
-  | { do: "feel"; day: DayKey; what: "sleep" | "energy" | "skin"; n: 0 | 1 | 2 | 3 }
   | { do: "water"; day: DayKey; n: number }
   | { do: "moved"; day: DayKey; item: string; what: string; mins: number }
-  | { do: "visit"; item: string; title: string; date: DayKey; time?: string }
   | { do: "photo"; day: DayKey; slot: string; photo: PhotoMeta }
-  | { do: "drop"; from: "exams" | "grades" | "visits"; item: string }
-  | { do: "project"; week: DayKey; text: string; done: boolean }
+  | { do: "drop"; from: "exams" | "grades"; item: string }
+  | { do: "now"; item: string; text: string; date?: DayKey }
   | { do: "read"; item: string; title: string; argued: string; disagree: string }
   | { do: "proof"; item: string; kind: string; text: string; date: DayKey }
   | { do: "answer"; week: DayKey; file: string; secs: number }
@@ -138,9 +136,6 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
       if (!ID.test(op.item) || !isDay(op.date) || !isSubject(op.subject) || (op.grade ? !GRADES.includes(op.grade) : !score)) return no("bad");
       return { writes: { [`grades/${op.item}`]: { subject: op.subject, grade: op.grade, date: op.date, label: clean(op.label, 120), ...(score ? { score } : {}), at: t } } };
     }
-    case "feel":
-      if (!isDay(op.day) || !["sleep", "energy", "skin"].includes(op.what) || ![0, 1, 2, 3].includes(op.n)) return no("bad");
-      return isOpen(op.day, t) ? { writes: { [`days/${op.day}/body/${op.what}`]: op.n || null } } : no("closed");
     case "water":
       if (!isDay(op.day) || !Number.isInteger(op.n) || op.n < 0 || op.n > 30) return no("bad");
       return isOpen(op.day, t) ? { writes: { [`days/${op.day}/body/water`]: op.n || null } } : no("closed");
@@ -150,23 +145,18 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
       if (!isOpen(op.day, t)) return no("closed");
       return { writes: { [`days/${op.day}/body/exercise/${op.item}`]: what && op.mins ? { what, mins: op.mins, at: t } : null } };
     }
-    case "visit": {
-      const title = clean(op.title, 120);
-      if (!ID.test(op.item) || !title || !isDay(op.date) || (op.time && !/^\d{2}:\d{2}$/.test(op.time))) return no("bad");
-      return { writes: { [`visits/${op.item}`]: { title, date: op.date, ...(op.time ? { time: op.time } : {}) } } };
-    }
     case "photo": {
       const p = op.photo;
       if (!isDay(op.day) || !/^[a-z0-9-]{1,20}$/.test(op.slot) || !p || !/^[a-z0-9]{8,40}$/.test(p.id) || !(p.w > 0) || !(p.h > 0)) return no("bad");
       return { writes: { [`days/${op.day}/photos/${op.slot}`]: { id: p.id, w: Math.round(p.w), h: Math.round(p.h), at: t } } };
     }
     case "drop":
-      if (!ID.test(op.item) || !["exams", "grades", "visits"].includes(op.from)) return no("bad");
+      if (!ID.test(op.item) || !["exams", "grades"].includes(op.from)) return no("bad");
       return tree[op.from]?.[op.item] ? { writes: { [`${op.from}/${op.item}`]: null } } : NOTHING;
-    case "project": {
-      const text = clean(op.text, 200);
-      if (!isDay(op.week) || mondayOf(op.week) !== op.week) return no("bad");
-      return { writes: { [`oxford/projects/${op.week}`]: text ? { text, ...(op.done ? { done: t } : {}) } : null } };
+    case "now": {
+      const text = clean(op.text, 120);
+      if (!ID.test(op.item) || (op.date && !isDay(op.date))) return no("bad");
+      return { writes: { [`oxford/now/${op.item}`]: text ? { text, ...(op.date ? { date: op.date } : {}), at: tree.oxford?.now?.[op.item]?.at ?? t } : null } };
     }
     case "read": {
       const title = clean(op.title, 200), long = (s: unknown) => (typeof s === "string" ? s.trim().slice(0, 4000) : "");

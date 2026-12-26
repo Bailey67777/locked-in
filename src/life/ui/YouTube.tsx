@@ -1,55 +1,43 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { clock24, dateAt, dateName, longName, weekdayName, type DayKey } from "../rules/days.ts";
-import { PAUSE_AT, channels, dailyViews, totalViews, videos } from "../rules/youtube.ts";
+import type { DayKey } from "../rules/days.ts";
+import { AT_ONCE, channels, dailyViews, totalViews, videos } from "../rules/youtube.ts";
 import type { Tree } from "../rules/types.ts";
+import { Bars } from "./Bars.tsx";
 import { Picture } from "./Health.tsx";
 import { act, ask, lookUp, uid } from "./store.ts";
 
-const HOUR = 3600_000, FEW = 3;
+const HOUR = 3600_000;
 let looked = 0;
 
-export function YouTube({ tree, today, now }: { tree: Tree; today: DayKey; now: number }) {
-  const list = channels(tree), days = dailyViews(tree, today), top = Math.max(1, ...days.map((d) => d.by.reduce((a, b) => a + b, 0)));
-  const [picked, setPicked] = useState<number | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [every, setEvery] = useState(false);
-  const all = videos(tree), waiting = all.filter((v) => v.state === "review" || v.state === "approved"), making = all.filter((v) => v.state === "making"), usage = tree.youtube?.usage;
+export function YouTube({ tree, today }: { tree: Tree; today: DayKey }) {
+  const list = channels(tree), all = videos(tree), waiting = all.filter((v) => v.state === "review" || v.state === "approved"), making = all.filter((v) => v.state === "making").slice(0, AT_ONCE);
   const linked = list.some((c) => c.yt);
   useEffect(() => { if (linked && Date.now() - looked > HOUR) { looked = Date.now(); void lookUp(); } }, [linked]);
-  const shown = picked === null ? null : days[picked];
   return (
     <section className="home">
       <div className="daypick"><h1>YouTube</h1></div>
       <div className="flow roomy">
-        <div className="card views">
-          <p><b>{(shown ? shown.by.reduce((a, b) => a + b, 0) : totalViews(tree)).toLocaleString("en-GB")}</b> {shown ? `new on ${longName(shown.day)}` : "views"}</p>
-          <div className="bars" role="img" aria-label={`New views on each of the last ${days.length} days`} onPointerLeave={() => setPicked(null)}>
-            {days.map((d, i) => { const sum = d.by.reduce((a, b) => a + b, 0); return <span key={d.day} onPointerEnter={() => setPicked(i)} onPointerDown={() => setPicked(i)} className={picked === i ? "on" : ""}>{sum ? d.by.map((n, c) => n > 0 && <i key={c} style={{ height: `${(n / top) * 100}%`, background: list[c].colour }} />) : <i className="none" />}</span>; })}
-          </div>
-          <p className="ends"><span>{dateName(days[0].day)}</span><span>Today</span></p>
-          {list.length > 1 && <p className="who">{list.map((c, i) => <span key={c.id}><i style={{ background: c.colour }} />{c.name}{shown ? ` ${shown.by[i].toLocaleString("en-GB")}` : ""}</span>)}</p>}
-        </div>
+        <Bars days={dailyViews(tree, today)} colours={list.map((c) => c.colour)} names={list.map((c) => c.name)} total={totalViews(tree).toLocaleString("en-GB")} unit="views" label="New views on each of the last 28 days" />
         {waiting.length > 0 && <h2>For you</h2>}
         {waiting.map((v) => <VideoCard key={v.id} v={v} />)}
         {making.length > 0 && <h2>On the way</h2>}
-        {making.length > 0 && <div className="card">
-          {making.slice(0, every ? undefined : FEW).map((v) => <div key={v.id} className="going"><b>{v.title}</b><span>{v.pct ?? 0}%</span><i><i style={{ width: `${v.pct ?? 0}%` }} /></i><small>{v.doing ?? "Making it"}</small></div>)}
-          {making.length > FEW && <button type="button" className="line add" onClick={() => setEvery(!every)}><span>{every ? "Show fewer" : `${making.length - FEW} more`}</span></button>}
-        </div>}
-        <h2>Channels</h2>
-        <div className="card">
-          {list.map((c) => <ChannelRow key={c.id} c={c} />)}
-          {adding ? <form className="line one" onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get("name"); if (typeof v === "string" && v.trim()) act({ do: "channel", item: uid(), name: v }); setAdding(false); }}><input name="name" autoFocus placeholder="Channel name" maxLength={60} aria-label="Channel name" /></form> : <button type="button" className="line add" onClick={() => setAdding(true)}><span>Add a channel</span></button>}
-          <Notify />
-        </div>
-        <h2>Claude this week</h2>
-        <div className="card usage">
-          {usage && usage.resets > now ? <><p><b>{Math.round(usage.pct)}%</b> used, resets {weekdayName(dateAt(usage.resets))} at {clock24(usage.resets)}</p><i><i style={{ width: `${Math.min(100, usage.pct)}%` }} className={usage.pct > PAUSE_AT ? "over" : ""} /></i>{usage.pct > PAUSE_AT && <p>Videos are paused until it resets. Studying comes first.</p>}<small>Updated {dateAt(usage.at) === today ? "today" : dateName(dateAt(usage.at))} at {clock24(usage.at)}</small></> : <small>Nothing yet. Your Mac sends this while you use Claude Code in the terminal.</small>}
-        </div>
+        {making.length > 0 && <div className="card">{making.map((v) => <div key={v.id} className="going"><b>{v.title}</b><span>{v.pct ?? 0}%</span><i><i style={{ width: `${v.pct ?? 0}%` }} /></i><small>{v.doing ?? "Making it"}</small></div>)}</div>}
       </div>
     </section>
+  );
+}
+
+/** In Settings: his channels, and whether his phone tells him about a video. */
+export function Channels({ tree }: { tree: Tree }) {
+  const [adding, setAdding] = useState(false);
+  return (
+    <div className="card">
+      {channels(tree).map((c) => <ChannelRow key={c.id} c={c} />)}
+      {adding ? <form className="line one" onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get("name"); if (typeof v === "string" && v.trim()) act({ do: "channel", item: uid(), name: v }); setAdding(false); }}><input name="name" autoFocus placeholder="Channel name" maxLength={60} aria-label="Channel name" /></form> : <button type="button" className="line add" onClick={() => setAdding(true)}><span>Add a channel</span></button>}
+      <Notify />
+    </div>
   );
 }
 

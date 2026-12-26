@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { dateName, daysBetween, mondayOf, type DayKey } from "../rules/days.ts";
+import { addDays, dateName, daysBetween, mondayOf, type DayKey } from "../rules/days.ts";
 import { CHECKED, DATES, PROOF, TALK_SECS, questionFor, type OxDate } from "../rules/oxford.ts";
-import type { Tree } from "../rules/types.ts";
-import { Cross, Mic, Tick } from "./bits.tsx";
+import type { Review, Tree } from "../rules/types.ts";
+import { Cross, Mic } from "./bits.tsx";
 import { act, links, uid, upload } from "./store.ts";
 
 const away = (n: number) => (n === 0 ? "today" : n === 1 ? "tomorrow" : `${n} days`);
@@ -12,12 +12,12 @@ type View = { is: "dates" } | { is: "read"; id: string } | { is: "reads" } | { i
 
 export function Oxford({ tree, today }: { tree: Tree; today: DayKey }) {
   const [view, setView] = useState<View>(null);
-  const week = mondayOf(today), ox = tree.oxford ?? {}, project = ox.projects?.[week];
+  const week = mondayOf(today), ox = tree.oxford ?? {};
   const deadline = DATES.find((d) => d.title === "Application deadline")!;
   const soon = DATES.filter((d) => d.date && d.date >= today && d !== deadline).slice(0, 2);
   const reads = Object.keys(ox.reads ?? {}).length, proof = Object.keys(ox.proof ?? {}).length;
-  const text = useRef<HTMLInputElement>(null);
-  const save = (done: boolean) => act({ do: "project", week, text: text.current?.value ?? project?.text ?? "", done });
+  const now = Object.entries(ox.now ?? {}).sort((a, b) => (a[1].date ?? "9").localeCompare(b[1].date ?? "9") || a[1].at - b[1].at);
+  const [editing, setEditing] = useState<string | null>(null);
   const back = () => setView(null);
   if (view?.is === "dates") return <Dates today={today} onClose={back} />;
   if (view?.is === "reads") return <Reads tree={tree} onOpen={(id) => setView({ is: "read", id })} onClose={back} />;
@@ -28,17 +28,18 @@ export function Oxford({ tree, today }: { tree: Tree; today: DayKey }) {
       <div className="daypick"><h1>Oxford</h1></div>
       <div className="flow roomy">
         <button type="button" className="card until" onClick={() => setView({ is: "dates" })}><b>{Math.max(0, daysBetween(today, deadline.date!))}</b><span>days until you apply<small>{dateName(deadline.date!)}, {deadline.when}</small></span></button>
-        <div className="card after">
+        <h2>Current projects</h2>
+        <div className="card">
+          {now.map(([id, p]) => editing === id ? <Project key={id} id={id} p={p} onDone={() => setEditing(null)} /> : <button key={id} type="button" className="line test" onClick={() => setEditing(id)}><span><b>{p.text}</b>{p.date && <small>{dateName(p.date)}</small>}</span><em className={p.date ? "" : "ask"}>{p.date ? (p.date < today ? "done?" : away(daysBetween(today, p.date))) : "Set a date"}</em></button>)}
+          {editing === "new" ? <Project id={uid()} onDone={() => setEditing(null)} /> : <button type="button" className="line add" onClick={() => setEditing("new")}><span>Add a project</span></button>}
+        </div>
+        <h2>Answer out loud</h2>
+        <Aloud key={week + (ox.answers?.[week]?.id ?? "")} week={week} answer={ox.answers?.[week]} last={ox.answers?.[addDays(week, -7)]} />
+        <h2>Dates</h2>
+        <div className="card">
           {soon.map((d) => <DateRow key={d.title + d.date} d={d} today={today} />)}
           <button type="button" className="line add" onClick={() => setView({ is: "dates" })}><span>Every date</span></button>
         </div>
-        <h2>This week&apos;s project</h2>
-        <form key={week} className={`card line one${project?.done ? " done" : ""}`} onSubmit={(e) => { e.preventDefault(); text.current?.blur(); }}>
-          <input ref={text} defaultValue={project?.text ?? ""} placeholder="One thing for this week" maxLength={200} aria-label="This week's project" enterKeyHint="done" onBlur={() => (text.current?.value.trim() ?? "") !== (project?.text ?? "") && save(false)} />
-          {project && <button type="button" aria-label={project.done ? "Not done" : "Done"} aria-pressed={Boolean(project.done)} onClick={() => save(!project.done)}><i className="k">{project.done && <Tick />}</i></button>}
-        </form>
-        <h2>Answer out loud</h2>
-        <Aloud key={week + (ox.answers?.[week]?.id ?? "")} week={week} answer={ox.answers?.[week]} />
         <h2>For your application</h2>
         <div className="card">
           <button type="button" className="line" onClick={() => setView({ is: "reads" })}><span>What I&apos;ve read</span><em>{reads || ""}</em></button>
@@ -46,6 +47,18 @@ export function Oxford({ tree, today }: { tree: Tree; today: DayKey }) {
         </div>
       </div>
     </section>
+  );
+}
+
+function Project({ id, p, onDone }: { id: string; p?: { text: string; date?: DayKey }; onDone: () => void }) {
+  const text = useRef<HTMLInputElement>(null), date = useRef<HTMLInputElement>(null);
+  const save = (t: string) => { const d = date.current?.value; act({ do: "now", item: id, text: t, ...(d ? { date: d } : {}) }); onDone(); };
+  return (
+    <form className="form" onSubmit={(e) => { e.preventDefault(); const t = text.current?.value.trim(); if (t) save(t); else text.current?.focus(); }}>
+      <input ref={text} defaultValue={p?.text} autoFocus={!p} placeholder="What are you working on?" maxLength={120} aria-label="Project" />
+      <input ref={date} type="date" defaultValue={p?.date} aria-label="The day it's for" />
+      <div className="two">{p ? <button type="button" className="quiet" onClick={() => save("")}>Finished</button> : <button type="button" className="quiet" onClick={onDone}>Cancel</button>}<button className="btn">Save</button></div>
+    </form>
   );
 }
 
@@ -102,7 +115,9 @@ function ProofPage({ tree, today, onClose }: { tree: Tree; today: DayKey; onClos
 }
 
 /** One question a week, two minutes, kept so he can hear how he sounded. */
-function Aloud({ week, answer }: { week: DayKey; answer?: { id: string; secs: number } }) {
+const Verdict = ({ r }: { r: Review }) => <div className="verdict"><p className="mark10"><b>{r.score}</b>out of 10</p><p><b>Good:</b> {r.good}</p><p><b>Next time:</b> {r.better}</p></div>;
+type Answer = { id: string; secs: number; review?: Review };
+function Aloud({ week, answer, last }: { week: DayKey; answer?: Answer; last?: Answer }) {
   const [secs, setSecs] = useState<number | null>(null);
   const [note, setNote] = useState("");
   const [url, setUrl] = useState("");
@@ -143,6 +158,8 @@ function Aloud({ week, answer }: { week: DayKey; answer?: { id: string; secs: nu
       <p>{questionFor(week)}</p>
       {secs !== null ? <button type="button" className="btn rec" onClick={() => rec.current?.stop()}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} left, tap to stop</button> : url ? <audio src={url} controls autoPlay /> : answer ? <div className="two"><button type="button" className="quiet" onClick={start}>Record again</button><button type="button" className="btn" onClick={play}>Listen back</button></div> : <button type="button" className="btn" onClick={start}><Mic />Answer in 2 minutes</button>}
       {note && <small role="status">{note}</small>}
+      {answer && secs === null && (answer.review ? <Verdict r={answer.review} /> : <small>Claude marks it tonight. Look here in the morning.</small>)}
+      {!answer && last?.review && <><small>Last week&apos;s answer: {questionFor(addDays(week, -7))}</small><Verdict r={last.review} /></>}
     </div>
   );
 }

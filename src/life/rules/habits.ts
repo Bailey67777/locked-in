@@ -1,7 +1,7 @@
 import { START, addDays, dayAt, isOpen, isWeekend, type DayKey } from "./days.ts";
 import type { Day, DayKind, Habit, HabitList, Tree } from "./types.ts";
 
-export const MAX_HABITS = 15;
+export const MAX_HABITS = 10;
 export const MAX_NAME = 60;
 
 const lists = (tree: Tree): HabitList[] => Object.values(tree.habits ?? {}).sort((a, b) => a.from.localeCompare(b.from));

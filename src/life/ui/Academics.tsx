@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { dateName, daysBetween, isDay, type DayKey } from "../rules/days.ts";
+import { addDays, dateName, daysBetween, isDay, type DayKey } from "../rules/days.ts";
 import { GRADES, SUBJECTS, subjectName, type Grade, type SubjectId, type Tree } from "../rules/types.ts";
+import { COLOURS } from "../rules/youtube.ts";
+import { Bars } from "./Bars.tsx";
 import { Cross } from "./bits.tsx";
 import { act, uid } from "./store.ts";
 
@@ -18,6 +20,8 @@ const away = (n: number) => (n === 0 ? "today" : n === 1 ? "tomorrow" : `${n} da
 export function Academics({ tree, today, onSubject }: { tree: Tree; today: DayKey; onSubject: (s: SubjectId) => void }) {
   const [adding, setAdding] = useState(false);
   const exams = Object.entries(tree.exams ?? {}).filter(([, e]) => e.date >= today).sort((a, b) => a[1].date.localeCompare(b[1].date));
+  const studied = Array.from({ length: 14 }, (_, i) => addDays(today, i - 14)).map((day) => ({ day, by: [tree.ratings?.[day]?.study ?? 0] }));
+  const week = studied.slice(-7).reduce((n, d) => n + d.by[0], 0);
   return (
     <section className="home">
       <div className="daypick"><h1>Academics</h1></div>
@@ -39,8 +43,28 @@ export function Academics({ tree, today, onSubject }: { tree: Tree; today: DayKe
             return <button key={id} type="button" className="line test" onClick={() => onSubject(id)}><span><b>{name}</b><small>{last ? last.label || dateName(last.date) : "No marks yet"}</small></span><em>{last?.grade || last?.score || ""}<i className="to">{tree.settings?.targets?.[id] ?? "A*"}</i></em></button>;
           })}
         </div>
+        <h2>Over time</h2>
+        <MarksGraph tree={tree} today={today} />
+        <h2>Studying, by Claude&apos;s guess</h2>
+        <Bars days={studied} colours={[COLOURS[0]]} total={week.toLocaleString("en-GB", { maximumFractionDigits: 1 })} unit="hours this week" label="Claude's guess at hours studied on each of the last 14 days" />
       </div>
     </section>
+  );
+}
+
+/** Every mark as a percentage, a line for each subject. */
+function MarksGraph({ tree, today }: { tree: Tree; today: DayKey }) {
+  const lines = SUBJECTS.map(({ id, name }, i) => ({ id, name, colour: COLOURS[i], points: gradesOf(tree, id).reverse().map((g) => ({ day: g.date, pct: pct(g) })) }));
+  const from = lines.flatMap((l) => l.points.map((p) => p.day)).sort()[0] ?? addDays(today, -28), span = Math.max(7, daysBetween(from, today));
+  const x = (d: DayKey) => 34 + (Math.max(0, daysBetween(from, d)) / span) * 276, y = (p: number) => 10 + ((100 - Math.max(40, p)) / 60) * 112;
+  return (
+    <div className="card graph">
+      <svg viewBox="0 0 320 132" role="img" aria-label="Your marks over time">
+        {[100, 80, 60, 40].map((p) => <g key={p}><line x1="34" x2="312" y1={y(p)} y2={y(p)} /><text x="28" y={y(p) + 4}>{p}</text></g>)}
+        {lines.map((l) => <g key={l.id} style={{ color: l.colour }}>{l.points.length > 1 && <polyline points={l.points.map((p) => `${x(p.day)},${y(p.pct)}`).join(" ")} />}{l.points.map((p, i) => <circle key={i} cx={x(p.day)} cy={y(p.pct)} r="4.500"><title>{`${l.name}, ${dateName(p.day)}: ${p.pct}%`}</title></circle>)}</g>)}
+      </svg>
+      <p className="who">{lines.map((l) => <span key={l.id}><i style={{ background: l.colour }} />{l.name}{l.points.length > 0 && ` ${l.points[l.points.length - 1].pct}%`}</span>)}</p>
+    </div>
   );
 }
 

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { call as db, keepJpeg, space } from "../../scripts/lib.mjs";
 if (!process.env.CLAUDE_API_SECRET?.startsWith("test-")) throw new Error("Only with a test secret.");
 const base = "http://localhost:3190";
 const call = async (path, body, { cookie = "", pass = "", headers = {} } = {}) => { const r = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json", cookie, "x-life": pass, ...headers }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null), cookie: r.headers.get("set-cookie")?.split(";")[0] ?? "", set: r.headers.get("set-cookie") ?? "", cache: r.headers.get("cache-control") }; };
@@ -78,9 +79,9 @@ const rpc = async (method, params, t = token) => { const r = await fetch(`${base
 assert.equal(await rpc("tools/list", {}, "nope"), 404);
 const names = (await rpc("tools/list")).tools.map((t) => t.name);
 for (const n of ["get_day", "get_progress", "rate_day", "add_grade", "set_exam", "save_lesson_notes"]) assert.ok(names.includes(n), n);
-assert.ok(!names.some((n) => /add_todo|photo|plan/.test(n)));
+assert.deepEqual(names.filter((n) => /add_todo|photo|plan/.test(n)), ["get_face_photo"]);
 const tool = async (name, args = {}) => { const r = await rpc("tools/call", { name, arguments: args }); return { text: r.content[0].text, bad: Boolean(r.isError) }; };
-assert.match((await tool("get_day", { date: "2027-03-05" })).text, /## Habits: \d+ of 15[\s\S]*## Journal/);
+assert.match((await tool("get_day", { date: "2027-03-05" })).text, /## Habits: \d+ of 10[\s\S]*## Journal/);
 assert.match((await tool("get_progress", { days: 7 })).text, /# Last 7 days/);
 assert.ok((await tool("rate_day", { score: 13 })).bad);
 assert.ok((await tool("rate_day", { date: "2030-01-01", score: 7 })).bad);
@@ -91,5 +92,25 @@ assert.match((await tool("add_grade", { subject: "physics", grade: "A*", score: 
 assert.match((await tool("save_lesson_notes", { subject: "maths", summary: "Integration by parts." })).text, /Saved/);
 assert.match((await tool("get_day")).text, /Integration by parts/);
 assert.match((await tool("add_not_now", { idea: "A tracker for the tracker" })).text, /Not now/);
-ok("the Claude connector: all six names work, it can't add to-dos or see photos, and tiny marks for empty days are refused");
+// Yesterday's face photo and nothing older, and never the body
+const raw = async (name, args = {}) => (await rpc("tools/call", { name, arguments: args })).content;
+const back = (n) => new Date(Date.now() - 4 * 3600_000 - n * 86_400_000).toISOString().slice(0, 10), y = back(1);
+const jpeg = (x) => Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(200, x)]);
+const [face, body, older, talk] = [await keepJpeg(jpeg(1)), await keepJpeg(jpeg(2)), await keepJpeg(jpeg(3)), await keepJpeg(jpeg(4))];
+await db("PATCH", space("life"), { [`days/${y}/photos`]: { body: { id: body, w: 3, h: 4, at: 1 } }, [`days/${back(2)}/photos`]: { face: { id: older, w: 3, h: 4, at: 1 } }, [`faces/${y}`]: null, "oxford/answers": null });
+assert.deepEqual((await raw("get_face_photo")).map((c) => c.type), ["text"]);
+assert.ok((await tool("rate_face", { sleep: 7, energy: 6, skin: 8 })).bad);
+await db("PATCH", space("life"), { [`days/${y}/photos/face`]: { id: face, w: 3, h: 4, at: 1 } });
+assert.equal((await raw("get_face_photo"))[1].data, jpeg(1).toString("base64"));
+for (const args of [{ date: back(2) }, { id: body }, { slot: "body" }]) assert.ok((await tool("get_face_photo", args)).bad);
+assert.ok((await tool("rate_face", { sleep: 11, energy: 6, skin: 8 })).bad);
+assert.match((await tool("rate_face", { sleep: 7, energy: 6, skin: 8 })).text, /Marked/);
+assert.deepEqual((await raw("get_face_photo")).map((c) => c.type), ["text"]);
+// A picture filed as an answer is not handed over as one
+await db("PATCH", space("life"), { "oxford/answers/2026-12-21": { id: talk, secs: 60, at: 1 } });
+assert.ok((await tool("get_answer")).bad);
+assert.ok((await tool("mark_answer", { week: "2026-01-05", score: 5, said: "x", good: "x", better: "x" })).bad);
+assert.match((await tool("mark_answer", { week: "2026-12-21", score: 5, said: "x", good: "x", better: "x" })).text, /5 out of 10/);
+assert.match((await tool("get_answer")).text, /No answer/);
+ok("the Claude connector: all six names work, it can't add to-dos, of the photos it sees yesterday's face and no other, and tiny marks for empty days are refused");
 console.log("all good");

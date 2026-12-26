@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { dateName, inDays, isDay, longName, type DayKey } from "../rules/days.ts";
+import { addDays, dateName, longName, type DayKey } from "../rules/days.ts";
 import { weeklyPattern } from "../rules/pattern.ts";
 import type { PhotoMeta, Tree } from "../rules/types.ts";
 import { Cross } from "./bits.tsx";
@@ -13,7 +13,6 @@ type SlotId = (typeof SLOTS)[number][0];
 /** The old app took five a day; its front ones line up with these two. */
 const shot = (tree: Tree, day: DayKey, slot: SlotId): PhotoMeta | undefined => { const p = tree.days?.[day]?.photos; return p?.[slot] ?? p?.[`${slot}-front`]; };
 const daysWith = (tree: Tree, slot: SlotId) => Object.keys(tree.days ?? {}).filter((d) => shot(tree, d, slot)).sort();
-const time = (m: number) => `${Math.floor(m / 60)}h ${m % 60}m`;
 
 export function Picture({ id, className, alt }: { id?: string; className?: string; alt: string }) {
   const [got, setGot] = useState<{ id: string; url: string } | null>(null);
@@ -23,14 +22,15 @@ export function Picture({ id, className, alt }: { id?: string; className?: strin
 }
 
 export function Health({ tree, today }: { tree: Tree; today: DayKey }) {
-  const [view, setView] = useState<"camera" | "compare" | "phone" | null>(null);
-  const [adding, setAdding] = useState<"moved" | "visit" | null>(null);
-  const d = tree.days?.[today], b = d?.body ?? {};
-  const visits = Object.entries(tree.visits ?? {}).filter(([, v]) => v.date >= today).sort((x, y) => (x[1].date + (x[1].time ?? "")).localeCompare(y[1].date + (y[1].time ?? "")));
+  const [view, setView] = useState<"camera" | "compare" | null>(null);
+  const [adding, setAdding] = useState(false);
+  const d = tree.days?.[today], b = d?.body ?? {}, before = tree.days?.[addDays(today, -1)]?.body ?? {};
   const found = weeklyPattern(tree, today), water = b.water ?? 0;
+  // The newest ratings there are. They are from the day before, or older if he skipped a photo.
+  const rated = Object.keys(tree.faces ?? {}).filter((k) => k <= today).sort().at(-1), face = rated ? tree.faces?.[rated] : undefined;
+  const slept = b.slept ?? before.slept, heart = b.heart ?? before.heart, steps = b.steps ?? before.steps;
   if (view === "camera") return <Camera tree={tree} today={today} onClose={() => setView(null)} />;
   if (view === "compare") return <Compare tree={tree} onClose={() => setView(null)} />;
-  if (view === "phone") return <FromPhone onClose={() => setView(null)} />;
   return (
     <section className="home">
       <div className="daypick"><h1>Health</h1></div>
@@ -39,23 +39,14 @@ export function Health({ tree, today }: { tree: Tree; today: DayKey }) {
           {SLOTS.map(([id, name]) => { const p = shot(tree, today, id); return <button key={id} type="button" className="card shot" onClick={() => setView("camera")} aria-label={p ? `${name}, taken today` : `Take today's ${name.toLowerCase()} photo`}>{p ? <Picture id={p.id} alt={`${name} today`} /> : <Outline slot={id} />}<b>{name}</b></button>; })}
         </div>
         {daysWith(tree, "face").length + daysWith(tree, "body").length > 1 && <button type="button" className="quiet" onClick={() => setView("compare")}>Compare two days</button>}
-        <h2>How is it today?</h2>
-        <div className="card">
-          {(["sleep", "energy", "skin"] as const).map((w) => (
-            <div key={w} className="line feel"><span>{w[0].toUpperCase() + w.slice(1)}</span><div role="group" aria-label={w}>{([1, 2, 3] as const).map((n) => <button key={n} type="button" aria-pressed={b[w] === n} className={b[w] === n ? "on" : ""} onClick={() => act({ do: "feel", day: today, what: w, n: b[w] === n ? 0 : n })}>{["Low", "Okay", "Good"][n - 1]}</button>)}</div></div>
-          ))}
-        </div>
+        <h2>{rated ? `From ${rated === addDays(today, -1) ? "yesterday" : dateName(rated)}'s photo` : "From your face photo, each morning"}</h2>
+        <div className="card nums">{(["sleep", "energy", "skin"] as const).map((k) => <div key={k}><b>{face?.[k] ?? "–"}{face && <small>/10</small>}</b><span>{k[0].toUpperCase() + k.slice(1)}</span></div>)}</div>
+        <div className="card nums after"><div><b>{steps ? steps.toLocaleString("en-GB") : "–"}</b><span>Steps</span></div><div><b>{slept ? <>{Math.floor(slept / 60)}<small>h </small>{slept % 60}<small>m</small></> : "–"}</b><span>Sleep</span></div><div><b>{heart ?? "–"}{heart ? <small> bpm</small> : ""}</b><span>Heart rate</span></div></div>
         <h2>Today</h2>
         <div className="card">
           <div className="line feel"><span>Water</span><div className="count2"><button type="button" aria-label="One glass less" disabled={!water} onClick={() => act({ do: "water", day: today, n: water - 1 })}>−</button><b>{water}</b><button type="button" aria-label="One glass more" onClick={() => act({ do: "water", day: today, n: water + 1 })}>+</button></div></div>
           {Object.entries(b.exercise ?? {}).map(([id, e]) => <div key={id} className="line"><span>{e.what}</span><em>{e.mins} min</em><button type="button" className="x" aria-label={`Remove ${e.what}`} onClick={() => act({ do: "moved", day: today, item: id, what: "", mins: 0 })}><Cross /></button></div>)}
-          {adding === "moved" ? <Moved today={today} onDone={() => setAdding(null)} /> : <button type="button" className="line add" onClick={() => setAdding("moved")}><span>Add exercise</span></button>}
-          {b.slept || b.steps ? <button type="button" className="line" onClick={() => setView("phone")}><span>From your iPhone</span><em>{[b.slept && `${time(b.slept)} asleep`, b.steps && `${b.steps.toLocaleString("en-GB")} steps`].filter(Boolean).join(", ")}</em></button> : <button type="button" className="line add" onClick={() => setView("phone")}><span>Get sleep and steps from your iPhone</span></button>}
-        </div>
-        <h2>Appointments</h2>
-        <div className="card">
-          {visits.map(([id, v]) => <div key={id} className="line test"><span><b>{v.title}</b><small>{dateName(v.date)}{v.time ? `, ${v.time}` : ""}</small></span><em>{inDays(today, v.date).replace(/^in /, "")}</em><button type="button" className="x" aria-label={`Remove ${v.title}`} onClick={() => { if (window.confirm(`Remove ${v.title}?`)) act({ do: "drop", from: "visits", item: id }); }}><Cross /></button></div>)}
-          {adding === "visit" ? <NewVisit today={today} onDone={() => setAdding(null)} /> : <button type="button" className="line add" onClick={() => setAdding("visit")}><span>Add an appointment</span></button>}
+          {adding ? <Moved today={today} onDone={() => setAdding(false)} /> : <button type="button" className="line add" onClick={() => setAdding(true)}><span>Add exercise</span></button>}
         </div>
         {found && <p className="found">{found}</p>}
       </div>
@@ -71,19 +62,6 @@ function Moved({ today, onDone }: { today: DayKey; onDone: () => void }) {
     <form className="form" onSubmit={(e) => { e.preventDefault(); const v = what.current?.value.trim(); if (!v) return what.current?.focus(); act({ do: "moved", day: today, item: uid(), what: v, mins }); onDone(); }}>
       <input ref={what} placeholder="Squash, gym, run" maxLength={60} aria-label="What you did" />
       <div className="chips">{[15, 30, 45, 60, 90].map((m) => <button key={m} type="button" className={mins === m ? "on" : ""} onClick={() => setMins(m)}>{m} min</button>)}</div>
-      <div className="two"><button type="button" className="quiet" onClick={onDone}>Cancel</button><button className="btn">Add</button></div>
-    </form>
-  );
-}
-function NewVisit({ today, onDone }: { today: DayKey; onDone: () => void }) {
-  const title = useRef<HTMLInputElement>(null), date = useRef<HTMLInputElement>(null), at = useRef<HTMLInputElement>(null);
-  const [note, setNote] = useState("");
-  useEffect(() => title.current?.focus(), []);
-  return (
-    <form className="form" onSubmit={(e) => { e.preventDefault(); const day = date.current?.value ?? ""; if (!title.current?.value.trim() || !isDay(day)) return setNote("It needs a name and a date."); act({ do: "visit", item: uid(), title: title.current.value, date: day, ...(at.current?.value ? { time: at.current.value } : {}) }); onDone(); }}>
-      <input ref={title} placeholder="Chiropractor" maxLength={120} aria-label="Who with" />
-      <div className="two"><input ref={date} type="date" min={today} aria-label="Date" /><input ref={at} type="time" aria-label="Time" /></div>
-      {note && <p className="say" role="status">{note}</p>}
       <div className="two"><button type="button" className="quiet" onClick={onDone}>Cancel</button><button className="btn">Add</button></div>
     </form>
   );
@@ -164,7 +142,7 @@ function Compare({ tree, onClose }: { tree: Tree; onClose: () => void }) {
 }
 
 /** How to build the iPhone Shortcut, with the two things it needs ready to copy, and the old app's photos. */
-function FromPhone({ onClose }: { onClose: () => void }) {
+export function FromPhone({ onClose }: { onClose: () => void }) {
   const [key, setKey] = useState("");
   const [note, setNote] = useState("");
   const code = useRef<HTMLInputElement>(null);

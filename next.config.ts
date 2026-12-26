@@ -6,6 +6,8 @@ const csp = ["default-src 'self'", `script-src 'self' 'unsafe-inline'${dev ? " '
 const nextConfig: NextConfig = {
   devIndicators: false,
   poweredByHeader: false,
+  // Which version this is, so the phone can tell when it is showing an old one.
+  env: { NEXT_PUBLIC_BUILD: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || "local" },
   // On his Mac a build shares the machine with other work: two helpers, not eleven.
   ...(process.env.VERCEL ? {} : { experimental: { cpus: 2 } }),
   async headers() {

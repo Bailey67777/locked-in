@@ -8,7 +8,7 @@ import { morningScore } from "../rules/rate.ts";
 import { BRISTOL, type Place, type SubjectId } from "../rules/types.ts";
 import { Academics, SubjectPage } from "./Academics.tsx";
 import { Habits, Submit } from "./Habits.tsx";
-import { Health } from "./Health.tsx";
+import { FromPhone, Health } from "./Health.tsx";
 import { LockScreen, PairScreen } from "./Lock.tsx";
 import { Oxford } from "./Oxford.tsx";
 import { DayPage, Mark, Settings, Setup } from "./Pages.tsx";
@@ -58,7 +58,7 @@ export default function Life() {
   );
 }
 
-type Over = { is: "day"; day: DayKey } | { is: "submit"; day: DayKey } | { is: "subject"; subject: SubjectId } | { is: "settings" } | { is: "habits" } | null;
+type Over = { is: "day"; day: DayKey } | { is: "submit"; day: DayKey } | { is: "subject"; subject: SubjectId } | { is: "settings" } | { is: "phone" } | { is: "habits" } | null;
 
 function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree: ReturnType<typeof getSnap>["tree"]; unsent: number; online: boolean; look: LookChoice; setLook: (l: LookChoice) => void }) {
   const today = dayAt(now);
@@ -79,11 +79,12 @@ function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree:
   if (step === "year") return <Year tree={tree} today={today} now={now} onClose={() => setStep("in")} onDay={(day) => setOver({ is: "day", day })} />;
   if (over?.is === "submit") return <Submit tree={tree} day={over.day} onClose={close} />;
   if (over?.is === "subject") return <SubjectPage tree={tree} subject={over.subject} today={today} onClose={close} />;
-  if (over?.is === "settings") return <Settings tree={tree} now={now} look={look} setLook={setLook} onHabits={() => setOver({ is: "habits" })} onClose={close} unsent={unsent} online={online} />;
+  if (over?.is === "phone") return <FromPhone onClose={() => setOver({ is: "settings" })} />;
+  if (over?.is === "settings") return <Settings tree={tree} now={now} look={look} setLook={setLook} onHabits={() => setOver({ is: "habits" })} onPhone={() => setOver({ is: "phone" })} onClose={close} unsent={unsent} online={online} />;
   if (!latestHabits(tree).length || over?.is === "habits") return <Setup tree={tree} first={!latestHabits(tree).length} onDone={close} />;
   return (
     <div className="app">
-      {tab === "Habits" ? <Habits tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} onSubmit={(day) => setOver({ is: "submit", day })} /> : tab === "Academics" ? <Academics tree={tree} today={today} onSubject={(subject) => setOver({ is: "subject", subject })} /> : tab === "Health" ? <Health tree={tree} today={today} /> : tab === "Oxford" ? <Oxford tree={tree} today={today} /> : <YouTube tree={tree} today={today} now={now} />}
+      {tab === "Habits" ? <Habits tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} onSubmit={(day) => setOver({ is: "submit", day })} /> : tab === "Academics" ? <Academics tree={tree} today={today} onSubject={(subject) => setOver({ is: "subject", subject })} /> : tab === "Health" ? <Health tree={tree} today={today} /> : tab === "Oxford" ? <Oxford tree={tree} today={today} /> : <YouTube tree={tree} today={today} />}
       <nav>{TABS.map((t) => <button key={t} type="button" className={t === tab ? "on" : ""} aria-current={t === tab ? "page" : undefined} onClick={(e) => go(t, e.timeStamp)}>{t}</button>)}</nav>
     </div>
   );
