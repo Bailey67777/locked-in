@@ -53,8 +53,12 @@ Never against the real space. `CLAUDE_API_SECRET=test-<random> LIFE_LOCAL=1 npx 
 
 - **No bar at the bottom.** He swipes between the five tabs (arrow keys on the Mac). Settings: tap the word Oxford three times. It opens a short menu, and adding tests lives there.
 - **Nothing scrolls**: every tab fits one screen. Check `scrollHeight` when changing one. An iPhone always shows the time and battery over a Home Screen app; there is no way to hide them.
-- Morning rundown: the mark, and that day's sleep, energy and skin. The Health tab shows their all-time averages.
-- Sleep, energy and skin are worked out in `rules/face.ts` from signs Claude counts (0 to 3) in the photo, plus the hours slept when known. Claude never picks the number.
+- Opening it: the morning (first time each day), the calendar, the **kill list** (today's to-dos, skipped when they are all done), then the tabs.
+- The morning: the mark **out of 10**, then face, body and posture, then weather (Open-Meteo, asked by the server with a rough place), sun, and the next two tests or projects.
+- Face and posture are worked out in `rules/face.ts` from signs Claude counts (0 to 3) in yesterday's photos; Claude never picks the number. Body is **not** judged from a photo: it is lifting, mobility, water, food, sleep and steps. His spec says never to score his looks.
+- To-dos count as much as habits in the colour, the rings and the count (`progressOn`).
+- Health: all-time average sleep, stress and steps. WHOOP's API gives sleep and `step_count` but no stress, so stress has nothing feeding it yet.
+- Oxford: one question after another. The next one comes once the last is marked. Pressing record shows that feedback first; "Done reading" starts the recording.
 - Lifting (`rules/gym.ts`, `ui/Gym.tsx`): routines, one exercise on the screen at a time, stats after. A lift in progress opens straight after the passcode. No water, no typing in exercise.
 - Study graph: Claude's guess, with an hour on a school day counting for 2.35 (`SCHOOL_HOUR`).
 - Oxford: just the number of days (tap it for the official dates), projects, and the question. The reading log and proof list are gone.

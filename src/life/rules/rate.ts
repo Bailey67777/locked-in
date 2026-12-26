@@ -1,6 +1,5 @@
 import { addDays, type DayKey } from "./days.ts";
 import { habitsOn, isLogged, isTicked, kindOf, progressOn } from "./habits.ts";
-import { todosOn } from "./ops.ts";
 import type { Tree } from "./types.ts";
 
 /** Too little was put in to say anything fair about the day. */
@@ -12,21 +11,19 @@ export function isThin(tree: Tree, day: DayKey): boolean {
 }
 
 /**
- * The app's own mark, for mornings Claude hasn't given one. An ordinary day lands around 6 or 7 and above 9.5 is rare.
+ * The app's own mark, for mornings Claude hasn't given one. Out of 10: an ordinary day lands around 5 or 6 and above 8.5 is rare.
  * Only counts what he actually put in: a tab he didn't use that day never pulls the mark down.
  */
 export function roughScore(tree: Tree, day: DayKey, at: number): number | null {
   if (isThin(tree, day)) return null;
   const p = progressOn(tree, day, at);
   const d = tree.days?.[day];
-  const parts: [number, number][] = [[6, p.total ? p.done / p.total : 0], [2, p.topDone ? 1 : 0]];
-  const todos = todosOn(tree, day);
-  if (todos.length) parts.push([1, todos.filter((t) => t.done).length / todos.length]);
+  const parts: [number, number][] = [[7, p.total ? p.done / p.total : 0], [2, p.topDone ? 1 : 0]];
   if (d?.body?.slept) parts.push([1, Math.max(0, Math.min(1, (d.body.slept - 300) / 180))]);
   if (Object.keys(d?.body?.exercise ?? {}).length) parts.push([0.5, 1]);
   const weight = parts.reduce((a, [w]) => a + w, 0);
   const f = parts.reduce((a, [w, v]) => a + w * v, 0) / weight;
-  return Math.round(12 * f ** 1.6 * 100) / 100;
+  return Math.round(10 * f ** 1.6 * 100) / 100;
 }
 
 /** He finds an hour on a school day as much work as this many on a day off, so that is what it counts for. */

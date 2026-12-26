@@ -9,9 +9,9 @@ import { morningScore, studyCounted } from "../../src/life/rules/rate.ts";
 import { iconFor } from "../../src/life/rules/icons.ts";
 import { readHealth } from "../../src/life/rules/apple.ts";
 import { weeklyPattern } from "../../src/life/rules/pattern.ts";
-import { DATES, questionFor } from "../../src/life/rules/oxford.ts";
+import { DATES, questionNow, questionOf } from "../../src/life/rules/oxford.ts";
 import { AT_ONCE, videos } from "../../src/life/rules/youtube.ts";
-import { faceAverage, faceMarks } from "../../src/life/rules/face.ts";
+import { bodyMark, faceMark, postureMark, threeFor } from "../../src/life/rules/face.ts";
 import { doneLifts, lastSets, liveLift, newBests, volume } from "../../src/life/rules/gym.ts";
 import type { Tree } from "../../src/life/rules/types.ts";
 
@@ -100,7 +100,11 @@ test("habits change only on the 1st, except before the year starts and the first
 
 test("Oxford: only dates that are out are counted, and every one has its page", () => {
   for (const d of DATES) { assert.match(d.link, /^https:\/\/([\w-]+\.)*(ox\.ac\.uk|ucas\.com|esat-tmua\.ac\.uk)\//); assert.ok(d.date ? !d.last : d.last); }
-  assert.notEqual(questionFor("2027-01-04"), questionFor("2027-01-11"));
+  const said = (q: number, at: number, marked: boolean) => ({ id: "a".repeat(24), secs: 60, at, q, ...(marked ? { review: { score: 6, said: "x", good: "x", better: "x", at } } : {}) });
+  assert.equal(questionNow(base), 0);
+  assert.equal(questionNow({ ...base, oxford: { answers: { "2027-01-04": said(3, 1, false) } } }), 3, "the same one until it is marked");
+  assert.equal(questionNow({ ...base, oxford: { answers: { "2027-01-04": said(3, 1, true) } } }), 4, "then the next");
+  assert.notEqual(questionOf(3), questionOf(4));
   assert.equal(run(base, noon, { do: "now", item: "p1", text: "x", date: "soon" }), "bad");
   assert.equal(must(run(base, noon, { do: "now", item: "p1", text: "A talk" })).oxford!.now!.p1.text, "A talk");
 });
@@ -121,13 +125,24 @@ test("only three videos are worked on at once, the furthest along first", () => 
   assert.deepEqual(videos(t).slice(0, AT_ONCE).map((x) => x.id), ["b", "e", "a"]);
 });
 
-test("sleep, energy and skin come from the signs, and hours slept count for most when they are known", () => {
-  const fresh = { eyelids: 0, red_eyes: 0, puffy_eyes: 0, dark_circles: 0, pale: 0, mouth_down: 0, spots: 0, redness: 0 }, rough = { eyelids: 3, red_eyes: 2, puffy_eyes: 2, dark_circles: 3, pale: 2, mouth_down: 2, spots: 3, redness: 2 };
-  assert.deepEqual(faceMarks(fresh), { sleep: 10, energy: 10, skin: 10 });
-  assert.deepEqual(faceMarks(rough), { sleep: 2.5, energy: 3, skin: 2.5 });
-  assert.ok(faceMarks(fresh, 300).sleep! < 6.5, "five hours is not a good night, however fresh he looks");
-  assert.deepEqual(faceMarks({ eyelids: 1, spots: 1 }), { skin: 8.5 }, "too few signs say nothing");
-  assert.deepEqual(faceAverage({ ...base, faces: { "2027-01-01": { sleep: 6, at: 1 }, "2027-01-02": { sleep: 8, skin: 7, at: 1 } } }, D), { sleep: 7, skin: 7 });
+test("face, body and posture: worked out from signs and from the day, never from looks", () => {
+  assert.equal(faceMark({ eyelids: 0, red_eyes: 0, puffy_eyes: 0, dark_circles: 0, pale: 0, mouth_down: 0, spots: 0, redness: 0 }), 10);
+  assert.equal(faceMark({ eyelids: 3, red_eyes: 2, puffy_eyes: 2, dark_circles: 3, pale: 2, mouth_down: 2, spots: 3, redness: 2 }), 2.8);
+  assert.equal(faceMark({ eyelids: 1, pale: 1 }), undefined, "too few signs say nothing");
+  assert.equal(postureMark({ head_tilt: 1, shoulders_uneven: 1, shoulders_rounded: 2, leaning: 0 }), 7);
+  const own = [{ id: "a", name: "No Gooning" }, { id: "b", name: "Gym Schedule" }, { id: "c", name: "15 Minutes Mobility" }, { id: "d", name: "1 Gallon Water" }, { id: "e", name: "1 Goy Max" }];
+  const t = (ticks: Record<string, number>, body = {}) => ({ ...base, habits: { "2027-01-01": { from: "2027-01-01", at: 1, list: own } }, days: { [D]: { ticks, body } } });
+  assert.deepEqual([bodyMark(t({ b: 1, c: 1, d: 1, e: 1 }), D), bodyMark(t({ a: 1 }), D), bodyMark(t({}), D)], [10, 1, undefined]);
+  assert.ok(bodyMark(t({ b: 1, c: 1, d: 1, e: 1 }, { slept: 300 }), D)! < 9);
+  assert.equal(threeFor({ ...t({ b: 1 }), faces: { [D]: { face: 7, at: 1 } } }, addDays(D, 1)).face, 7);
+});
+
+test("to-dos count towards the day as much as habits", () => {
+  const t = must(run(must(run(base, noon, { do: "todo", day: D, slot: "a", text: "Haircut" })), noon, { do: "todo-tick", day: D, slot: "a", on: true })), p = progressOn(t, D, noon);
+  assert.deepEqual([p.done, p.total, p.logged], [1, list.length + 1, true]);
+  let all = must(run(base, noon, { do: "todo", day: D, slot: "a", text: "Haircut" }));
+  for (const h of list) all = must(run(all, noon, { do: "tick", day: D, habit: h.id, on: true }));
+  assert.equal(progressOn(all, D, noon).step, 4, "every habit but a to-do left is not a perfect day");
 });
 
 test("lifting: starts from last time, keeps only sets he did, and knows a new best", () => {

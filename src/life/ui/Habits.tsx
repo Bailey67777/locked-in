@@ -54,7 +54,7 @@ export function Habits({ tree, today, now, onDay, onSubmit }: { tree: Tree; toda
         ))}
       </div>
       {todos.length > 0 && (
-          <div className="card" role="group" aria-label="To do" style={{ flexGrow: todos.length }}>{todos.map((t) => <Row key={t.slot} on={Boolean(t.done)} label={t.text} change={(on) => { act({ do: "todo-tick", day, slot: t.slot, on }); if (on) chime(3); }} />)}</div>
+          <div className="card" role="group" aria-label="To do" style={{ flexGrow: todos.length }}>{todos.map((t) => <Row key={t.slot} on={Boolean(t.done)} label={t.text} change={(on) => { act({ do: "todo-tick", day, slot: t.slot, on }); if (on) chime(p.done + 1, p.done + 1 === p.total); }} />)}</div>
       )}
       </div>
     </section>

@@ -1,4 +1,4 @@
-import { addDays, dayAt, isDay, isOpen, mondayOf, type DayKey } from "./days.ts";
+import { addDays, dayAt, isDay, isOpen, type DayKey } from "./days.ts";
 import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn } from "./habits.ts";
 import { MAX_MOVES, MAX_SETS, minutes, setsDone } from "./gym.ts";
 import { GRADES, SLOTS, isSubject, type DayKind, type Habit, type Lift, type PhotoMeta, type Place, type Slot, type SubjectId, type Todo, type Tree, type Writes } from "./types.ts";
@@ -22,7 +22,7 @@ export type Op = { id: string; t: number } & (
   | { do: "photo"; day: DayKey; slot: string; photo: PhotoMeta }
   | { do: "drop"; from: "exams" | "grades"; item: string }
   | { do: "now"; item: string; text: string; date?: DayKey }
-  | { do: "answer"; week: DayKey; file: string; secs: number }
+  | { do: "answer"; day: DayKey; q: number; file: string; secs: number }
   | { do: "channel"; item: string; name: string }
   | { do: "approve"; video: string }
   | { do: "change"; video: string; text: string }
@@ -167,8 +167,8 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
       return { writes: { [`oxford/now/${op.item}`]: text ? { text, ...(op.date ? { date: op.date } : {}), at: tree.oxford?.now?.[op.item]?.at ?? t } : null } };
     }
     case "answer":
-      if (!isDay(op.week) || mondayOf(op.week) !== op.week || !/^[a-f0-9]{24}$/.test(op.file) || !(op.secs > 0 && op.secs <= 130)) return no("bad");
-      return { writes: { [`oxford/answers/${op.week}`]: { id: op.file, secs: Math.round(op.secs), at: t } } };
+      if (!isDay(op.day) || op.day > dayAt(t) || !Number.isInteger(op.q) || op.q < 0 || op.q > 9999 || !/^[a-f0-9]{24}$/.test(op.file) || !(op.secs > 0 && op.secs <= 130)) return no("bad");
+      return { writes: { [`oxford/answers/${op.day}`]: { id: op.file, secs: Math.round(op.secs), q: op.q, at: t } } };
     case "channel": {
       const name = clean(op.name, 60);
       if (!ID.test(op.item) || !name) return no("bad");

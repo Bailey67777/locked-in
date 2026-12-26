@@ -1,4 +1,5 @@
 import type { DayKey } from "./days.ts";
+import type { Tree } from "./types.ts";
 
 /**
  * Applying for Economics and Management in autumn 2027, to start in 2028. Every date is from the page it links to,
@@ -22,7 +23,7 @@ export const DATES: OxDate[] = [
   { title: "Decision day", last: "12 January 2027", link: "https://www.st-hildas.ox.ac.uk/current-applicant-information-2026-7" },
 ];
 
-/** To answer out loud. They have no right answer: the point is to think where someone can hear it. */
+/** To answer out loud, one after another. They have no right answer: the point is to think where someone can hear it. */
 const QUESTIONS = [
   "Should a football club charge as much as fans will pay?",
   "Why do supermarkets sell milk so cheaply?",
@@ -50,7 +51,38 @@ const QUESTIONS = [
   "Why is water cheap and a diamond expensive?",
   "How would you stop overfishing without a police force?",
   "Is it better to give poor people money or things?",
+  "Why is it hard to get a taxi when it rains?",
+  "Should a business ever lie to the people it is negotiating with?",
+  "What is a brand worth if the product is the same?",
+  "Would you pay more tax to live in a more equal country?",
+  "Why do most new restaurants close?",
+  "Is a fall in prices good news?",
+  "How would you get people to eat less sugar?",
+  "Why do big companies buy small ones instead of copying them?",
+  "Should you be allowed to sell one of your kidneys?",
+  "If a shop doubled its prices, how would you guess what happens next?",
+  "Is it fair that a footballer earns more than a nurse?",
+  "What does a manager do that the team could not do alone?",
+  "Why do some countries stay poor for a very long time?",
+  "Would you hire the cleverest person or the hardest worker?",
+  "Should a country buy its food from abroad if that is cheaper?",
+  "Why do people buy lottery tickets?",
+  "How could you tell whether an advert worked?",
+  "Is it better to be first with an idea, or second?",
+  "Who gains and who loses when the minimum wage goes up?",
+  "Why do airlines charge two people in the same row different prices?",
+  "Does it matter who owns a company?",
+  "How would you decide what a new hospital is worth?",
+  "What would happen if nobody had to work?",
+  "When is it a good idea to give something away for free?",
 ];
-/** One a week, by the Monday it starts on. */
-export const questionFor = (monday: DayKey) => QUESTIONS[(((Math.round(Date.parse(monday) / 604_800_000) % QUESTIONS.length) + QUESTIONS.length) % QUESTIONS.length)];
+type Said = NonNullable<NonNullable<Tree["oxford"]>["answers"]>[DayKey] & { day: DayKey };
+/** The first answers went by the week, so theirs is worked out from the date. */
+const which = (a: Said) => a.q ?? Math.round(Date.parse(a.day) / 604_800_000) % 26;
+export const questionOf = (q: number) => QUESTIONS[q % QUESTIONS.length];
+export const lastAnswer = (tree: Tree): Said | undefined => Object.entries(tree.oxford?.answers ?? {}).map(([day, a]) => ({ day, ...a })).sort((a, b) => a.at - b.at).at(-1);
+/** The same question until his answer to it has been marked, and then the next one. */
+export function questionNow(tree: Tree): number { const a = lastAnswer(tree); return a ? which(a) + (a.review ? 1 : 0) : 0; }
+/** Under this it was a slip of the thumb, not an answer. */
+export const SHORT = 15;
 export const TALK_SECS = 120;

@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import { dateName, longName, dayAt, isOpen, type DayKey } from "../rules/days.ts";
 import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn, isTicked, latestHabits, nextChange, progressOn } from "../rules/habits.ts";
 import { ICON_IDS, iconFor } from "../rules/icons.ts";
-import type { Marks } from "../rules/face.ts";
 import type { LookChoice } from "../rules/look.ts";
 import { todosOn } from "../rules/ops.ts";
 import { isThin } from "../rules/rate.ts";
@@ -15,15 +14,6 @@ import { isQuiet, setQuiet } from "./sound.ts";
 import { Picture } from "./Health.tsx";
 import { act, ask, uid } from "./store.ts";
 import { Channels } from "./YouTube.tsx";
-
-/** The morning rundown: yesterday's mark, and sleep, energy and skin when there was a photo. Numbers only. */
-export const Mark = ({ score, face, onClose }: { score: number | null; face: Marks | null; onClose: () => void }) => (
-  <button type="button" className="mark" onClick={onClose}>
-    <span>Yesterday</span>
-    {score !== null && <><b>{score.toFixed(2)}</b><span className="of">out of 12</span></>}
-    {face && <span className="three">{(["sleep", "energy", "skin"] as const).map((k) => face[k] !== undefined && <span key={k}><b>{face[k]}</b>{k[0].toUpperCase() + k.slice(1)}</span>)}</span>}
-  </button>
-);
 
 export function DayPage({ tree, day, now, onClose }: { tree: Tree; day: DayKey; now: number; onClose: () => void }) {
   const d = tree.days?.[day], p = progressOn(tree, day, now), r = tree.ratings?.[day], todos = todosOn(tree, day);

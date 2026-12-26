@@ -3,19 +3,19 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { addDays, clock24, dateName, dayAt, inDays, isDay, isOpen, longName, type DayKey } from "../rules/days.ts";
 import { habitsOn, isTicked, kindOf, progressOn } from "../rules/habits.ts";
 import { todosOn } from "../rules/ops.ts";
-import { SIGNS, faceMarks, type Signs } from "../rules/face.ts";
+import { FACE_SIGNS, POSTURE_SIGNS, faceMark, postureMark, type Signs } from "../rules/face.ts";
 import { isThin } from "../rules/rate.ts";
 import { GRADES, SUBJECTS, isSubject, subjectName, type SubjectId, type Tree, type Writes } from "../rules/types.ts";
 import { secret } from "./db";
-import { questionFor } from "../rules/oxford.ts";
+import { SHORT, lastAnswer, questionNow, questionOf } from "../rules/oxford.ts";
 import { readFile } from "./files";
 import { load, write } from "./store";
 
 /**
  * What Claude can see and do from claude.ai, through the link he already added there. The address and the names of the
  * tools are the ones the old app had, so his chats keep working. It can read his journal (he wants it in the mark for
- * the day). Of his photos it can open one: the face photo from the day that has just finished, because he asked for sleep,
- * energy and skin to be marked from it (26 December 2026). Older ones and every body photo stay out of reach, on purpose.
+ * the day). Of his photos it can open two, both from the day that has just finished: the face one, and the standing one for
+ * his posture, because he asked for both to be marked (26 December 2026). Older ones stay out of reach, on purpose.
  */
 export const safeEqual = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 
@@ -34,10 +34,10 @@ export const INSTRUCTIONS = [
   "What he says is dictated, so read past transcription slips.",
   "When a subject has been worked through, call save_lesson_notes once for that subject.",
   "Never write to-dos for him, anywhere: he picks his own the night before.",
-  "Never comment on his face, body or looks. The one thing he asked for is the morning marks for sleep, energy and skin (get_face_photo, rate_face), and those stay numbers.",
-  "Only open his face photo or his recorded answer when running as his morning task, or when he asks.",
+  "Never comment on his face, body or looks. The one thing he asked for is the morning numbers for his face and posture, counted from signs, and those stay numbers.",
+  "Only open his photos or his recorded answer when running as his morning task, or when he asks.",
   "If he asks for something to be built or added that isn't in the app, put it on his Not now list with add_not_now.",
-  "When asked to rate a day (or when running as his morning routine), read get_day for the day just gone and get_progress for your earlier marks, then call rate_day once with a number out of 12 to two decimal places.",
+  "When asked to rate a day (or when running as his morning routine), read get_day for the day just gone and get_progress for your earlier marks, then call rate_day once with a number out of 10 to two decimal places.",
   'Dates are YYYY-MM-DD and "today" is the day in London, which turns at four in the morning.',
 ].join(" ");
 
@@ -52,6 +52,7 @@ const tool = (name: string, title: string, description: string, properties: Reco
   annotations: { title, readOnlyHint: Boolean(hints.read), destructiveHint: false, idempotentHint: Boolean(hints.read || hints.again), openWorldHint: false },
 });
 
+const signs = (all: Record<string, string>) => Object.fromEntries(Object.entries(all).map(([k, d]) => [k, { type: "integer", minimum: 0, maximum: 3, description: `${d} 0 not there, 1 slight, 2 clear, 3 strong.` }]));
 export const TOOLS = [
   tool("get_day", "Read Hugo's day", "One day in a single read: whether it was a school day or a rest day, his habits (the first is his top habit), what he wrote in his journal, to-dos, sleep and exercise if he logged any, notes you saved, your mark for the day, upcoming exams, grades and targets.", { date: DATE }, [], { read: true }),
   tool("save_lesson_notes", "Save lesson notes", "Save your notes on one subject for one day. Call once per subject after working it through with him. Saving again for the same day and subject replaces the earlier notes.", {
@@ -61,9 +62,9 @@ export const TOOLS = [
     solid: { type: "array", items: { type: "string", maxLength: 400 }, maxItems: 8, description: "Points he now has." },
     open: { type: "array", items: { type: "string", maxLength: 400 }, maxItems: 8, description: "Points still shaky or unresolved." },
   }, ["subject", "summary"], { again: true }),
-  tool("rate_day", "Rate a day", "Give one finished day a single mark out of 12, to two decimal places (for example 8.20). It is the first thing he sees the next morning, as just the number, so the number has to carry your whole judgement. Read get_day for that date first, and get_progress for your earlier marks so you stay consistent. Take everything into account: his habits, his top habit (missing it should cost a lot), the journal, to-dos done, exercise, sleep, and whether it was a school day or a rest day, which is held to less. Something he didn't log is unknown, not bad: never mark him down for it. Be honest and exact: an ordinary day is around 6 to 7, 9.5 and above is rare and earned, and never round to a whole or half number out of politeness. If too little was logged the app keeps no mark at all, so never give a tiny one. Rating the same day again replaces the mark.", {
+  tool("rate_day", "Rate a day", "Give one finished day a single mark out of 10, to two decimal places (for example 6.80). It is the first thing he sees the next morning, as just the number, so the number has to carry your whole judgement. Read get_day for that date first, and get_progress for your earlier marks so you stay consistent. Take everything into account: his habits, his top habit (missing it should cost a lot), the journal, to-dos done, exercise, sleep, and whether it was a school day or a rest day, which is held to less. Something he didn't log is unknown, not bad: never mark him down for it. Be honest and exact: an ordinary day is around 6 to 7, 9.5 and above is rare and earned, and never round to a whole or half number out of politeness. If too little was logged the app keeps no mark at all, so never give a tiny one. Rating the same day again replaces the mark.", {
     date: { ...DATE, description: "YYYY-MM-DD, London. Defaults to yesterday. A day can only be rated once it is over." },
-    score: { type: "number", minimum: 0, maximum: 12, description: "Out of 12, two decimal places." },
+    score: { type: "number", minimum: 0, maximum: 10, description: "Out of 10, two decimal places." },
     why: { type: "string", maxLength: 300, description: "One line on what decided it, for your own later reference. He does not see this." },
     study_hours: { type: "number", minimum: 0, maximum: 16, description: "Your guess at the hours he studied that day, to the nearest half, from his journal, habits and to-dos. Leave it out if nothing says. It must not change the score." },
     school: { type: "boolean", description: "true if he had school that day, false on a weekend, in the holidays or any day off. An hour of study on a school day counts for more in his graph." },
@@ -84,19 +85,20 @@ export const TOOLS = [
   tool("list_todos", "Read to-dos", "His to-dos for today and tomorrow, with the id each needs for complete_todo.", {}, [], { read: true }),
   tool("complete_todo", "Tick a to-do", "Tick one of today's to-dos off, or untick it with done=false. Ids come from list_todos.", { id: { type: "string" }, done: { type: "boolean", description: "Defaults to true." } }, ["id"], { again: true }),
   tool("get_face_photo", "Open yesterday's face photo", "The face photo from the day that has just finished, if he took one, so you can mark sleep, energy and skin with rate_face. No other photo can be opened.", {}, [], { read: true }),
-  tool("rate_face", "Count the signs in yesterday's face photo", "Say how strong each sign is in the photo get_face_photo gave you, and the app works out sleep, energy and skin from them (and from the hours he slept, when it knows). Count only what you can really see. Leave a sign out if the light, blur or angle hides it. Never judge how good-looking he is, and never write about his face.", {
-    ...Object.fromEntries(Object.entries({ eyelids: "Upper lids hanging lower over the eyes than when wide awake.", red_eyes: "Redness in the whites of the eyes.", puffy_eyes: "Swelling round the eyes.", dark_circles: "Darker skin under the eyes, not a shadow from the light.", pale: "Skin paler than its usual colour.", mouth_down: "Corners of the mouth hanging down." }).map(([k, d]) => [k, { type: "integer", minimum: 0, maximum: 3, description: `${d} 0 not there, 1 slight, 2 clear, 3 strong.` }])),
+  tool("rate_face", "Count the signs in yesterday's face photo", "Say how strong each sign is in the photo get_face_photo gave you, and the app works out the number. Count only what you can really see. Leave a sign out if the light, blur or angle hides it. Never judge how good-looking he is, and never write about his face.", {
+    ...signs({ eyelids: "Upper lids hanging lower over the eyes than when wide awake.", red_eyes: "Redness in the whites of the eyes.", puffy_eyes: "Swelling round the eyes.", dark_circles: "Darker skin under the eyes, not a shadow from the light.", pale: "Skin paler than its usual colour.", mouth_down: "Corners of the mouth hanging down.", redness: "Redness of the skin away from spots." }),
     spots: { type: "integer", minimum: 0, maximum: 4, description: "0 clear. 1 almost clear: a rare blackhead and at most one small red spot. 2 mild: some blackheads and a few red spots. 3 moderate: many blackheads and several red spots. 4 severe: covered in red spots." },
-    redness: { type: "integer", minimum: 0, maximum: 3, description: "Redness of the skin away from spots. 0 none to 3 strong." },
   }, [], { again: true }),
+  tool("get_posture_photo", "Open yesterday's posture photo", "The front-on standing photo from the day that has just finished, if he took one, for counting posture signs with rate_posture and nothing else. No older one can be opened.", {}, [], { read: true }),
+  tool("rate_posture", "Count the posture signs in yesterday's photo", "Say how strong each sign is in the photo get_posture_photo gave you, and the app works out the number. Look only at how he stands. Never judge or mention his body, build, weight or looks.", signs({ head_tilt: "Head tipped to one side.", head_forward: "Head held forward of the shoulders.", shoulders_uneven: "One shoulder higher than the other.", shoulders_rounded: "Shoulders rolled forward.", hips_uneven: "One hip higher than the other.", leaning: "Weight leaning to one side." }), [], { again: true }),
   tool("get_answer", "Get his spoken answer", "His newest two-minute answer to the Oxford question that hasn't been marked yet: the question, and the recording as audio.", {}, [], { read: true }),
   tool("mark_answer", "Mark his spoken answer", "Save your mark for the answer get_answer gave you. He reads it the next morning.", {
-    week: { ...DATE, description: "The week get_answer named, YYYY-MM-DD." },
+    date: { ...DATE, description: "The date get_answer named, YYYY-MM-DD." },
     score: { type: "integer", minimum: 0, maximum: 10, description: "Out of 10, as an Oxford tutor would mark the thinking, not the accent or the polish." },
     said: { type: "string", maxLength: 4000, description: "What he said, written out." },
     good: { type: "string", maxLength: 300, description: "The best thing about it, to him, in one or two short plain sentences." },
     better: { type: "string", maxLength: 300, description: "The one thing that would make it better, to him, in one or two short plain sentences." },
-  }, ["week", "score", "said", "good", "better"], { again: true }),
+  }, ["date", "score", "said", "good", "better"], { again: true }),
   tool("add_not_now", "Add to the Not now list", "Life Right is his only app until 1 January 2028. Ideas for new features, apps or trackers go on this list instead of being built. He looks at it on the 1st of each month.", { idea: { type: "string", maxLength: 300, description: "The idea, in a short line." } }, ["idea"]),
 ];
 
@@ -143,7 +145,7 @@ function getDay(args: Args, { tree, now, today }: Ctx): string {
   const p = progressOn(tree, day, now);
   const habits = habitsOn(tree, day);
   const names = (on: boolean) => habits.filter((h) => isTicked(d, h.id) === on).map((h) => h.name).join(", ") || "none";
-  const out = [`# ${longName(day)} ${day.slice(0, 4)}${day === today ? " (today, still going)" : ""}`, `${dayWords(tree, day)} ${d.submitted ? `He submitted it at ${clock24(d.submitted)} on ${dateName(dayAt(d.submitted))}.` : "He hasn't submitted it."}`, "", `## Habits: ${p.done} of ${p.total}`];
+  const out = [`# ${longName(day)} ${day.slice(0, 4)}${day === today ? " (today, still going)" : ""}`, `${dayWords(tree, day)} ${d.submitted ? `He submitted it at ${clock24(d.submitted)} on ${dateName(dayAt(d.submitted))}.` : "He hasn't submitted it."}`, "", `## Habits: ${habits.filter((h) => isTicked(d, h.id)).length} of ${habits.length}`];
   if (!p.logged) out.push("Nothing was logged on this day.");
   else if (habits.length) out.push(`Top habit, ${habits[0].name}: ${p.topDone ? "kept" : "not ticked"}.`, `Done: ${names(true)}`, `Not ticked: ${names(false)}`);
   out.push("", "## Journal", d.journal?.trim() ? d.journal.trim().split("\n").map((l) => `> ${l}`).join("\n") : "Nothing written.");
@@ -154,7 +156,7 @@ function getDay(args: Args, { tree, now, today }: Ctx): string {
   const notes = Object.entries(tree.notes?.[day] ?? {});
   if (notes.length) out.push("", "## Notes you saved", ...notes.flatMap(([s, n]) => (n ? [`### ${subjectName(s as SubjectId)}`, n.summary, ...(n.solid?.length ? [`Solid: ${n.solid.join("; ")}`] : []), ...(n.open?.length ? [`Open: ${n.open.join("; ")}`] : [])] : [])));
   const r = tree.ratings?.[day];
-  out.push("", "## Your mark", isThin(tree, day) && day < today ? "Not enough was logged to rate this day." : typeof r?.score === "number" ? `${r.score.toFixed(2)} out of 12${r.why ? `: ${r.why}` : ""}` : "None yet.");
+  out.push("", "## Your mark", isThin(tree, day) && day < today ? "Not enough was logged to rate this day." : typeof r?.score === "number" ? `${r.score.toFixed(2)} out of 10${r.why ? `: ${r.why}` : ""}` : "None yet.");
   out.push("", `## Exams and tests coming up${day < today ? ` (counted from ${day})` : ""}`, ...orNone(exams(tree, day)), "", "## Grades", ...grades(tree));
   return out.join("\n");
 }
@@ -167,30 +169,31 @@ function getProgress(args: Args, { tree, now, today }: Ctx): string {
     const p = progressOn(tree, day, now);
     if (!p.logged) return [];
     const r = tree.ratings?.[day];
-    return [`- ${day}: ${p.done} of ${p.total}, top habit ${p.topDone ? "kept" : "not ticked"}, ${known(tree, day) ? `${kindOf(tree, day)} day` : "weekday"}${typeof r?.score === "number" ? `, rated ${r.score.toFixed(2)}` : ""}`];
+    return [`- ${day}: ${p.done} of ${p.total} habits and to-dos, top habit ${p.topDone ? "kept" : "not ticked"}, ${known(tree, day) ? `${kindOf(tree, day)} day` : "weekday"}${typeof r?.score === "number" ? `, rated ${r.score.toFixed(2)}` : ""}`];
   });
   const marks = all.filter((d) => !isThin(tree, d)).map((d) => tree.ratings?.[d]?.score).filter((s): s is number => typeof s === "number");
   const quiet = all.length - rows.length;
-  return [`# Last ${days} days, to ${today}`, marks.length ? `Your marks: ${marks.length}, average ${(marks.reduce((a, b) => a + b, 0) / marks.length).toFixed(2)} out of 12.` : "No marks in this time.", "", ...orNone(rows), ...(quiet ? [`(${quiet} with nothing logged left out.)`] : []), "", "## Grades", ...grades(tree), "", "## Exams and tests", ...orNone(exams(tree, today))].join("\n");
+  return [`# Last ${days} days, to ${today}`, marks.length ? `Your marks: ${marks.length}, average ${(marks.reduce((a, b) => a + b, 0) / marks.length).toFixed(2)} out of 10.` : "No marks in this time.", "", ...orNone(rows), ...(quiet ? [`(${quiet} with nothing logged left out.)`] : []), "", "## Grades", ...grades(tree), "", "## Exams and tests", ...orNone(exams(tree, today))].join("\n");
 }
 
-const faceOf = (tree: Tree, day: DayKey) => { const p = tree.days?.[day]?.photos; return p?.face ?? p?.["face-front"]; };
+const photoOf = (tree: Tree, day: DayKey, which: "face" | "body") => { const p = tree.days?.[day]?.photos; return p?.[which] ?? p?.[`${which}-front`]; };
 
 type Part = { type: "text"; text: string } | { type: "image" | "audio"; data: string; mimeType: string };
-/** The only two files Claude can open: yesterday's face photo, and an answer waiting for its mark. */
+/** The only files Claude can open: yesterday's two photos, and an answer waiting for its mark. */
 async function open(name: string, { tree, today }: Ctx): Promise<Part[]> {
   const with_ = async (id: string, kind: "image" | "audio", text: string): Promise<Part[]> => {
     const f = await readFile(id);
     if (!f?.type.startsWith(`${kind}/`)) throw new Fix("That file isn't there any more.");
     return [{ type: "text", text }, { type: kind, data: f.bytes.toString("base64"), mimeType: f.type }];
   };
-  if (name === "get_face_photo") {
-    const day = addDays(today, -1), p = faceOf(tree, day);
-    if (tree.faces?.[day]) return [{ type: "text", text: `The photo from ${day} is already marked.` }];
-    return p ? with_(p.id, "image", `His face photo from ${day}.`) : [{ type: "text", text: `He took no face photo on ${day}.` }];
+  if (name !== "get_answer") {
+    const day = addDays(today, -1), face = name === "get_face_photo", p = photoOf(tree, day, face ? "face" : "body");
+    if (tree.faces?.[day]?.[face ? "face" : "posture"] !== undefined) return [{ type: "text", text: `The photo from ${day} is already marked.` }];
+    return p ? with_(p.id, "image", `His ${face ? "face" : "posture"} photo from ${day}.`) : [{ type: "text", text: `He took no ${face ? "face" : "posture"} photo on ${day}.` }];
   }
-  const next = Object.entries(tree.oxford?.answers ?? {}).filter(([, a]) => !a.review).sort((a, b) => b[1].at - a[1].at)[0];
-  return next ? with_(next[1].id, "audio", `Week ${next[0]}. ${next[1].secs} seconds. The question: ${questionFor(next[0])}`) : [{ type: "text", text: "No answer is waiting to be marked." }];
+  // Only the newest: an old one he recorded over, or a slip of the thumb, isn't worth marking.
+  const next = lastAnswer(tree);
+  return next && !next.review && next.secs >= SHORT ? with_(next.id, "audio", `Date ${next.day}. ${next.secs} seconds. The question: ${questionOf(questionNow(tree))}`) : [{ type: "text", text: "No answer is waiting to be marked." }];
 }
 
 /** What a tool wants to say, and what it wants written. */
@@ -204,33 +207,34 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
     case "rate_day": {
       const day = dateOf(args, addDays(today, -1));
       if (day >= today) throw new Fix(`A day can only be rated once it is over. Today is ${today}.`);
-      if (typeof args.score !== "number" || !(args.score >= 0 && args.score <= 12)) throw new Fix("score must be a number from 0 to 12, with two decimal places.");
+      if (typeof args.score !== "number" || !(args.score >= 0 && args.score <= 10)) throw new Fix("score must be a number from 0 to 10, with two decimal places.");
       if (isThin(tree, day)) return { say: `Too little was logged on ${day} to rate it, so no mark was kept. That's fine: don't try again and don't give a small one.` };
       const why = words(args, "why", 300);
       const score = Math.round(args.score * 100) / 100;
       const h = args.study_hours;
       if (h !== undefined && !(typeof h === "number" && h >= 0 && h <= 16)) throw new Fix("study_hours must be a number from 0 to 16, or left out.");
       const study = typeof h === "number" ? Math.round(h * 2) / 2 : undefined;
-      return { say: `Rated ${day}: ${score.toFixed(2)} out of 12.`, writes: { [`ratings/${day}`]: { score, at: now, ...(why ? { why } : {}), ...(study !== undefined ? { study } : {}), ...(typeof args.school === "boolean" ? { school: args.school } : {}) } } };
+      return { say: `Rated ${day}: ${score.toFixed(2)} out of 10.`, writes: { [`ratings/${day}`]: { score, at: now, ...(why ? { why } : {}), ...(study !== undefined ? { study } : {}), ...(typeof args.school === "boolean" ? { school: args.school } : {}) } } };
     }
-    case "rate_face": {
-      const day = addDays(today, -1), signs: Signs = {};
-      if (!faceOf(tree, day)) throw new Fix(`There is no face photo from ${day}, so there is nothing to mark.`);
-      for (const k of [...SIGNS, "spots", "redness"] as const) {
-        const v = args[k];
+    case "rate_face":
+    case "rate_posture": {
+      const day = addDays(today, -1), face = name === "rate_face", found: Signs = {};
+      if (!photoOf(tree, day, face ? "face" : "body")) throw new Fix(`There is no such photo from ${day}, so there is nothing to mark.`);
+      for (const k of face ? ([...FACE_SIGNS, "spots", "redness"] as const) : POSTURE_SIGNS) {
+        const v = args[k], most = k === "spots" ? 4 : 3;
         if (v === undefined || v === null) continue;
-        if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > (k === "spots" ? 4 : 3)) throw new Fix(`${k} must be a whole number from 0 to ${k === "spots" ? 4 : 3}, or left out.`);
-        signs[k] = v as number;
+        if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > most) throw new Fix(`${k} must be a whole number from 0 to ${most}, or left out.`);
+        found[k] = v as number;
       }
-      const slept = tree.days?.[day]?.body?.slept, marks = faceMarks(signs, slept);
-      if (!Object.keys(signs).length || !Object.keys(marks).length) throw new Fix("Too few signs to work anything out. If the photo really doesn't show them, leave it unmarked.");
-      return { say: `Marked ${day}: ${Object.entries(marks).map(([k, v]) => `${k} ${v}`).join(", ")}${slept ? `, with ${hours(slept)} of sleep counted in` : ""}.`, writes: { [`faces/${day}`]: { ...marks, signs, at: now } } };
+      const mark = face ? faceMark(found) : postureMark(found), key = face ? "face" : "posture";
+      if (mark === undefined) throw new Fix("Too few signs to work anything out. If the photo really doesn't show them, leave it unmarked.");
+      return { say: `Marked ${day}: ${key} ${mark} out of 10.`, writes: { [`faces/${day}/${key}`]: mark, [`faces/${day}/at`]: now, ...Object.fromEntries(Object.entries(found).map(([k, v]) => [`faces/${day}/signs/${k}`, v])) } };
     }
     case "mark_answer": {
-      const week = dateOf({ date: args.week }, ""), a = tree.oxford?.answers?.[week];
-      if (!a) throw new Fix("There is no answer for that week. Use the week get_answer gave you.");
+      const day = dateOf(args, ""), a = tree.oxford?.answers?.[day];
+      if (!a) throw new Fix("There is no answer from that day. Use the date get_answer gave you.");
       if (!Number.isInteger(args.score) || (args.score as number) < 0 || (args.score as number) > 10) throw new Fix("score must be a whole number from 0 to 10.");
-      return { say: `Marked the answer for ${week}: ${args.score} out of 10.`, writes: { [`oxford/answers/${week}/review`]: { score: args.score, said: words(args, "said", 4000), good: words(args, "good", 300, true), better: words(args, "better", 300, true), at: now } } };
+      return { say: `Marked the answer from ${day}: ${args.score} out of 10.`, writes: { [`oxford/answers/${day}/review`]: { score: args.score, said: words(args, "said", 4000), good: words(args, "good", 300, true), better: words(args, "better", 300, true), at: now } } };
     }
     case "save_lesson_notes": {
       const day = dateOf(args, today);
@@ -290,7 +294,7 @@ export async function callTool(name: string, given: unknown): Promise<{ content:
     if (extra.length) throw new Fix(`Unknown argument: ${extra.join(", ")}. Allowed: ${known.join(", ") || "none"}.`);
     const now = Date.now();
     const ctx = { tree: await load(), now, today: dayAt(now) };
-    if (name === "get_face_photo" || name === "get_answer") return { content: await open(name, ctx) };
+    if (["get_face_photo", "get_posture_photo", "get_answer"].includes(name)) return { content: await open(name, ctx) };
     const { say, writes } = act(name, args, ctx);
     if (writes) await write(writes);
     return { content: [{ type: "text", text: say }] };

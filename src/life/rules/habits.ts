@@ -61,10 +61,12 @@ export function stepOf(done: number, total: number): Step {
 export function progressOn(tree: Tree, day: DayKey, at: number): Progress {
   const record = tree.days?.[day];
   const habits = habitsOn(tree, day);
-  const done = habits.filter((h) => isTicked(record, h.id)).length;
-  const total = habits.length;
+  // A day is his habits and his to-dos together: the colour, the rings and the count all go by both.
+  const todos = Object.values(tree.todos?.[day] ?? {}).filter((t) => t?.text), ticked = todos.filter((t) => t.done).length;
+  const done = habits.filter((h) => isTicked(record, h.id)).length + ticked;
+  const total = habits.length + todos.length;
   const topDone = habits.length > 0 && isTicked(record, habits[0].id);
-  const logged = isLogged(record);
+  const logged = isLogged(record) || ticked > 0;
   const today = dayAt(at);
   const submitted = Boolean(record?.submitted);
   const look: DayLook = day > today ? "ahead" : logged ? "done" : isOpen(day, at) ? "open" : "blank";

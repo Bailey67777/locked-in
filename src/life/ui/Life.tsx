@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { addDays, dayAt, type DayKey } from "../rules/days.ts";
-import { faceMarksOn } from "../rules/face.ts";
+import { dayAt, type DayKey } from "../rules/days.ts";
 import { liveLift } from "../rules/gym.ts";
-import { latestHabits } from "../rules/habits.ts";
+import { latestHabits, progressOn } from "../rules/habits.ts";
 import { lookVars, skyAt, type LookChoice } from "../rules/look.ts";
+import { todosOn } from "../rules/ops.ts";
 import { morningScore } from "../rules/rate.ts";
 import { BRISTOL, type Place, type SubjectId } from "../rules/types.ts";
 import { Academics, SubjectPage } from "./Academics.tsx";
@@ -14,7 +14,8 @@ import { Gym, type GymView } from "./Gym.tsx";
 import { FromPhone, Health } from "./Health.tsx";
 import { LockScreen, PairScreen } from "./Lock.tsx";
 import { Oxford } from "./Oxford.tsx";
-import { DayPage, Mark, Settings, Setup } from "./Pages.tsx";
+import { KillList, Morning } from "./Morning.tsx";
+import { DayPage, Settings, Setup } from "./Pages.tsx";
 import { act, begin, getSnap, serverSnap, subscribe } from "./store.ts";
 import { YouTube } from "./YouTube.tsx";
 import { Year } from "./Year.tsx";
@@ -64,12 +65,11 @@ type Over = { is: "day"; day: DayKey } | { is: "submit"; day: DayKey } | { is: "
 
 function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree: ReturnType<typeof getSnap>["tree"]; unsent: number; online: boolean; look: LookChoice; setLook: (l: LookChoice) => void }) {
   const today = dayAt(now);
-  // Each time it opens: the mark (once a day), then the year, then habits.
+  // Each time it opens: the morning (once a day), then the year, then the kill list, then the tabs.
   const [score] = useState(() => ((tree.settings?.morningSeen ?? "") >= today ? null : morningScore(tree, today, now)));
-  const [face] = useState(() => ((tree.settings?.morningSeen ?? "") >= today ? null : faceMarksOn(tree, addDays(today, -1))));
   // In the middle of a lift he goes straight back to it.
   const [gym, setGym] = useState<GymView>(() => { const l = liveLift(tree, now); return l ? { is: "lift", id: l.id } : null; });
-  const [step, setStep] = useState<"mark" | "year" | "in">(gym ? "in" : score === null && !face ? "year" : "mark");
+  const [step, setStep] = useState<"morning" | "year" | "list" | "in">(gym ? "in" : (tree.settings?.morningSeen ?? "") >= today || !latestHabits(tree).length ? "year" : "morning");
   const tab = useRef(TABS.indexOf("Habits"));
   const [over, setOver] = useState<Over>(null);
   const close = () => setOver(null);
@@ -77,9 +77,10 @@ function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree:
   const taps = useRef<number[]>([]);
   const three = (at: number) => { taps.current = [...taps.current.filter((x) => at - x < 900), at]; if (taps.current.length >= 3) { taps.current = []; setOver({ is: "settings" }); } };
   if (gym) return <Gym tree={tree} today={today} now={now} view={gym} go={setGym} />;
-  if (step === "mark") return <Mark score={score} face={face} onClose={() => { act({ do: "seen", day: today }); setStep("year"); }} />;
+  if (step === "morning") return <Morning tree={tree} today={today} score={score} onClose={() => { act({ do: "seen", day: today }); setStep("year"); }} />;
   if (over?.is === "day") return <DayPage tree={tree} now={now} day={over.day} onClose={close} />;
-  if (step === "year") return <Year tree={tree} today={today} now={now} onClose={() => setStep("in")} onDay={(day) => setOver({ is: "day", day })} />;
+  if (step === "year") return <Year tree={tree} today={today} now={now} onClose={() => setStep(todosOn(tree, today).some((t) => !t.done) ? "list" : "in")} onDay={(day) => setOver({ is: "day", day })} />;
+  if (step === "list") return <KillList tree={tree} today={today} done={progressOn(tree, today, now).done} onClose={() => setStep("in")} />;
   if (over?.is === "submit") return <Submit tree={tree} day={over.day} onClose={close} />;
   if (over?.is === "subject") return <SubjectPage tree={tree} subject={over.subject} today={today} onClose={close} />;
   if (over?.is === "phone") return <FromPhone onClose={() => setOver({ is: "settings" })} />;

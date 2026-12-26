@@ -266,6 +266,11 @@ export async function askOld<T>(body: Record<string, unknown>): Promise<T | null
   const r = await post("old", body).catch(() => null);
   return r?.ok ? ((await r.json()) as T) : null;
 }
+export type Weather = { now: number; high: number; low: number; code: number; rain: string | null; up: string; down: string };
+export async function weather(): Promise<Weather | null> {
+  const r = await post("weather", {}).catch(() => null);
+  return r?.ok ? ((await r.json()) as Weather) : null;
+}
 /** Looks up views on YouTube, or links a channel to it. */
 export async function lookUp(body: { channel?: string; link?: string } = {}): Promise<"ok" | "none" | "offline"> {
   const mark = pass, r = await post("views", body).catch(() => null);

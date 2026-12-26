@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { addDays, dateName, longName, type DayKey } from "../rules/days.ts";
-import { faceAverage } from "../rules/face.ts";
+import { dateName, longName, type DayKey } from "../rules/days.ts";
+import { average } from "../rules/face.ts";
 import type { PhotoMeta, Tree } from "../rules/types.ts";
 import { Cross } from "./bits.tsx";
 import { GymCard, type GymView } from "./Gym.tsx";
@@ -24,9 +24,7 @@ export function Picture({ id, className, alt }: { id?: string; className?: strin
 
 export function Health({ tree, today, now, go }: { tree: Tree; today: DayKey; now: number; go: (v: GymView) => void }) {
   const [view, setView] = useState<"camera" | "compare" | null>(null);
-  const d = tree.days?.[today], b = d?.body ?? {}, before = tree.days?.[addDays(today, -1)]?.body ?? {};
-  const face = faceAverage(tree, today);
-  const slept = b.slept ?? before.slept, heart = b.heart ?? before.heart, steps = b.steps ?? before.steps;
+  const slept = average(tree, "slept", today), stress = average(tree, "stress", today), steps = average(tree, "steps", today);
   if (view === "camera") return <Camera tree={tree} today={today} onClose={() => setView(null)} />;
   if (view === "compare") return <Compare tree={tree} onClose={() => setView(null)} />;
   return (
@@ -37,8 +35,11 @@ export function Health({ tree, today, now, go }: { tree: Tree; today: DayKey; no
           {SLOTS.map(([id, name]) => { const p = shot(tree, today, id); return <button key={id} type="button" className="card shot" onClick={() => setView("camera")} aria-label={p ? `${name}, taken today` : `Take today's ${name.toLowerCase()} photo`}>{p ? <Picture id={p.id} alt={`${name} today`} /> : <Outline slot={id} />}<b>{name}</b></button>; })}
         </div>
         {daysWith(tree, "face").length + daysWith(tree, "body").length > 1 && <button type="button" className="quiet" onClick={() => setView("compare")}>Compare two days</button>}
-        <div className="card nums after">{(["sleep", "energy", "skin"] as const).map((k) => <div key={k}><b>{face[k] ?? "–"}{face[k] !== undefined && <small> avg</small>}</b><span>{k[0].toUpperCase() + k.slice(1)}</span></div>)}</div>
-        <div className="card nums after"><div><b>{steps ? steps.toLocaleString("en-GB") : "–"}</b><span>Steps</span></div><div><b>{slept ? <>{Math.floor(slept / 60)}<small>h </small>{slept % 60}<small>m</small></> : "–"}</b><span>Sleep</span></div><div><b>{heart ?? "–"}{heart ? <small> bpm</small> : ""}</b><span>Heart rate</span></div></div>
+        <div className="card nums after">
+          <div><b>{slept ? <>{Math.floor(Math.round(slept) / 60)}<small>h </small>{Math.round(slept) % 60}<small>m</small></> : "–"}</b><span>Sleep</span></div>
+          <div><b>{stress === undefined ? "–" : stress.toFixed(1)}</b><span>Stress</span></div>
+          <div><b>{steps ? Math.round(steps).toLocaleString("en-GB") : "–"}</b><span>Steps</span></div>
+        </div>
         <GymCard tree={tree} now={now} go={go} />
       </div>
     </section>

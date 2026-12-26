@@ -1,5 +1,5 @@
 import type { DayKey } from "./days.ts";
-import type { Marks, Signs } from "./face.ts";
+import type { Signs } from "./face.ts";
 
 /**
  * Everything Life Right keeps, in the shape it is stored in. The server and the phone hold the same tree, and both
@@ -25,6 +25,8 @@ export type DayBody = {
   steps?: number;
   /** Resting heart rate. */
   heart?: number;
+  /** The day's average, 0 to 3. */
+  stress?: number;
   exercise?: Record<string, { what: string; mins: number; at: number }>;
 };
 
@@ -43,11 +45,11 @@ export type Day = {
   body?: DayBody;
 };
 
-/** A mark out of 12. No score means there wasn't enough to go on. He only ever sees the number; `why` is for Claude. */
+/** A mark out of 10. No score means there wasn't enough to go on. He only ever sees the number; `why` is for Claude. */
 /** `study` is Claude's guess at the hours he studied, from what he wrote. It never changes the mark. */
 export type Rating = { score?: number; why?: string; at: number; study?: number; school?: boolean };
-/** Sleep, energy and skin out of 10, and the signs they were worked out from (see face.ts). */
-export type Face = Marks & { signs?: Signs; at: number };
+/** Face and posture out of 10, and the signs they were worked out from (see face.ts). */
+export type Face = { face?: number; posture?: number; signs?: Signs; at: number };
 
 /** Kilos, times, and whether he did it. Kept this small because every lift is loaded each time the app opens. */
 export type LiftSet = [number, number, (0 | 1)?];
@@ -77,7 +79,8 @@ export type Settings = {
 export type Oxford = {
   /** What he is working on now, with a day to count down to if it has one. */
   now?: Record<string, { text: string; date?: DayKey; at: number }>;
-  answers?: Record<DayKey, { id: string; secs: number; at: number; review?: Review }>;
+  /** By the day he said it. `q` is which question it was. */
+  answers?: Record<DayKey, { id: string; secs: number; at: number; q?: number; review?: Review }>;
 };
 /** What Claude made of his two minutes, the morning after. */
 export type Review = { score: number; said: string; good: string; better: string; at: number };
