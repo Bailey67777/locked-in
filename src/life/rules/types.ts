@@ -1,4 +1,5 @@
 import type { DayKey } from "./days.ts";
+import type { Marks, Signs } from "./face.ts";
 
 /**
  * Everything Life Right keeps, in the shape it is stored in. The server and the phone hold the same tree, and both
@@ -24,8 +25,6 @@ export type DayBody = {
   steps?: number;
   /** Resting heart rate. */
   heart?: number;
-  /** Glasses. */
-  water?: number;
   exercise?: Record<string, { what: string; mins: number; at: number }>;
 };
 
@@ -46,9 +45,14 @@ export type Day = {
 
 /** A mark out of 12. No score means there wasn't enough to go on. He only ever sees the number; `why` is for Claude. */
 /** `study` is Claude's guess at the hours he studied, from what he wrote. It never changes the mark. */
-export type Rating = { score?: number; why?: string; at: number; study?: number };
-/** How rested and clear he looks in the day's face photo, out of 10. Never how good-looking. */
-export type Face = { sleep: number; energy: number; skin: number; at: number };
+export type Rating = { score?: number; why?: string; at: number; study?: number; school?: boolean };
+/** Sleep, energy and skin out of 10, and the signs they were worked out from (see face.ts). */
+export type Face = Marks & { signs?: Signs; at: number };
+
+/** Kilos, times, and whether he did it. Kept this small because every lift is loaded each time the app opens. */
+export type LiftSet = [number, number, (0 | 1)?];
+export type Routine = { name: string; at: number; moves?: { name: string; sets: number }[] };
+export type Lift = { routine?: string; name: string; day: DayKey; from: number; to?: number; moves?: { name: string; sets?: LiftSet[] }[] };
 
 /** The lines a day's to-dos go on. He writes them the night before, usually five or more; ten is the most that fits. */
 export const SLOTS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"] as const;
@@ -70,13 +74,9 @@ export type Settings = {
 };
 
 /** The Oxford tab. Weeks are named by their Monday. */
-export type Read = { title: string; argued?: string; disagree?: string; at: number };
-export type Proof = { kind: string; text: string; date: DayKey };
 export type Oxford = {
   /** What he is working on now, with a day to count down to if it has one. */
   now?: Record<string, { text: string; date?: DayKey; at: number }>;
-  reads?: Record<string, Read>;
-  proof?: Record<string, Proof>;
   answers?: Record<DayKey, { id: string; secs: number; at: number; review?: Review }>;
 };
 /** What Claude made of his two minutes, the morning after. */
@@ -109,6 +109,7 @@ export type Tree = {
   youtube?: YouTube;
   oxford?: Oxford;
   faces?: Record<DayKey, Face>;
+  gym?: { routines?: Record<string, Routine>; lifts?: Record<string, Lift> };
   habits?: Record<DayKey, HabitList>;
   days?: Record<DayKey, Day>;
   ratings?: Record<DayKey, Rating>;

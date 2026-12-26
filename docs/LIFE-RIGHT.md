@@ -49,6 +49,16 @@ Never against the real space. `CLAUDE_API_SECRET=test-<random> LIFE_LOCAL=1 npx 
 - Oxford: current projects with a countdown instead of one project a week, and Claude marks his spoken answer overnight (`get_answer`, `mark_answer`).
 - The app looks for a newer version every time he comes back to it, and switches on the lock screen.
 
+## His changes on 26 December 2026, later
+
+- **No bar at the bottom.** He swipes between the five tabs (arrow keys on the Mac). Settings: tap the word Oxford three times. It opens a short menu, and adding tests lives there.
+- **Nothing scrolls**: every tab fits one screen. Check `scrollHeight` when changing one. An iPhone always shows the time and battery over a Home Screen app; there is no way to hide them.
+- Morning rundown: the mark, and that day's sleep, energy and skin. The Health tab shows their all-time averages.
+- Sleep, energy and skin are worked out in `rules/face.ts` from signs Claude counts (0 to 3) in the photo, plus the hours slept when known. Claude never picks the number.
+- Lifting (`rules/gym.ts`, `ui/Gym.tsx`): routines, one exercise on the screen at a time, stats after. A lift in progress opens straight after the passcode. No water, no typing in exercise.
+- Study graph: Claude's guess, with an hour on a school day counting for 2.35 (`SCHOOL_HOUR`).
+- Oxford: just the number of days (tap it for the official dates), projects, and the question. The reading log and proof list are gone.
+
 ## YouTube
 
 - Views come from each channel's public list, which only carries its last 15 videos. They are looked up when he opens the tab, at most once an hour, and kept once a day in `youtube/views`. A day he doesn't open it has no bar; its views land on the next day he does.

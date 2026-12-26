@@ -99,12 +99,12 @@ const jpeg = (x) => Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(200, 
 const [face, body, older, talk] = [await keepJpeg(jpeg(1)), await keepJpeg(jpeg(2)), await keepJpeg(jpeg(3)), await keepJpeg(jpeg(4))];
 await db("PATCH", space("life"), { [`days/${y}/photos`]: { body: { id: body, w: 3, h: 4, at: 1 } }, [`days/${back(2)}/photos`]: { face: { id: older, w: 3, h: 4, at: 1 } }, [`faces/${y}`]: null, "oxford/answers": null });
 assert.deepEqual((await raw("get_face_photo")).map((c) => c.type), ["text"]);
-assert.ok((await tool("rate_face", { sleep: 7, energy: 6, skin: 8 })).bad);
+assert.ok((await tool("rate_face", { eyelids: 1, red_eyes: 0, dark_circles: 1, pale: 0, spots: 1 })).bad);
 await db("PATCH", space("life"), { [`days/${y}/photos/face`]: { id: face, w: 3, h: 4, at: 1 } });
 assert.equal((await raw("get_face_photo"))[1].data, jpeg(1).toString("base64"));
 for (const args of [{ date: back(2) }, { id: body }, { slot: "body" }]) assert.ok((await tool("get_face_photo", args)).bad);
-assert.ok((await tool("rate_face", { sleep: 11, energy: 6, skin: 8 })).bad);
-assert.match((await tool("rate_face", { sleep: 7, energy: 6, skin: 8 })).text, /Marked/);
+assert.ok((await tool("rate_face", { eyelids: 4, spots: 1 })).bad);
+assert.match((await tool("rate_face", { eyelids: 1, red_eyes: 0, dark_circles: 1, pale: 0, spots: 1 })).text, /Marked/);
 assert.deepEqual((await raw("get_face_photo")).map((c) => c.type), ["text"]);
 // A picture filed as an answer is not handed over as one
 await db("PATCH", space("life"), { "oxford/answers/2026-12-21": { id: talk, secs: 60, at: 1 } });

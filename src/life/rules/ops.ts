@@ -1,7 +1,7 @@
 import { addDays, dayAt, isDay, isOpen, mondayOf, type DayKey } from "./days.ts";
 import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn } from "./habits.ts";
-import { PROOF } from "./oxford.ts";
-import { GRADES, SLOTS, isSubject, type DayKind, type Habit, type PhotoMeta, type Place, type Slot, type SubjectId, type Todo, type Tree, type Writes } from "./types.ts";
+import { MAX_MOVES, MAX_SETS, minutes, setsDone } from "./gym.ts";
+import { GRADES, SLOTS, isSubject, type DayKind, type Habit, type Lift, type PhotoMeta, type Place, type Slot, type SubjectId, type Todo, type Tree, type Writes } from "./types.ts";
 
 /**
  * Everything he can do, as small notes: "ticked this, at this time". The phone acts on a note at once and keeps it
@@ -17,13 +17,11 @@ export type Op = { id: string; t: number } & (
   | { do: "not-now"; item: string; text: string }
   | { do: "exam"; item: string; title: string; date: DayKey; subject?: SubjectId }
   | { do: "grade"; item: string; label: string; date: DayKey; subject: SubjectId; grade: string; score?: string }
-  | { do: "water"; day: DayKey; n: number }
-  | { do: "moved"; day: DayKey; item: string; what: string; mins: number }
+  | { do: "routine"; item: string; name: string; moves: { name: string; sets: number }[] }
+  | { do: "lift"; item: string; lift: Lift | null }
   | { do: "photo"; day: DayKey; slot: string; photo: PhotoMeta }
   | { do: "drop"; from: "exams" | "grades"; item: string }
   | { do: "now"; item: string; text: string; date?: DayKey }
-  | { do: "read"; item: string; title: string; argued: string; disagree: string }
-  | { do: "proof"; item: string; kind: string; text: string; date: DayKey }
   | { do: "answer"; week: DayKey; file: string; secs: number }
   | { do: "channel"; item: string; name: string }
   | { do: "approve"; video: string }
@@ -136,14 +134,24 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
       if (!ID.test(op.item) || !isDay(op.date) || !isSubject(op.subject) || (op.grade ? !GRADES.includes(op.grade) : !score)) return no("bad");
       return { writes: { [`grades/${op.item}`]: { subject: op.subject, grade: op.grade, date: op.date, label: clean(op.label, 120), ...(score ? { score } : {}), at: t } } };
     }
-    case "water":
-      if (!isDay(op.day) || !Number.isInteger(op.n) || op.n < 0 || op.n > 30) return no("bad");
-      return isOpen(op.day, t) ? { writes: { [`days/${op.day}/body/water`]: op.n || null } } : no("closed");
-    case "moved": {
-      const what = clean(op.what, 60);
-      if (!isDay(op.day) || !ID.test(op.item) || !Number.isInteger(op.mins) || op.mins < 0 || op.mins > 600) return no("bad");
-      if (!isOpen(op.day, t)) return no("closed");
-      return { writes: { [`days/${op.day}/body/exercise/${op.item}`]: what && op.mins ? { what, mins: op.mins, at: t } : null } };
+    case "routine": {
+      const name = clean(op.name, 40);
+      if (!ID.test(op.item) || !Array.isArray(op.moves) || op.moves.length > MAX_MOVES) return no("bad");
+      const moves = op.moves.map((m) => ({ name: clean(m?.name, 60), sets: Math.round(Number(m?.sets)) })).filter((m) => m.name);
+      if (moves.some((m) => !(m.sets >= 1 && m.sets <= MAX_SETS))) return no("bad");
+      return { writes: { [`gym/routines/${op.item}`]: name ? { name, at: tree.gym?.routines?.[op.item]?.at ?? t, moves } : null } };
+    }
+    case "lift": {
+      if (!ID.test(op.item)) return no("bad");
+      const l = op.lift, at = `gym/lifts/${op.item}`;
+      if (!l) return tree.gym?.lifts?.[op.item] ? { writes: { [at]: null, [`days/${tree.gym.lifts[op.item].day}/body/exercise/${op.item}`]: null } } : NOTHING;
+      const name = clean(l.name, 40), number = (n: unknown, max: number) => typeof n === "number" && n >= 0 && n <= max;
+      if (!name || !isDay(l.day) || !number(l.from, t) || (l.to !== undefined && !(l.to >= l.from && l.to <= t + 60_000)) || !Array.isArray(l.moves ?? []) || (l.moves ?? []).length > MAX_MOVES) return no("bad");
+      if ((l.moves ?? []).some((m) => !clean(m?.name, 60) || !Array.isArray(m.sets ?? []) || (m.sets ?? []).length > MAX_SETS || (m.sets ?? []).some((s) => !number(s?.[0], 1000) || !number(s?.[1], 1000)))) return no("bad");
+      // Once it is finished only the sets he did are kept.
+      const moves = (l.moves ?? []).map((m) => ({ name: clean(m.name, 60), sets: (m.sets ?? []).filter((s) => !l.to || s[2]).map((s) => [s[0], s[1], s[2] ? 1 : 0]) })).filter((m) => !l.to || m.sets.length);
+      const lift = { name, day: l.day, from: l.from, ...(l.routine && ID.test(l.routine) ? { routine: l.routine } : {}), ...(l.to ? { to: l.to } : {}), moves } as Lift;
+      return { writes: { [at]: lift, ...(l.to ? { [`days/${l.day}/body/exercise/${op.item}`]: { what: setsDone(lift) ? `${name}, ${setsDone(lift)} sets` : name, mins: Math.min(600, minutes(lift)), at: t } } : {}) } };
     }
     case "photo": {
       const p = op.photo;
@@ -157,17 +165,6 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
       const text = clean(op.text, 120);
       if (!ID.test(op.item) || (op.date && !isDay(op.date))) return no("bad");
       return { writes: { [`oxford/now/${op.item}`]: text ? { text, ...(op.date ? { date: op.date } : {}), at: tree.oxford?.now?.[op.item]?.at ?? t } : null } };
-    }
-    case "read": {
-      const title = clean(op.title, 200), long = (s: unknown) => (typeof s === "string" ? s.trim().slice(0, 4000) : "");
-      if (!ID.test(op.item)) return no("bad");
-      const argued = long(op.argued), disagree = long(op.disagree);
-      return { writes: { [`oxford/reads/${op.item}`]: title ? { title, ...(argued ? { argued } : {}), ...(disagree ? { disagree } : {}), at: tree.oxford?.reads?.[op.item]?.at ?? t } : null } };
-    }
-    case "proof": {
-      const text = clean(op.text, 300);
-      if (!ID.test(op.item) || !isDay(op.date) || !(PROOF as readonly string[]).includes(op.kind)) return no("bad");
-      return { writes: { [`oxford/proof/${op.item}`]: text ? { kind: op.kind, text, date: op.date } : null } };
     }
     case "answer":
       if (!isDay(op.week) || mondayOf(op.week) !== op.week || !/^[a-f0-9]{24}$/.test(op.file) || !(op.secs > 0 && op.secs <= 130)) return no("bad");

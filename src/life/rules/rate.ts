@@ -1,5 +1,5 @@
 import { addDays, type DayKey } from "./days.ts";
-import { habitsOn, isLogged, isTicked, progressOn } from "./habits.ts";
+import { habitsOn, isLogged, isTicked, kindOf, progressOn } from "./habits.ts";
 import { todosOn } from "./ops.ts";
 import type { Tree } from "./types.ts";
 
@@ -27,6 +27,13 @@ export function roughScore(tree: Tree, day: DayKey, at: number): number | null {
   const weight = parts.reduce((a, [w]) => a + w, 0);
   const f = parts.reduce((a, [w, v]) => a + w * v, 0) / weight;
   return Math.round(12 * f ** 1.6 * 100) / 100;
+}
+
+/** He finds an hour on a school day as much work as this many on a day off, so that is what it counts for. */
+export const SCHOOL_HOUR = 2.35;
+export function studyCounted(tree: Tree, day: DayKey): number {
+  const r = tree.ratings?.[day];
+  return (r?.study ?? 0) * ((r?.school ?? kindOf(tree, day) === "school") ? SCHOOL_HOUR : 1);
 }
 
 /** The number for the morning, or null when there isn't one to show. */

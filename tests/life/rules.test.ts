@@ -5,12 +5,14 @@ import { canChangeHabits, kindOf, nextChange, progressOn, stepOf } from "../../s
 import { applyWrites, todosOn, writesFor, type Op } from "../../src/life/rules/ops.ts";
 import { lookVars, skyAt } from "../../src/life/rules/look.ts";
 import { sunTimes } from "../../src/life/rules/sun.ts";
-import { morningScore } from "../../src/life/rules/rate.ts";
+import { morningScore, studyCounted } from "../../src/life/rules/rate.ts";
 import { iconFor } from "../../src/life/rules/icons.ts";
 import { readHealth } from "../../src/life/rules/apple.ts";
 import { weeklyPattern } from "../../src/life/rules/pattern.ts";
 import { DATES, questionFor } from "../../src/life/rules/oxford.ts";
 import { AT_ONCE, videos } from "../../src/life/rules/youtube.ts";
+import { faceAverage, faceMarks } from "../../src/life/rules/face.ts";
+import { doneLifts, lastSets, liveLift, newBests, volume } from "../../src/life/rules/gym.ts";
 import type { Tree } from "../../src/life/rules/types.ts";
 
 const list = Array.from({ length: 15 }, (_, i) => ({ id: `h${i}`, name: `Habit ${i}` }));
@@ -117,6 +119,33 @@ test("only three videos are worked on at once, the furthest along first", () => 
   const v = (pct: number, at: number) => ({ channel: "c1", title: `T${at}`, at, pct, state: "making" as const });
   const t = { ...base, youtube: { videos: { a: v(20, 1), b: v(40, 2), c: v(20, 3), d: v(20, 4), e: v(25, 5) } } };
   assert.deepEqual(videos(t).slice(0, AT_ONCE).map((x) => x.id), ["b", "e", "a"]);
+});
+
+test("sleep, energy and skin come from the signs, and hours slept count for most when they are known", () => {
+  const fresh = { eyelids: 0, red_eyes: 0, puffy_eyes: 0, dark_circles: 0, pale: 0, mouth_down: 0, spots: 0, redness: 0 }, rough = { eyelids: 3, red_eyes: 2, puffy_eyes: 2, dark_circles: 3, pale: 2, mouth_down: 2, spots: 3, redness: 2 };
+  assert.deepEqual(faceMarks(fresh), { sleep: 10, energy: 10, skin: 10 });
+  assert.deepEqual(faceMarks(rough), { sleep: 2.5, energy: 3, skin: 2.5 });
+  assert.ok(faceMarks(fresh, 300).sleep! < 6.5, "five hours is not a good night, however fresh he looks");
+  assert.deepEqual(faceMarks({ eyelids: 1, spots: 1 }), { skin: 8.5 }, "too few signs say nothing");
+  assert.deepEqual(faceAverage({ ...base, faces: { "2027-01-01": { sleep: 6, at: 1 }, "2027-01-02": { sleep: 8, skin: 7, at: 1 } } }, D), { sleep: 7, skin: 7 });
+});
+
+test("lifting: starts from last time, keeps only sets he did, and knows a new best", () => {
+  const go = (t: Tree, item: string, day: string, h: string, sets: [number, number, 0 | 1][], end = true) => must(run(t, londonMs(day, "20:00"), { do: "lift", item, lift: { name: "Push", day, from: londonMs(day, h), ...(end ? { to: londonMs(day, "19:00") } : {}), moves: [{ name: "Bench press", sets }] } }));
+  let t = go(base, "l1", "2027-01-02", "18:00", [[60, 8, 1], [60, 7, 1], [60, 6, 0]]);
+  assert.deepEqual(lastSets(t, "bench PRESS"), [[60, 8, 1], [60, 7, 1]]);
+  assert.deepEqual([volume(doneLifts(t)[0]), newBests(t, doneLifts(t)[0]).length, t.days!["2027-01-02"].body!.exercise!.l1.mins], [900, 0, 60]);
+  t = go(t, "l2", "2027-01-04", "18:00", [[62.5, 6, 1]]);
+  assert.deepEqual(newBests(t, doneLifts(t)[1]).map((b) => b.set[0]), [62.5]);
+  t = go(t, "l3", D, "18:30", [[62.5, 6, 0]], false);
+  assert.equal(liveLift(t, londonMs(D, "20:00"))!.id, "l3");
+  assert.equal(liveLift(t, londonMs(D, "23:30")), undefined);
+  assert.equal(run(base, noon, { do: "lift", item: "x", lift: { name: "Push", day: D, from: noon - 1000, moves: [{ name: "a", sets: [[-1, 5, 1]] }] } }), "bad");
+});
+
+test("an hour of study on a school day counts for 2.35", () => {
+  const t = { ...base, ratings: { "2027-01-05": { at: 1, study: 2, school: true }, "2027-01-06": { at: 1, study: 2, school: false } } };
+  assert.deepEqual([studyCounted(t, "2027-01-05"), studyCounted(t, "2027-01-06")], [4.7, 2]);
 });
 
 test("sleep from the iPhone: stages don't count twice, lying awake doesn't count", () => {

@@ -44,7 +44,7 @@ const WORDS: [RegExp, string][] = [
   [/goon|porn|\bfap|\bvape|smok|alcohol|drink(ing)? alcohol/i, "no"],
   [/phone|screen|scroll|tiktok|instagram|social media/i, "phone"],
   [/tech|\boff\b/i, "off"],
-  [/water|hydrat|litre|\d ?l\b/i, "water"],
+  [/water|gallon|hydrat|litre|\d ?l\b/i, "water"],
   [/sun|daylight|outside/i, "sun"],
   [/red ?light|lamp/i, "light"],
   [/wake|alarm|early/i, "clock"],

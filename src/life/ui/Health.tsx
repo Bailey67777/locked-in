@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { addDays, dateName, longName, type DayKey } from "../rules/days.ts";
-import { weeklyPattern } from "../rules/pattern.ts";
+import { faceAverage } from "../rules/face.ts";
 import type { PhotoMeta, Tree } from "../rules/types.ts";
 import { Cross } from "./bits.tsx";
+import { GymCard, type GymView } from "./Gym.tsx";
 import { bringOld } from "./old.ts";
-import { act, ask, links, uid, upload } from "./store.ts";
+import { act, ask, links, upload } from "./store.ts";
 
 const SLOTS = [["face", "Face"], ["body", "Body"]] as const;
 type SlotId = (typeof SLOTS)[number][0];
@@ -21,13 +22,10 @@ export function Picture({ id, className, alt }: { id?: string; className?: strin
   return id && got?.id === id ? <img src={got.url} alt={alt} className={className} draggable={false} /> : null;
 }
 
-export function Health({ tree, today }: { tree: Tree; today: DayKey }) {
+export function Health({ tree, today, now, go }: { tree: Tree; today: DayKey; now: number; go: (v: GymView) => void }) {
   const [view, setView] = useState<"camera" | "compare" | null>(null);
-  const [adding, setAdding] = useState(false);
   const d = tree.days?.[today], b = d?.body ?? {}, before = tree.days?.[addDays(today, -1)]?.body ?? {};
-  const found = weeklyPattern(tree, today), water = b.water ?? 0;
-  // The newest ratings there are. They are from the day before, or older if he skipped a photo.
-  const rated = Object.keys(tree.faces ?? {}).filter((k) => k <= today).sort().at(-1), face = rated ? tree.faces?.[rated] : undefined;
+  const face = faceAverage(tree, today);
   const slept = b.slept ?? before.slept, heart = b.heart ?? before.heart, steps = b.steps ?? before.steps;
   if (view === "camera") return <Camera tree={tree} today={today} onClose={() => setView(null)} />;
   if (view === "compare") return <Compare tree={tree} onClose={() => setView(null)} />;
@@ -35,37 +33,18 @@ export function Health({ tree, today }: { tree: Tree; today: DayKey }) {
     <section className="home">
       <div className="daypick"><h1>Health</h1></div>
       <div className="flow roomy">
-        <div className="shots">
+        <div className="shots tall">
           {SLOTS.map(([id, name]) => { const p = shot(tree, today, id); return <button key={id} type="button" className="card shot" onClick={() => setView("camera")} aria-label={p ? `${name}, taken today` : `Take today's ${name.toLowerCase()} photo`}>{p ? <Picture id={p.id} alt={`${name} today`} /> : <Outline slot={id} />}<b>{name}</b></button>; })}
         </div>
         {daysWith(tree, "face").length + daysWith(tree, "body").length > 1 && <button type="button" className="quiet" onClick={() => setView("compare")}>Compare two days</button>}
-        <h2>{rated ? `From ${rated === addDays(today, -1) ? "yesterday" : dateName(rated)}'s photo` : "From your face photo, each morning"}</h2>
-        <div className="card nums">{(["sleep", "energy", "skin"] as const).map((k) => <div key={k}><b>{face?.[k] ?? "–"}{face && <small>/10</small>}</b><span>{k[0].toUpperCase() + k.slice(1)}</span></div>)}</div>
+        <div className="card nums after">{(["sleep", "energy", "skin"] as const).map((k) => <div key={k}><b>{face[k] ?? "–"}{face[k] !== undefined && <small> avg</small>}</b><span>{k[0].toUpperCase() + k.slice(1)}</span></div>)}</div>
         <div className="card nums after"><div><b>{steps ? steps.toLocaleString("en-GB") : "–"}</b><span>Steps</span></div><div><b>{slept ? <>{Math.floor(slept / 60)}<small>h </small>{slept % 60}<small>m</small></> : "–"}</b><span>Sleep</span></div><div><b>{heart ?? "–"}{heart ? <small> bpm</small> : ""}</b><span>Heart rate</span></div></div>
-        <h2>Today</h2>
-        <div className="card">
-          <div className="line feel"><span>Water</span><div className="count2"><button type="button" aria-label="One glass less" disabled={!water} onClick={() => act({ do: "water", day: today, n: water - 1 })}>−</button><b>{water}</b><button type="button" aria-label="One glass more" onClick={() => act({ do: "water", day: today, n: water + 1 })}>+</button></div></div>
-          {Object.entries(b.exercise ?? {}).map(([id, e]) => <div key={id} className="line"><span>{e.what}</span><em>{e.mins} min</em><button type="button" className="x" aria-label={`Remove ${e.what}`} onClick={() => act({ do: "moved", day: today, item: id, what: "", mins: 0 })}><Cross /></button></div>)}
-          {adding ? <Moved today={today} onDone={() => setAdding(false)} /> : <button type="button" className="line add" onClick={() => setAdding(true)}><span>Add exercise</span></button>}
-        </div>
-        {found && <p className="found">{found}</p>}
+        <GymCard tree={tree} now={now} go={go} />
       </div>
     </section>
   );
 }
 
-function Moved({ today, onDone }: { today: DayKey; onDone: () => void }) {
-  const what = useRef<HTMLInputElement>(null);
-  const [mins, setMins] = useState(30);
-  useEffect(() => what.current?.focus(), []);
-  return (
-    <form className="form" onSubmit={(e) => { e.preventDefault(); const v = what.current?.value.trim(); if (!v) return what.current?.focus(); act({ do: "moved", day: today, item: uid(), what: v, mins }); onDone(); }}>
-      <input ref={what} placeholder="Squash, gym, run" maxLength={60} aria-label="What you did" />
-      <div className="chips">{[15, 30, 45, 60, 90].map((m) => <button key={m} type="button" className={mins === m ? "on" : ""} onClick={() => setMins(m)}>{m} min</button>)}</div>
-      <div className="two"><button type="button" className="quiet" onClick={onDone}>Cancel</button><button className="btn">Add</button></div>
-    </form>
-  );
-}
 
 const Outline = ({ slot }: { slot: SlotId }) => <svg viewBox="0 0 90 120" className="outline" aria-hidden>{slot === "face" ? <path d="M45 22c-15 0-23 11-23 27 0 19 11 33 23 33s23-14 23-33c0-16-8-27-23-27zM34 79v9c0 6-15 7-24 14v18M56 79v9c0 6 15 7 24 14v18" /> : <path d="M45 8c-5 0-8 4-8 9s3 10 8 10 8-5 8-10-3-9-8-9zM40 27c0 5-15 4-17 11l-5 32M50 27c0 5 15 4 17 11l5 32M31 45l2 25-3 46M59 45l-2 25 3 46M45 74l-3 42M45 74l3 42" />}</svg>;
 

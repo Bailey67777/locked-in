@@ -3,6 +3,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { addDays, clock24, dateName, dayAt, inDays, isDay, isOpen, longName, type DayKey } from "../rules/days.ts";
 import { habitsOn, isTicked, kindOf, progressOn } from "../rules/habits.ts";
 import { todosOn } from "../rules/ops.ts";
+import { SIGNS, faceMarks, type Signs } from "../rules/face.ts";
 import { isThin } from "../rules/rate.ts";
 import { GRADES, SUBJECTS, isSubject, subjectName, type SubjectId, type Tree, type Writes } from "../rules/types.ts";
 import { secret } from "./db";
@@ -65,6 +66,7 @@ export const TOOLS = [
     score: { type: "number", minimum: 0, maximum: 12, description: "Out of 12, two decimal places." },
     why: { type: "string", maxLength: 300, description: "One line on what decided it, for your own later reference. He does not see this." },
     study_hours: { type: "number", minimum: 0, maximum: 16, description: "Your guess at the hours he studied that day, to the nearest half, from his journal, habits and to-dos. Leave it out if nothing says. It must not change the score." },
+    school: { type: "boolean", description: "true if he had school that day, false on a weekend, in the holidays or any day off. An hour of study on a school day counts for more in his graph." },
   }, ["score"], { again: true }),
   tool("get_progress", "Read Hugo's progress", "The last N days ending today: habits done, top habit kept, your marks, every grade against its target, and exams.", { days: { type: "integer", minimum: 1, maximum: 120, description: "How many days back, counting today. Defaults to 14." } }, [], { read: true }),
   tool("add_grade", "Add a grade", "Record a grade Hugo got on a test, mock or piece of work. Adds a new entry each time.", {
@@ -82,7 +84,11 @@ export const TOOLS = [
   tool("list_todos", "Read to-dos", "His to-dos for today and tomorrow, with the id each needs for complete_todo.", {}, [], { read: true }),
   tool("complete_todo", "Tick a to-do", "Tick one of today's to-dos off, or untick it with done=false. Ids come from list_todos.", { id: { type: "string" }, done: { type: "boolean", description: "Defaults to true." } }, ["id"], { again: true }),
   tool("get_face_photo", "Open yesterday's face photo", "The face photo from the day that has just finished, if he took one, so you can mark sleep, energy and skin with rate_face. No other photo can be opened.", {}, [], { read: true }),
-  tool("rate_face", "Mark sleep, energy and skin", "Three whole numbers from 1 to 10 for how rested he looks, how awake he looks and how clear his skin is in yesterday's face photo. Never judge how good-looking he is, and never write about his face.", Object.fromEntries(["sleep", "energy", "skin"].map((k) => [k, { type: "integer", minimum: 1, maximum: 10 }])), ["sleep", "energy", "skin"], { again: true }),
+  tool("rate_face", "Count the signs in yesterday's face photo", "Say how strong each sign is in the photo get_face_photo gave you, and the app works out sleep, energy and skin from them (and from the hours he slept, when it knows). Count only what you can really see. Leave a sign out if the light, blur or angle hides it. Never judge how good-looking he is, and never write about his face.", {
+    ...Object.fromEntries(Object.entries({ eyelids: "Upper lids hanging lower over the eyes than when wide awake.", red_eyes: "Redness in the whites of the eyes.", puffy_eyes: "Swelling round the eyes.", dark_circles: "Darker skin under the eyes, not a shadow from the light.", pale: "Skin paler than its usual colour.", mouth_down: "Corners of the mouth hanging down." }).map(([k, d]) => [k, { type: "integer", minimum: 0, maximum: 3, description: `${d} 0 not there, 1 slight, 2 clear, 3 strong.` }])),
+    spots: { type: "integer", minimum: 0, maximum: 4, description: "0 clear. 1 almost clear: a rare blackhead and at most one small red spot. 2 mild: some blackheads and a few red spots. 3 moderate: many blackheads and several red spots. 4 severe: covered in red spots." },
+    redness: { type: "integer", minimum: 0, maximum: 3, description: "Redness of the skin away from spots. 0 none to 3 strong." },
+  }, [], { again: true }),
   tool("get_answer", "Get his spoken answer", "His newest two-minute answer to the Oxford question that hasn't been marked yet: the question, and the recording as audio.", {}, [], { read: true }),
   tool("mark_answer", "Mark his spoken answer", "Save your mark for the answer get_answer gave you. He reads it the next morning.", {
     week: { ...DATE, description: "The week get_answer named, YYYY-MM-DD." },
@@ -143,7 +149,7 @@ function getDay(args: Args, { tree, now, today }: Ctx): string {
   out.push("", "## Journal", d.journal?.trim() ? d.journal.trim().split("\n").map((l) => `> ${l}`).join("\n") : "Nothing written.");
   out.push("", "## To-dos", ...orNone(todosOn(tree, day).map((t) => `- [${t.done ? "x" : " "}] ${t.text}`)));
   const b = d.body ?? {};
-  const facts = [b.slept && `slept ${hours(b.slept)}`, b.heart && `resting heart rate ${b.heart}`, b.steps && `${b.steps} steps`, b.water && `${b.water} glasses of water`, ...Object.values(b.exercise ?? {}).map((e) => `${e.what} for ${e.mins} minutes`)].filter(Boolean);
+  const facts = [b.slept && `slept ${hours(b.slept)}`, b.heart && `resting heart rate ${b.heart}`, b.steps && `${b.steps} steps`, ...Object.values(b.exercise ?? {}).map((e) => `${e.what} for ${e.mins} minutes`)].filter(Boolean);
   if (facts.length) out.push("", "## Health", facts.join(", "));
   const notes = Object.entries(tree.notes?.[day] ?? {});
   if (notes.length) out.push("", "## Notes you saved", ...notes.flatMap(([s, n]) => (n ? [`### ${subjectName(s as SubjectId)}`, n.summary, ...(n.solid?.length ? [`Solid: ${n.solid.join("; ")}`] : []), ...(n.open?.length ? [`Open: ${n.open.join("; ")}`] : [])] : [])));
@@ -205,13 +211,20 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       const h = args.study_hours;
       if (h !== undefined && !(typeof h === "number" && h >= 0 && h <= 16)) throw new Fix("study_hours must be a number from 0 to 16, or left out.");
       const study = typeof h === "number" ? Math.round(h * 2) / 2 : undefined;
-      return { say: `Rated ${day}: ${score.toFixed(2)} out of 12.`, writes: { [`ratings/${day}`]: { score, at: now, ...(why ? { why } : {}), ...(study !== undefined ? { study } : {}) } } };
+      return { say: `Rated ${day}: ${score.toFixed(2)} out of 12.`, writes: { [`ratings/${day}`]: { score, at: now, ...(why ? { why } : {}), ...(study !== undefined ? { study } : {}), ...(typeof args.school === "boolean" ? { school: args.school } : {}) } } };
     }
     case "rate_face": {
-      const day = addDays(today, -1), n = ["sleep", "energy", "skin"].map((k) => args[k]);
+      const day = addDays(today, -1), signs: Signs = {};
       if (!faceOf(tree, day)) throw new Fix(`There is no face photo from ${day}, so there is nothing to mark.`);
-      if (n.some((v) => !Number.isInteger(v) || (v as number) < 1 || (v as number) > 10)) throw new Fix("sleep, energy and skin must each be a whole number from 1 to 10.");
-      return { say: `Marked ${day}.`, writes: { [`faces/${day}`]: { sleep: n[0], energy: n[1], skin: n[2], at: now } } };
+      for (const k of [...SIGNS, "spots", "redness"] as const) {
+        const v = args[k];
+        if (v === undefined || v === null) continue;
+        if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > (k === "spots" ? 4 : 3)) throw new Fix(`${k} must be a whole number from 0 to ${k === "spots" ? 4 : 3}, or left out.`);
+        signs[k] = v as number;
+      }
+      const slept = tree.days?.[day]?.body?.slept, marks = faceMarks(signs, slept);
+      if (!Object.keys(signs).length || !Object.keys(marks).length) throw new Fix("Too few signs to work anything out. If the photo really doesn't show them, leave it unmarked.");
+      return { say: `Marked ${day}: ${Object.entries(marks).map(([k, v]) => `${k} ${v}`).join(", ")}${slept ? `, with ${hours(slept)} of sleep counted in` : ""}.`, writes: { [`faces/${day}`]: { ...marks, signs, at: now } } };
     }
     case "mark_answer": {
       const week = dateOf({ date: args.week }, ""), a = tree.oxford?.answers?.[week];

@@ -22,8 +22,6 @@ export const DATES: OxDate[] = [
   { title: "Decision day", last: "12 January 2027", link: "https://www.st-hildas.ox.ac.uk/current-applicant-information-2026-7" },
 ];
 
-export const PROOF = ["Essay", "Competition", "Leadership", "Volunteering", "Work", "Other"] as const;
-
 /** To answer out loud. They have no right answer: the point is to think where someone can hear it. */
 const QUESTIONS = [
   "Should a football club charge as much as fans will pay?",

@@ -3,7 +3,7 @@ import { applyWrites, writesFor, type Op, type Refusal } from "../rules/ops.ts";
 import type { Tree, Writes } from "../rules/types.ts";
 import { get, patch, space } from "./db";
 
-const PARTS = ["habits", "days", "ratings", "todos", "grades", "exams", "notes", "notnow", "faces", "oxford", "youtube", "settings"] as const;
+const PARTS = ["habits", "days", "ratings", "todos", "grades", "exams", "notes", "notnow", "faces", "gym", "oxford", "youtube", "settings"] as const;
 
 /** Everything the app shows. Copies of the old app live beside it under `old` and are never sent. */
 export async function load(): Promise<Tree> {

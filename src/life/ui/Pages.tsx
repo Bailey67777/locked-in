@@ -4,18 +4,26 @@ import { useRef, useState } from "react";
 import { dateName, longName, dayAt, isOpen, type DayKey } from "../rules/days.ts";
 import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn, isTicked, latestHabits, nextChange, progressOn } from "../rules/habits.ts";
 import { ICON_IDS, iconFor } from "../rules/icons.ts";
+import type { Marks } from "../rules/face.ts";
 import type { LookChoice } from "../rules/look.ts";
 import { todosOn } from "../rules/ops.ts";
 import { isThin } from "../rules/rate.ts";
 import type { Habit, Tree } from "../rules/types.ts";
+import { Tests, testsAhead } from "./Academics.tsx";
 import { Cross, Icon, Tick } from "./bits.tsx";
 import { isQuiet, setQuiet } from "./sound.ts";
 import { Picture } from "./Health.tsx";
 import { act, ask, uid } from "./store.ts";
 import { Channels } from "./YouTube.tsx";
 
-/** Yesterday's mark and nothing else. */
-export const Mark = ({ score, onClose }: { score: number; onClose: () => void }) => <button type="button" className="mark" onClick={onClose}><span>Yesterday</span><b>{score.toFixed(2)}</b><span className="of">out of 12</span></button>;
+/** The morning rundown: yesterday's mark, and sleep, energy and skin when there was a photo. Numbers only. */
+export const Mark = ({ score, face, onClose }: { score: number | null; face: Marks | null; onClose: () => void }) => (
+  <button type="button" className="mark" onClick={onClose}>
+    <span>Yesterday</span>
+    {score !== null && <><b>{score.toFixed(2)}</b><span className="of">out of 12</span></>}
+    {face && <span className="three">{(["sleep", "energy", "skin"] as const).map((k) => face[k] !== undefined && <span key={k}><b>{face[k]}</b>{k[0].toUpperCase() + k.slice(1)}</span>)}</span>}
+  </button>
+);
 
 export function DayPage({ tree, day, now, onClose }: { tree: Tree; day: DayKey; now: number; onClose: () => void }) {
   const d = tree.days?.[day], p = progressOn(tree, day, now), r = tree.ratings?.[day], todos = todosOn(tree, day);
@@ -86,34 +94,41 @@ export function Settings({ tree, now, look, setLook, onHabits, onPhone, onClose,
   const ideas = Object.entries(tree.notnow ?? {}).sort((a, b) => a[1].at - b[1].at);
   const idea = useRef<HTMLInputElement>(null);
   const need = () => setNote("That needs signal.");
+  const [page, setPage] = useState<"look" | "tests" | "youtube" | "notnow" | "devices" | null>(null);
+  const tests = testsAhead(tree, dayAt(now));
+  const say = <p className="say" role="status">{note || (unsent ? `${unsent} waiting for signal` : online ? "Everything's saved" : "No signal")}</p>;
+  const sub = (title: string, inside: React.ReactNode) => <main className="page"><header><h1>{title}</h1><button type="button" className="x" aria-label="Back" onClick={() => { setPage(null); setNote(""); }}><Cross /></button></header><div className="scroll">{inside}</div>{say}</main>;
+  if (page === "look") return sub("Look", <div className="card">{LOOK_NAMES.map(([id, name]) => <button key={id} type="button" className="line" onClick={() => setLook(id)}><span>{name}</span><i className={`k${look === id ? " on" : ""}`}>{look === id && <Tick />}</i></button>)}<button type="button" className="line" onClick={() => navigator.geolocation?.getCurrentPosition((p) => { act({ do: "place", place: { lat: p.coords.latitude, lon: p.coords.longitude, name: "Here" } }); setNote("The sun now follows where you are."); }, () => setNote("Your phone didn't share where you are."), { maximumAge: 6e5, timeout: 1e4 })}><span>Use the sun where I am</span><em>{tree.settings?.place?.name ?? "Bristol"}</em></button></div>);
+  if (page === "tests") return sub("Tests", <Tests tree={tree} today={dayAt(now)} />);
+  if (page === "youtube") return sub("YouTube", <Channels tree={tree} />);
+  if (page === "notnow") return sub("Not now", <>
+    <div className="card">
+      {ideas.map(([id, n]) => <div key={id} className="line"><span>{n.text}</span><button type="button" className="x" aria-label={`Remove ${n.text}`} onClick={() => act({ do: "not-now", item: id, text: "" })}><Cross /></button></div>)}
+      <form className="line" onSubmit={(e) => { e.preventDefault(); const v = idea.current?.value ?? ""; if (!v.trim()) return; act({ do: "not-now", item: uid(), text: v }); if (idea.current) idea.current.value = ""; }}><input ref={idea} placeholder="An idea for later" maxLength={300} aria-label="An idea for later" /></form>
+    </div>
+    {dayAt(now).endsWith("-01") && ideas.length > 0 && <p className="sub">It&apos;s the 1st. You can pick one small thing from this list.</p>}
+  </>);
+  if (page === "devices") return sub("Devices", <div className="card">
+    <button type="button" className="line" onClick={async () => { const r = await ask<{ code: string }>({ want: "code" }); if (r) setCode(r.code); else need(); }}><span>{code || "Pair another device"}</span><em>{code && "15 minutes"}</em></button>
+    {paired ? paired.devices.map((d) => <div key={d.id} className="line"><span>{d.name}{d.id === paired.me && ", this one"}</span>{d.id !== paired.me && <button type="button" className="x" aria-label={`Remove ${d.name}`} onClick={async () => setPaired((await ask<Paired>({ want: "forget", id: d.id })) ?? paired)}><Cross /></button>}</div>) : <button type="button" className="line" onClick={async () => { const r = await ask<Paired>({ want: "devices" }); if (r) setPaired(r); else need(); }}><span>See paired devices</span></button>}
+    <button type="button" className="line" onClick={async () => { const r = await ask<{ path: string }>({ want: "connector" }); if (!r) return need(); await navigator.clipboard.writeText(location.origin + r.path).catch(() => undefined); setNote("Copied. Treat that link like a password."); }}><span>Copy the Claude link</span></button>
+  </div>);
   return (
     <main className="page">
       <header><h1>Settings</h1><button type="button" className="x" aria-label="Close" onClick={onClose}><Cross /></button></header>
       <div className="scroll">
-        <div className="card">{LOOK_NAMES.map(([id, name]) => <button key={id} type="button" className="line" onClick={() => setLook(id)}><span>{name}</span><i className={`k${look === id ? " on" : ""}`}>{look === id && <Tick />}</i></button>)}</div>
-        <div className="card">
+        <div className="card menu">
+          <button type="button" className="line" onClick={() => setPage("tests")}><span>Tests</span><em>{tests.length || "Add one"}</em></button>
           <button type="button" className="line" onClick={open ? onHabits : undefined} disabled={!open}><span>Change habits</span><em>{open ? "" : `from ${dateName(nextChange(now))}`}</em></button>
+          <button type="button" className="line" onClick={() => setPage("youtube")}><span>YouTube channels and alerts</span></button>
+          <button type="button" className="line" onClick={() => setPage("look")}><span>Look</span><em>{LOOK_NAMES.find(([id]) => id === look)?.[1]}</em></button>
           <button type="button" className="line" onClick={() => { setQuiet(!quiet); setQ(!quiet); }}><span>Tick sounds</span><i className={`k${quiet ? "" : " on"}`}>{!quiet && <Tick />}</i></button>
-          <button type="button" className="line" onClick={() => navigator.geolocation?.getCurrentPosition((p) => { act({ do: "place", place: { lat: p.coords.latitude, lon: p.coords.longitude, name: "Here" } }); setNote("The sun now follows where you are."); }, () => setNote("Your phone didn't share where you are."), { maximumAge: 6e5, timeout: 1e4 })}><span>Use the sun where I am</span><em>{tree.settings?.place?.name ?? "Bristol"}</em></button>
+          <button type="button" className="line" onClick={onPhone}><span>Sleep and steps from your iPhone</span></button>
+          <button type="button" className="line" onClick={() => setPage("devices")}><span>Devices</span></button>
+          <button type="button" className="line" onClick={() => setPage("notnow")}><span>Not now</span><em>{ideas.length || ""}</em></button>
         </div>
-        <h2>YouTube</h2>
-        <Channels tree={tree} />
-        <h2>iPhone</h2>
-        <div className="card"><button type="button" className="line" onClick={onPhone}><span>Sleep and steps from your iPhone</span></button></div>
-        <h2>Not now</h2>
-        <div className="card">
-          {ideas.map(([id, n]) => <div key={id} className="line"><span>{n.text}</span><button type="button" className="x" aria-label={`Remove ${n.text}`} onClick={() => act({ do: "not-now", item: id, text: "" })}><Cross /></button></div>)}
-          <form className="line" onSubmit={(e) => { e.preventDefault(); const v = idea.current?.value ?? ""; if (!v.trim()) return; act({ do: "not-now", item: uid(), text: v }); if (idea.current) idea.current.value = ""; }}><input ref={idea} placeholder="An idea for later" maxLength={300} aria-label="An idea for later" /></form>
-        </div>
-        {dayAt(now).endsWith("-01") && ideas.length > 0 && <p className="sub">It&apos;s the 1st. You can pick one small thing from this list.</p>}
-        <h2>Devices</h2>
-        <div className="card">
-          <button type="button" className="line" onClick={async () => { const r = await ask<{ code: string }>({ want: "code" }); if (r) setCode(r.code); else need(); }}><span>{code || "Pair another device"}</span><em>{code && "15 minutes"}</em></button>
-          {paired ? paired.devices.map((d) => <div key={d.id} className="line"><span>{d.name}{d.id === paired.me && ", this one"}</span>{d.id !== paired.me && <button type="button" className="x" aria-label={`Remove ${d.name}`} onClick={async () => setPaired((await ask<Paired>({ want: "forget", id: d.id })) ?? paired)}><Cross /></button>}</div>) : <button type="button" className="line" onClick={async () => { const r = await ask<Paired>({ want: "devices" }); if (r) setPaired(r); else need(); }}><span>See paired devices</span></button>}
-          <button type="button" className="line" onClick={async () => { const r = await ask<{ path: string }>({ want: "connector" }); if (!r) return need(); await navigator.clipboard.writeText(location.origin + r.path).catch(() => undefined); setNote("Copied. Treat that link like a password."); }}><span>Copy the Claude link</span></button>
-        </div>
-        <p className="say" role="status">{note || (unsent ? `${unsent} waiting for signal` : online ? "Everything's saved" : "No signal")}</p>
       </div>
+      {say}
     </main>
   );
 }
