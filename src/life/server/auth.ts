@@ -60,6 +60,8 @@ async function device(req: Request): Promise<{ id: string; device: Device; value
   return d?.hash && same(d.hash, sha(s.key)) ? { id: s.id, device: d, value: s.value } : null;
 }
 
+export const isPaired = async (req: Request) => Boolean(await device(req));
+
 /* ---------- the passcode ---------- */
 
 const codeHash = (pass: string) => createHmac("sha256", derive("passcode")).update(pass).digest("hex");

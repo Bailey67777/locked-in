@@ -84,10 +84,15 @@ function save() {
 
 const post = (path: string, body: unknown, more: RequestInit = {}) => fetch(`/api/life/${path}`, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", ...(pass ? { "x-life": pass } : {}) }, body: JSON.stringify(body), ...more });
 
+const remember = () => { try { localStorage.setItem(FLAG, "1"); } catch { /* the server still knows it */ } };
+
 export function begin() {
   let paired = false;
   try { paired = localStorage.getItem(FLAG) === "1"; } catch { /* asked for the code, then */ }
-  if (!paired) set({ phase: "pair" });
+  // No note of it here doesn't mean it isn't paired: only the server knows. The code is asked for if it says no.
+  if (!paired) void post("hello", {}).then((r) => (r.ok ? r.json() : null)).then((b: { paired?: boolean } | null) => { if (b?.paired) remember(); else if (b && snap.phase === "lock") set({ phase: "pair" }); }).catch(() => undefined);
+  // A newer version has arrived behind this one: take it now if he hasn't started anything.
+  navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data === "new" && snap.phase !== "open") location.reload(); });
   navigator.storage?.persist?.().catch(() => undefined);
   const hide = () => document.visibilityState === "hidden" && lock();
   document.addEventListener("visibilitychange", hide);
@@ -103,7 +108,7 @@ export async function pairWith(code: string): Promise<"ok" | "code" | "offline">
     const name = /iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) ? "iPad" : /Mac/.test(navigator.userAgent) ? "Mac" : "A device";
     const r = await post("pair", { code, name });
     if (!r.ok) return r.status === 401 ? "code" : "offline";
-    try { localStorage.setItem(FLAG, "1"); } catch { /* the server still knows it */ }
+    remember();
     set({ phase: "lock", lock: { busy: false, wrong: 0 } });
     return "ok";
   } catch {
@@ -140,6 +145,7 @@ export async function enter(code: string) {
     if (r.status === 423) return fail({ until: body.until });
     if (!r.ok || !body.pass) return fail({ left: body.left });
     hold(null);
+    remember();
     const k = await local;
     const mine = have ? await unseal(k, have) : null;
     key = k; salt = s; pass = body.pass; digits = code; base = body.tree ?? {}; out = mine?.out ?? []; draft = mine?.draft;

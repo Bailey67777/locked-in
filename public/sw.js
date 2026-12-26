@@ -1,5 +1,5 @@
 /* Keeps the app itself (never anything of his) on the phone, so it opens at once and without signal. */
-const CACHE = "life-right-1";
+const CACHE = "life-right-2";
 const EXTRA = ["/manifest.webmanifest", "/icons/icon-192.png"];
 
 /** Fetches the page and every file it names, and only then swaps it in: the kept copy is always whole. */
@@ -8,6 +8,7 @@ async function refresh() {
   if (!res.ok || res.redirected) return;
   const html = await res.clone().text();
   const cache = await caches.open(CACHE);
+  const was = await (await cache.match("/"))?.text();
   const files = new Set([...(html.match(/\/_next\/static\/[^"'\\\s)<>]+/g) || []), ...EXTRA]);
   for (const f of [...files].filter((f) => f.includes(".css"))) {
     const css = await (await fetch(f)).text();
@@ -15,11 +16,18 @@ async function refresh() {
   }
   await Promise.all([...files].map(async (f) => (await cache.match(f)) || cache.add(f)));
   await cache.put("/", res);
+  if (was && was !== html) for (const c of await self.clients.matchAll()) c.postMessage("new");
   for (const k of await cache.keys()) { const u = new URL(k.url); if (u.pathname !== "/" && !files.has(u.pathname + u.search) && !files.has(u.pathname)) await cache.delete(k); }
 }
 
 self.addEventListener("install", (e) => e.waitUntil(refresh().then(() => self.skipWaiting())));
-self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener("activate", (e) => e.waitUntil((async () => {
+  const old = (await caches.keys()).filter((k) => k !== CACHE);
+  await Promise.all(old.map((k) => caches.delete(k)));
+  await self.clients.claim();
+  // Taking over from an older version: show the new one straight away.
+  if (old.length) for (const c of await self.clients.matchAll({ type: "window" })) await c.navigate(c.url).catch(() => undefined);
+})()));
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin || u.pathname.startsWith("/api/")) return;
