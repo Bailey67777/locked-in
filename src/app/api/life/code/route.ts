@@ -1,5 +1,6 @@
 import { allowed, devices, forget, healthKey, keepPush, newCode, pushKeys } from "@/life/server/auth";
 import { connectorToken } from "@/life/server/connector";
+import { tellOne } from "@/life/server/nudge";
 import { guard, json, read } from "@/life/server/http";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ export const POST = guard(async (req) => {
     await keepPush(me, { endpoint: s.endpoint.slice(0, 1000), p256dh: s.keys.p256dh.slice(0, 200), auth: s.keys.auth.slice(0, 100) });
     return json({ ok: true });
   }
+  if (body?.want === "push-test") return json({ sent: await tellOne(me, "Alerts work", "This is what one looks like.") });
   if (body?.want === "health") return json({ key: healthKey() });
   if (body?.want === "connector") return json({ path: `/api/mcp/${connectorToken()}` });
   if (body?.want === "forget" && typeof body.id === "string") await forget(body.id);

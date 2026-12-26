@@ -1,4 +1,5 @@
-import { addDays, type DayKey } from "./days.ts";
+import { addDays, dateName, type DayKey } from "./days.ts";
+import { PUZZLES } from "./puzzles.ts";
 import type { Tree } from "./types.ts";
 
 /**
@@ -77,16 +78,46 @@ const QUESTIONS = [
   "When is it a good idea to give something away for free?",
 ];
 type Said = NonNullable<NonNullable<Tree["oxford"]>["answers"]>[DayKey] & { day: DayKey };
+/** Talking points and puzzles take turns. A puzzle's number starts at a hundred, so neither list can shift the other. */
+const PUZZLE = 100;
+const ORDER = QUESTIONS.flatMap((_, i) => (PUZZLES[i] ? [i, PUZZLE + i] : [i]));
 /** The first answers went by the week, so theirs is worked out from the date. */
 const which = (a: Said) => a.q ?? Math.round(Date.parse(a.day) / 604_800_000) % 26;
-export const questionOf = (q: number) => QUESTIONS[q % QUESTIONS.length];
-export const lastAnswer = (tree: Tree): Said | undefined => Object.entries(tree.oxford?.answers ?? {}).map(([day, a]) => ({ day, ...a })).sort((a, b) => a.at - b.at).at(-1);
+export const questionOf = (q: number) => (q >= PUZZLE ? PUZZLES[(q - PUZZLE) % PUZZLES.length] : QUESTIONS[q % QUESTIONS.length]);
+const said = (tree: Tree): Said[] => Object.entries(tree.oxford?.answers ?? {}).map(([day, a]) => ({ day, ...a })).sort((a, b) => a.at - b.at);
+export const lastAnswer = (tree: Tree): Said | undefined => said(tree).at(-1);
 /** Under this it was a slip of the thumb, not an answer. */
 export const SHORT = 15;
-/** One a day. The same question all day, so he can have another go at it, and a new one the day after he answers. */
-export function questionNow(tree: Tree, today: DayKey): number { const a = lastAnswer(tree); return a ? which(a) + (a.secs >= SHORT && (a.review || a.day < today) ? 1 : 0) : 0; }
+export type Ask = { q: number; text: string; follow?: string };
+/**
+ * One a day. The same question all day, so he can have another go at it. The day after, Claude's follow-up to what he
+ * said if there is one, the way a tutor would press him, and then the next on the list.
+ */
+export function questionNow(tree: Tree, today: DayKey): Ask {
+  const a = lastAnswer(tree), ask = (q: number, follow?: string): Ask => ({ q, text: follow ?? questionOf(q), ...(follow ? { follow } : {}) });
+  if (!a) return ask(ORDER[0]);
+  if (a.day >= today || a.secs < SHORT) return ask(which(a), a.follow);
+  if (a.review?.next && !a.follow) return ask(which(a), a.review.next);
+  return ask(ORDER[(ORDER.indexOf(which(a)) + 1) % ORDER.length]);
+}
 /** The question an answer was to. */
-export const asked = (a: Said) => questionOf(which(a));
+export const asked = (a: Said) => a.follow ?? questionOf(which(a));
+/** The oldest answer from the last three days that Claude hasn't marked, so a night that went wrong is made up. */
+export const toMark = (tree: Tree, today: DayKey) => said(tree).find((a) => !a.review && a.secs >= SHORT && a.day >= addDays(today, -3));
+
+/** What the TARA needs from him next, once the dates are out: when booking opens, then when it shuts, then the test. */
+export function taraNext(tree: Tree, today: DayKey): { what: string; date: DayKey } | null {
+  const d = tree.oxford?.dates;
+  if (!d) return null;
+  if (!tree.oxford?.booked) {
+    if (d.opens && today < d.opens) return { what: "TARA booking opens", date: d.opens };
+    if (d.closes && today <= d.closes) return { what: "Book the TARA by", date: d.closes };
+  }
+  return d.from && today <= d.from ? { what: "TARA", date: d.from } : null;
+}
+/** Every date, with this year's TARA ones filled in once Claude has read them. */
+export const datesNow = (tree: Tree): OxDate[] => DATES.map((d) => { const t = tree.oxford?.dates, date = d.title === "Book the TARA test" ? t?.closes : d.title === "TARA test" ? t?.from : undefined; return date ? { ...d, date, last: undefined, ...(d.title === "Book the TARA test" && t?.opens ? { when: `opens ${dateName(t.opens)}` } : {}) } : d; }).sort((a, b) => (a.date && b.date ? a.date.localeCompare(b.date) : 0));
+
 /** Today's answer, once there is a real one. */
 export const spokeOn = (tree: Tree, day: DayKey) => (tree.oxford?.answers?.[day]?.secs ?? 0) >= SHORT;
 

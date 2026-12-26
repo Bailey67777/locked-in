@@ -21,8 +21,20 @@ async function find(asked: string): Promise<string | null> {
   return html.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/channel\/(UC[\w-]{22})"/)?.[1] ?? html.match(/"externalId":"(UC[\w-]{22})"/)?.[1] ?? null;
 }
 
-/** All the views on a channel's last 15 videos, from its public list. No list means nothing is up yet, unless it had views before: then YouTube is only having a moment, and nothing is written down. */
-async function views(id: string, before: boolean): Promise<number | null> {
+/** Every view the channel has ever had, from its About page. */
+async function total(id: string): Promise<number | null> {
+  const r = await get(`https://www.youtube.com/channel/${id}/about`).catch(() => null);
+  if (!r?.ok) return null;
+  const all = [...(await r.text()).matchAll(/"viewCountText":\{?"?(?:simpleText":)?"?([\d,]+) views?"/g)].map((m) => Number(m[1].replace(/,/g, "")));
+  return all.length ? Math.max(...all) : null;
+}
+/** The channel's full total. If that page is having a moment, the views on its last 15 videos, but never less than was seen before: older videos aren't on that list. No list means nothing is up yet. */
+async function views(id: string, before: number): Promise<number | null> {
+  const [all, some] = await Promise.all([total(id), latest(id, before > 0)]);
+  const n = Math.max(all ?? 0, some ?? 0);
+  return all === null && some === null ? null : n >= before || all !== null ? n : null;
+}
+async function latest(id: string, before: boolean): Promise<number | null> {
   const r = await get(`https://www.youtube.com/feeds/videos.xml?channel_id=${id}`).catch(() => null);
   if (r?.status === 404) return before ? null : 0;
   return r?.ok ? [...(await r.text()).matchAll(/<media:statistics views="(\d+)"/g)].reduce((n, m) => n + Number(m[1]), 0) : null;
@@ -39,7 +51,7 @@ export const POST = guard(async (req) => {
     await write({ [`youtube/channels/${b.channel}/yt`]: id });
   }
   const yt = (await db<YouTube>(`${space("life")}/youtube`)) ?? {}, list = yt.channels ?? {}, today = dayAt(Date.now());
-  const found = await Promise.all(Object.entries(list).map(async ([c, { yt: id }]) => [c, id ? await views(id, Object.values(yt.views?.[c] ?? {}).some((n) => n > 0)) : null] as const));
+  const found = await Promise.all(Object.entries(list).map(async ([c, { yt: id }]) => [c, id ? await views(id, Math.max(0, ...Object.values(yt.views?.[c] ?? {}))) : null] as const));
   await write(Object.fromEntries(found.filter(([, n]) => n !== null).map(([c, n]) => [`youtube/views/${c}/${today}`, n])));
   return json({ tree: await load() });
 });

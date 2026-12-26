@@ -38,7 +38,7 @@ Photos and recordings are locked in `files/` (`src/life/server/files.ts`) and on
 
 ## Testing
 
-Never against the real space. `CLAUDE_API_SECRET=test-<random> LIFE_LOCAL=1 npx next build && … npx next start -p 3190`, then `node tests/life/server.mjs`. Delete the test spaces afterwards.
+Never against the real space. `CLAUDE_API_SECRET=test-<random> LIFE_LOCAL=1 npx next build && … npx next start -p 3190`, then `node tests/life/server.mjs`. Both need the clock on a Monday (`tests/life/clock.mjs` says how). Delete the test spaces afterwards.
 
 ## His changes on 26 December 2026, evening
 
@@ -77,9 +77,28 @@ Never against the real space. `CLAUDE_API_SECRET=test-<random> LIFE_LOCAL=1 npx 
 - **From 9:30pm a red block** sits on top of every tab until the Oxford answer, TARA and both photos are done (`tonight.ts`). Vercel also knocks on `/api/life/nudge` a few times each evening (`vercel.json`), and the first knock after 9:30 sends one notification. Vercel's free plan is only accurate to about an hour, so it can come late. Alerts have to be on: Settings, Alerts.
 - Pictures keep trying until they are on the screen. Before, opening with no signal for a moment left them blank for good.
 
+## The improvements of 26 December 2026, late (these win over anything above)
+
+He asked for research on how to improve the app (`reports/Making Life Right better.md`, not in git) and then for all of it.
+
+- **Backups.** `scripts/backup.mjs` runs at 5am from a Mac job (`scripts/com.hugo.liferight.backup.plist`, installed in `~/Library/LaunchAgents`), or when the Mac wakes. It keeps `backups/nightly/` and a locked copy in iCloud Drive, "Life Right backup". `--check` proves the newest one opens, `--restore <day> --yes` brings a day back (only at his word; it saves what is there first). Settings shows the last one. Without `CLAUDE_API_SECRET` neither the copy nor the pictures can be opened.
+- **Nothing he makes is lost.** To-dos on the submit page are kept as he types, like the journal. A recording is locked on the phone (IndexedDB, `talk`) before it is sent, also when the phone locks in the middle, and goes by itself next time or with "Send again".
+- Opened on a slow signal, the app keeps asking for the newest and the mark corrects itself. A lift he forgets to finish is finished for him after four hours.
+- **Alerts** are checked and mended every time the app opens (`mendAlerts`). Settings says On only after a real check, and can send a test. Vercel Schedules knock at 21:30 and 22:15 London time; on the free plan each can be up to 15 minutes late.
+- **TARA:** the first choice is a **real past ten** (`rules/papers.ts`: TSA 2008 to 2023 and BMAT 2011 to 2021, official answers only, the questions stay on the test makers' site). TSA 2022 and 2023 wait until September 2027. He puts in ten letters, they are kept as he goes, and coming back to the app opens straight on them. "Do ten in the app instead" gives Claude's ten, now with tables and charts (`similar` replaced `pattern`). Wrong ones come back after a week, then a month (`missed`). Claude explains the wrong ones from real papers overnight (`save_why`) and he reads that first the next day.
+- **TARA booking** counts down on the morning screen once Claude has read the 2027 dates (`set_tara_dates`, looked for from May). He says he has booked on the dates page.
+- **Spoken question:** talking points and puzzles take turns (`rules/puzzles.ts`), and the day after an answer Claude's follow-up to it comes first (`review.next`).
+- **Photos** are marked **once a week**, from the newest of the week that ended on Sunday, and he sees it on Monday in words against his own usual (`weekWords`). No numbers. Claude can open those two photos for three days after the Sunday and no others.
+- **Comeback:** a day he keeps his top habit after missing it gets a crown with rays.
+- **Health:** this week's sleep and his usual bedtime with how much it moves. The Shortcut can't make a day's numbers smaller any more.
+- **Academics:** the average of his last three timed papers beside the target, and small study bars.
+- **YouTube:** he reads and approves the **script**, with a link for each fact, before any voice or picture is made (`state: "script"`; `video-progress.mjs` refuses to go past 30% without it). Views are the channel's full total from its About page. Posted videos are counted beside them.
+- **The nightly task** starts with `get_night`, which lists everything owed from the last three days, and ends with `finish_night`. If it hasn't run by seven, the morning screen says so.
+- Ten looks for the kill list were drawn (`prototypes/life-right/kill-list-*.png`). He hasn't picked yet.
+
 ## YouTube
 
-- Views come from each channel's public list, which only carries its last 15 videos. They are looked up when he opens the tab, at most once an hour, and kept once a day in `youtube/views`. A day he doesn't open it has no bar; its views land on the next day he does.
+- Views come from each channel's About page (its full total), or its list of the last 15 videos when that page is having a moment. They are looked up when he opens the tab, at most once an hour, and kept once a day in `youtube/views`. A day he doesn't open it has no bar; its views land on the next day he does.
 - Claude chats move videos along with `scripts/video-progress.mjs`. At 100 it goes to him for review and his phone is told. Only he can approve, and only he uploads and marks it posted.
 - Notifications: `scripts/lib.mjs` (`tell`), only from the Mac. He turns them on in the YouTube tab.
 - Claude's weekly use: `scripts/claude-usage.mjs` is Claude Code's status line, so it only updates while Claude Code runs in a terminal. Over 70% the script tells video chats to stop.

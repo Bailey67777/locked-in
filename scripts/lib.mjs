@@ -12,8 +12,8 @@ export const stop = (m) => { console.error(m); process.exit(1); };
 if (!db || !env.CLAUDE_API_SECRET) stop("No settings in .env.local");
 export const derive = (what) => createHmac("sha256", env.CLAUDE_API_SECRET).update(`life-right:${what}`).digest("hex");
 export const space = (w) => `srv-${derive(`space:${w}`).slice(0, 40)}`;
-export async function call(method, path, body) {
-  const r = await fetch(`${db}/spaces/${path}.json`, { method, headers: { "Content-Type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) }).catch(() => null);
+export async function call(method, path, body, query = "") {
+  const r = await fetch(`${db}/spaces/${path}.json${query}`, { method, headers: { "Content-Type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(60_000) }).catch(() => null);
   if (!r?.ok) stop(`The database didn't answer (${r?.status ?? "no signal"}).`);
   return r.json();
 }

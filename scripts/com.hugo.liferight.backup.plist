@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Saves Life Right every night at 5am, or when the Mac wakes. Installed in ~/Library/LaunchAgents. To stop it: launchctl bootout gui/$(id -u)/com.hugo.liferight.backup -->
+<plist version="1.0"><dict>
+<key>Label</key><string>com.hugo.liferight.backup</string>
+<key>ProgramArguments</key><array><string>/opt/homebrew/bin/node</string><string>--no-warnings</string><string>/Users/HugoJ/Projects/locked-in/scripts/backup.mjs</string></array>
+<key>StartCalendarInterval</key><dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>0</integer></dict>
+<key>ProcessType</key><string>Background</string>
+<key>LowPriorityIO</key><true/>
+<key>StandardOutPath</key><string>/Users/HugoJ/Library/Logs/life-right-backup.log</string>
+<key>StandardErrorPath</key><string>/Users/HugoJ/Library/Logs/life-right-backup.log</string>
+</dict></plist>

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { dateName, longName, type DayKey } from "../rules/days.ts";
-import { average } from "../rules/face.ts";
+import { average, sleepNow } from "../rules/face.ts";
 import type { PhotoMeta, Tree } from "../rules/types.ts";
 import { Cross, useTriple } from "./bits.tsx";
 import { GymCard, type GymView } from "./Gym.tsx";
@@ -34,7 +34,7 @@ export function Picture({ id, className, alt }: { id?: string; className?: strin
 export function Health({ tree, today, now, go }: { tree: Tree; today: DayKey; now: number; go: (v: GymView) => void }) {
   const [view, setView] = useState<"camera" | "compare" | null>(null);
   const three = useTriple(() => setView("compare"));
-  const slept = average(tree, "slept", today), recovery = average(tree, "recovery", today), steps = average(tree, "steps", today);
+  const { slept, bed, moves } = sleepNow(tree, today), recovery = average(tree, "recovery", today), steps = average(tree, "steps", today);
   if (view === "camera") return <Camera tree={tree} today={today} onClose={() => setView(null)} />;
   if (view === "compare") return <Compare tree={tree} onClose={() => setView(null)} />;
   return (
@@ -44,8 +44,9 @@ export function Health({ tree, today, now, go }: { tree: Tree; today: DayKey; no
         <div className="shots tall">
           {SLOTS.map(([id, name]) => { const p = shot(tree, today, id); return <button key={id} type="button" className="card shot" onClick={() => setView("camera")} aria-label={p ? `${name}, taken today` : `Take today's ${name.toLowerCase()} photo`}>{p ? <Picture id={p.id} alt={`${name} today`} /> : <Outline slot={id} />}<b>{name}</b></button>; })}
         </div>
-        <div className="card nums after">
-          <div><b>{slept ? <>{Math.floor(Math.round(slept) / 60)}<small>h </small>{Math.round(slept) % 60}<small>m</small></> : "–"}</b><span>Sleep</span></div>
+        <div className="card nums four after">
+          <div><b>{slept ? <>{Math.floor(Math.round(slept) / 60)}<small>h </small>{Math.round(slept) % 60}<small>m</small></> : "–"}</b><span>Sleep this week</span></div>
+          <div><b>{bed === undefined ? "–" : <>{Math.floor((((bed + 1440) % 720) || 720) / 60) || 12}:{String((bed + 1440) % 60).padStart(2, "0")}<small> ±{moves}m</small></>}</b><span>Usual bedtime</span></div>
           <div><b>{recovery === undefined ? "–" : <>{Math.round(recovery)}<small>%</small></>}</b><span>Recovery</span></div>
           <div><b>{steps ? Math.round(steps).toLocaleString("en-GB") : "–"}</b><span>Steps</span></div>
         </div>
@@ -151,7 +152,7 @@ export function FromPhone({ onClose }: { onClose: () => void }) {
           <li>Add <b>Find Health Samples</b> again. Type is <b>Steps</b>, start date is <b>today</b>, group by <b>day</b>.</li>
           <li>Add <b>Get Contents of URL</b> and paste the address. Method is <b>POST</b>. Add a header called <b>Authorization</b> and paste the key.</li>
           <li>Request body is <b>JSON</b>. Add text <b>sleep</b> with the combined text, and text <b>steps</b> with the steps.</li>
-          <li>Run it once and allow Health. Then in <b>Automation</b>, pick <b>App</b>, Life Right, Is Opened, and Run Immediately.</li>
+          <li>Run it once and allow Health. Your bedtime comes from the same sleep times. Then in <b>Automation</b>, pick <b>App</b>, Life Right, Is Opened, and Run Immediately.</li>
         </ol>
         <h2>Photos from the old app</h2>
         <form className="card form" onSubmit={async (e) => { e.preventDefault(); const c = code.current?.value.trim() ?? ""; if (!/^\d{6}$/.test(c)) return setNote("It's the six numbers you set for photos."); setNote("Opening them"); setNote(await bringOld(c, (n, of) => setNote(`${n} of ${of}`)).catch(() => "That didn't work. Try again.")); }}><input ref={code} inputMode="numeric" type="password" autoComplete="off" maxLength={6} placeholder="Your old six-digit photo code" aria-label="Old photo code" /><button className="btn">Bring them across</button></form>

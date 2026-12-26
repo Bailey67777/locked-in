@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { dateName, daysBetween, type DayKey } from "../rules/days.ts";
-import { CHECKED, DATES, SHORT, TALK_SECS, growth, lastAnswer, questionNow, questionOf, spokeOn, type OxDate } from "../rules/oxford.ts";
-import { TEN, answered, picksOn } from "../rules/tara.ts";
+import { CHECKED, DATES, SHORT, TALK_SECS, datesNow, growth, lastAnswer, questionNow, spokeOn, type OxDate } from "../rules/oxford.ts";
+import { TEN, answered } from "../rules/tara.ts";
 import type { Tree } from "../rules/types.ts";
 import { Cross, Mic, Tick, useTriple } from "./bits.tsx";
-import { act, links, uid, upload } from "./store.ts";
+import { act, getSnap, links, sendTalk, subscribe, talkKeeper, uid } from "./store.ts";
 
 const away = (n: number) => (n === 0 ? "today" : n === 1 ? "tomorrow" : `${n} days`);
 const projects = (tree: Tree) => Object.entries(tree.oxford?.now ?? {}).sort((a, b) => (a[1].date ?? "9").localeCompare(b[1].date ?? "9") || a[1].at - b[1].at);
@@ -14,8 +14,8 @@ const projects = (tree: Tree) => Object.entries(tree.oxford?.now ?? {}).sort((a,
 export function Oxford({ tree, today, onSettings, onSpeak, onTara }: { tree: Tree; today: DayKey; onSettings: () => void; onSpeak: () => void; onTara: () => void }) {
   const [dates, setDates] = useState(false), three = useTriple(onSettings);
   const deadline = DATES.find((d) => d.title === "Application deadline")!, now = projects(tree);
-  const said = spokeOn(tree, today), picks = picksOn(tree, today), n = answered(picks), done = n >= TEN;
-  if (dates) return <Dates today={today} onClose={() => setDates(false)} />;
+  const said = spokeOn(tree, today), ten = tree.oxford?.tara?.[today], n = ten ? answered(ten.picks) : 0, done = Boolean(ten?.done);
+  if (dates) return <Dates tree={tree} today={today} onClose={() => setDates(false)} />;
   return (
     <section className="home">
       <div className="daypick"><h1 onClick={three}>Oxford</h1></div>
@@ -24,7 +24,7 @@ export function Oxford({ tree, today, onSettings, onSpeak, onTara }: { tree: Tre
         <Growth tree={tree} today={today} />
         {now.length > 0 && <div className="card gap">{now.map(([id, p]) => <div key={id} className="line test"><span><b>{p.text}</b></span>{p.date && p.date >= today && <em>{away(daysBetween(today, p.date))}</em>}</div>)}</div>}
         <button type="button" className={`banner speak${said ? " done" : ""}`} onClick={onSpeak}><Mic /><b>Speak for 2 minutes</b>{said && <Tick />}</button>
-        <button type="button" className={`banner tara${done ? " done" : ""}`} onClick={onTara}><b>10 TARA questions</b><em>{done ? `${tree.oxford?.tara?.[today]?.right ?? 0}/${TEN}` : n ? `${n} of ${TEN}` : ""}</em>{done && <Tick />}</button>
+        <button type="button" className={`banner tara${done ? " done" : ""}`} onClick={onTara}><b>10 TARA questions</b><em>{done ? `${ten?.right ?? 0}/${TEN}` : n ? `${n} of ${TEN}` : ""}</em>{done && <Tick />}</button>
       </div>
     </section>
   );
@@ -74,8 +74,8 @@ const DateRow = ({ d, today }: { d: OxDate; today: DayKey }) => (
 
 const Top = ({ title, onClose }: { title: string; onClose: () => void }) => <header><h1>{title}</h1><button type="button" className="x" aria-label="Close" onClick={onClose}><Cross /></button></header>;
 
-const Dates = ({ today, onClose }: { today: DayKey; onClose: () => void }) => (
-  <div className="cover"><Top title="Every date" onClose={onClose} /><div className="scroll"><div className="card roomy2">{DATES.map((d, i) => <DateRow key={i} d={d} today={today} />)}</div><p className="sub">Tap one to see the page it comes from. Checked {dateName(CHECKED)} {CHECKED.slice(0, 4)}.</p></div></div>
+const Dates = ({ tree, today, onClose }: { tree: Tree; today: DayKey; onClose: () => void }) => (
+  <div className="cover"><Top title="Every date" onClose={onClose} /><div className="scroll"><div className="card roomy2">{datesNow(tree).map((d, i) => <DateRow key={i} d={d} today={today} />)}</div>{tree.oxford?.dates && <button type="button" className={tree.oxford.booked ? "quiet" : "btn"} onClick={() => act({ do: "booked", on: !tree.oxford?.booked })}>{tree.oxford.booked ? "TARA booked. Tap if it isn't" : "I've booked the TARA"}</button>}<p className="sub">Tap one to see the page it comes from. Checked {dateName(CHECKED)} {CHECKED.slice(0, 4)}.</p></div></div>
 );
 
 const Dial = ({ part, children }: { part: number; children: React.ReactNode }) => <><svg viewBox="0 0 100 100" aria-hidden><circle cx="50" cy="50" r="46" />{part > 0 && <circle className="fill" cx="50" cy="50" r="46" pathLength={100} strokeDasharray={`${Math.min(1, part) * 100} 101`} />}</svg><span>{children}</span></>;
@@ -87,30 +87,36 @@ export function Speak({ tree, today, onClose }: { tree: Tree; today: DayKey; onC
   const [reading, setReading] = useState(Boolean(answer?.review) && !spokeOn(tree, today));
   const [note, setNote] = useState("");
   const [url, setUrl] = useState("");
-  const rec = useRef<MediaRecorder | null>(null);
-  useEffect(() => () => { const r = rec.current; rec.current = null; r?.stream.getTracks().forEach((t) => t.stop()); }, []);
+  // A recording that hasn't reached the server is still on the phone.
+  const held = useSyncExternalStore(subscribe, () => Boolean(getSnap().talk), () => false);
+  const rec = useRef<MediaRecorder | null>(null), here = useRef(true);
+  // Closing the page or the phone locking stops it, and what he said so far is kept.
+  useEffect(() => { here.current = true; return () => { here.current = false; if (rec.current?.state === "recording") rec.current.stop(); }; }, []);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  const send = async () => { setNote("Sending"); const sent = await sendTalk(); if (here.current) setNote(sent ? "" : "No signal. It's safe on your phone."); };
   const start = async () => {
     setNote("");
     const stream = await navigator.mediaDevices?.getUserMedia({ audio: true }).catch(() => null);
     if (!stream) return setNote("The microphone is off for this app. Allow it when your phone asks.");
     setReading(false);
     const type = ["audio/mp4", "audio/webm"].find((t) => MediaRecorder.isTypeSupported(t));
-    const r = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 64_000 }), parts: Blob[] = [], from = clock();
-    const tick = setInterval(() => { const s = Math.floor((clock() - from) / 1000); setSecs(Math.min(s, TALK_SECS)); if (s >= TALK_SECS && r.state === "recording") r.stop(); }, 250);
+    const r = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32_000 }), parts: Blob[] = [], from = clock(), keep = talkKeeper();
+    // Nothing touches the screen for two minutes, so the phone would lock itself without this.
+    const awake = await navigator.wakeLock?.request("screen").catch(() => null);
+    const tick = setInterval(() => { const s = Math.floor((clock() - from) / 1000); if (here.current) setSecs(Math.min(s, TALK_SECS)); if (s >= TALK_SECS && r.state === "recording") r.stop(); }, 250);
     r.ondataavailable = (e) => parts.push(e.data);
     r.onstop = async () => {
       clearInterval(tick);
       const long = Math.max(1, Math.min(TALK_SECS, (clock() - from) / 1000));
       stream.getTracks().forEach((t) => t.stop());
-      if (rec.current !== r) return;
+      void awake?.release().catch(() => undefined);
       rec.current = null;
-      setSecs(null);
-      setNote("Saving");
-      const id = await upload(new Blob(parts, { type: r.mimeType.split(";")[0] }));
-      if (!id) return setNote("No signal, so that one wasn't saved. Try it again later.");
-      act({ do: "answer", day: today, q, file: id, secs: long });
-      setNote("");
+      if (here.current) setSecs(null);
+      // Cut off after a word or two: nothing worth keeping.
+      if (!here.current && long < SHORT) return;
+      const kept = await keep(new Blob(parts, { type: r.mimeType.split(";")[0] }), { day: today, q: q.q, ...(q.follow ? { follow: q.follow } : {}), secs: long });
+      if (!here.current) return;
+      if (kept) await send(); else setNote("Your phone couldn't keep that one. Try again.");
     };
     rec.current = r;
     r.start(1000);
@@ -130,11 +136,12 @@ export function Speak({ tree, today, onClose }: { tree: Tree; today: DayKey; onC
   </>);
   const left = TALK_SECS - (secs ?? 0), going = secs !== null;
   const press = going ? () => rec.current?.stop() : waiting ? play : start;
-  return page("Speak", <>
-      <p className="q">{questionOf(q)}</p>
+  return page(q.follow ? "Follow-up" : "Speak", <>
+      <p className="q">{q.text}</p>
       <button type="button" className={`dial${going ? " live" : ""}`} onClick={press} aria-label={going ? "Stop" : waiting ? "Listen back" : "Record your answer"}><Dial part={going ? left / TALK_SECS : 0}>{going ? <b>{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</b> : waiting ? <svg className="play" viewBox="0 0 24 24"><path d="M8 5.500v13l11-6.500z" /></svg> : <Mic />}</Dial></button>
       <small role="status">{note || (going ? "Tap to stop" : waiting ? (answer.secs < SHORT ? "Too short to mark" : "Claude marks it tonight") : "2 minutes")}</small>
       {url && !going && <audio src={url} autoPlay onEnded={() => setUrl("")} />}
-      {!going && waiting && <button type="button" className="quiet" onClick={start}>Record again</button>}
+      {!going && held && <button type="button" className="btn" onClick={send}>Send again</button>}
+      {!going && waiting && !held && <button type="button" className="quiet" onClick={start}>Record again</button>}
   </>);
 }

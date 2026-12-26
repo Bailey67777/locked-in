@@ -7,11 +7,11 @@
 //   node scripts/life.mjs import            brings over the old app's days, marks, grades, targets and exams (safe to run again)
 //   node scripts/life.mjs import-photos     moves the old app's day photos over, locked (safe to run again)
 //   node scripts/life.mjs fresh             puts everything so far away (kept under archive/), leaving the habits list
-//   node scripts/life.mjs backup            saves everything in Life Right to backups/
+//   node scripts/backup.mjs                 saves everything (every night by itself), and brings it back
 //   node scripts/life.mjs not-now "idea"    puts an idea on the Not now list
 import { createCipheriv, createHash, createHmac, randomBytes } from "node:crypto";
-import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
@@ -112,12 +112,7 @@ const cmds = {
     await call("PATCH", life, { ...Object.fromEntries(Object.keys(have).map((p) => [p, null])), "settings/morningSeen": null, "settings/lock": null });
     console.log(`Put away: ${Object.entries(have).map(([p, v]) => `${Object.keys(v).length} ${p}`).join(", ")}. Kept under archive/${when}.`);
   },
-  async backup() {
-    const dir = join(root, "backups"), to = join(dir, `life-right-${new Date().toISOString().slice(0, 16).replace(":", "")}.json`);
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    writeFileSync(to, JSON.stringify(await call("GET", space("life"))), { mode: 0o600 });
-    console.log(`Saved to ${to}`);
-  },
+  async backup() { execFileSync("node", [join(root, "scripts/backup.mjs")], { stdio: "inherit" }); },
   async "not-now"() { const text = (arg ?? "").trim().slice(0, 300); if (!text) return console.error("What's the idea?"); await call("PUT", `${space("life")}/notnow/${randomBytes(8).toString("hex")}`, { text, at: Date.now(), by: "claude" }); console.log("On the Not now list."); },
 };
 if (!db || !env.CLAUDE_API_SECRET) { console.error("No settings in .env.local"); process.exit(1); }

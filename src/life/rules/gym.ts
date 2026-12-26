@@ -8,6 +8,8 @@ export type Known = Lift & { id: string };
 export const routinesOf = (tree: Tree) => Object.entries(tree.gym?.routines ?? {}).map(([id, r]) => ({ id, ...r, moves: r.moves ?? [] })).sort((a, b) => a.at - b.at);
 export const liftsOf = (tree: Tree): Known[] => Object.entries(tree.gym?.lifts ?? {}).map(([id, l]) => ({ id, ...l, moves: (l.moves ?? []).map((m) => ({ name: m.name, sets: m.sets ?? [] })) })).sort((a, b) => a.from - b.from);
 export const liveLift = (tree: Tree, now: number) => liftsOf(tree).filter((l) => !l.to && now - l.from < STILL).at(-1);
+/** Ones he forgot to finish. They end where the last set was written down, or an hour in when that isn't known. Null means nothing was done in it. */
+export const forgotten = (tree: Tree, now: number): { id: string; lift: Lift | null }[] => liftsOf(tree).filter((l) => !l.to && now - l.from >= STILL).map(({ id, ...l }) => ({ id, lift: setsDone(l) ? { ...l, to: Math.max(l.from, l.last ?? l.from + 3600_000) } : null }));
 export const doneLifts = (tree: Tree) => liftsOf(tree).filter((l) => l.to);
 
 const did = (s: LiftSet) => s[2] === 1;

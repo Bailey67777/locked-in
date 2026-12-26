@@ -11,8 +11,10 @@ import type { Tree } from "../rules/types.ts";
  */
 export type Phase = "pair" | "lock" | "open";
 export type Lock = { busy: boolean; wrong: number; left?: number; until?: number; note?: string };
-export type Draft = { day: string; text: string };
-export type Snap = { phase: Phase; tree: Tree; online: boolean; unsent: number; lock: Lock };
+/** What is typed on the submit page and not sent yet: the journal, and the next day's to-dos. */
+export type Draft = { day: string; text: string; todos?: string[] };
+/** `talk` is a recording still on the phone. */
+export type Snap = { phase: Phase; tree: Tree; online: boolean; unsent: number; lock: Lock; talk?: boolean };
 
 const FLAG = "life:paired";
 const HELD = "life:held";
@@ -163,6 +165,7 @@ export async function enter(code: string) {
     save();
     show({ phase: "open", online: true, lock: { busy: false, wrong: 0 } });
     if (out.length) void sync();
+    settle();
     return;
   }
   // No signal: the right numbers are the ones that open the copy on the phone.
@@ -180,6 +183,16 @@ export async function enter(code: string) {
   hold(null);
   key = k; salt = s; pass = null; digits = code; base = mine.tree; out = mine.out; draft = mine.draft;
   show({ phase: "open", online: false, lock: { busy: false, wrong: 0 } });
+  void chase(k);
+}
+/** Opened from the phone's own copy, which may be last night's: keep asking for the newest until it comes. */
+async function chase(mine: CryptoKey) {
+  for (let i = 0; i < 6; i++) {
+    await renew();
+    if (key !== mine || snap.phase !== "open") return;
+    if (pass) return settle();
+    await new Promise((r) => setTimeout(r, 1500 * 2 ** i));
+  }
 }
 
 function forgetDevice() {
@@ -257,8 +270,65 @@ async function sync() {
   }
 }
 
-export const getDraft = (day: string) => (draft?.day === day ? draft.text : "");
-export function keepDraft(day: string, text: string) { draft = text.trim() ? { day, text } : undefined; save(); }
+export const getDraft = (day: string) => (draft?.day === day ? draft : undefined);
+export function keepDraft(day: string, text: string, todos?: string[]) { draft = text.trim() || todos?.some((t) => t.trim()) ? { day, text, ...(todos ? { todos } : {}) } : undefined; save(); }
+
+/* ---------- a recording is kept on the phone until the server has it ---------- */
+
+type Talk = { day: string; q: number; follow?: string; secs: number; type: string };
+/** Taken when he starts talking, so the recording can still be locked away if the phone locks in the middle. */
+export function talkKeeper(): (blob: Blob, about: Omit<Talk, "type">) => Promise<boolean> {
+  const k = key, s = salt;
+  return async (blob, about) => {
+    if (!k || !s) return false;
+    try {
+      const head = new TextEncoder().encode(JSON.stringify({ ...about, type: blob.type.split(";")[0] } satisfies Talk)), sound = new Uint8Array(await blob.arrayBuffer()), all = new Uint8Array(2 + head.length + sound.length);
+      new DataView(all.buffer).setUint16(0, head.length);
+      all.set(head, 2);
+      all.set(sound, 2 + head.length);
+      const iv = crypto.getRandomValues(new Uint8Array(12)), ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, all);
+      await idb("readwrite", (st) => st.put({ salt: s, iv, ct } satisfies Sealed, "talk"));
+      if (snap.phase === "open") set({ talk: true });
+      return true;
+    } catch { return false; }
+  };
+}
+let carrying: Promise<boolean> | null = null;
+/** Sends the one on the phone. True when there is nothing left to send. */
+export const sendTalk = () => (carrying ??= carry().finally(() => { carrying = null; }));
+async function carry(): Promise<boolean> {
+  const k = key, held = await idb<Sealed | undefined>("readonly", (s) => s.get("talk")).catch(() => undefined), done = async () => { await idb("readwrite", (s) => s.delete("talk")).catch(() => undefined); set({ talk: false }); return true; };
+  if (!held) { if (snap.talk) set({ talk: false }); return true; }
+  if (!k) return false;
+  let all: Uint8Array<ArrayBuffer>;
+  // Locked with a passcode that has changed since: nothing can open it any more.
+  try { all = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: held.iv }, k, held.ct)); } catch { return done(); }
+  set({ talk: true });
+  const n = new DataView(all.buffer).getUint16(0), about = JSON.parse(new TextDecoder().decode(all.subarray(2, 2 + n))) as Talk;
+  const id = await upload(new Blob([all.subarray(2 + n)], { type: about.type }));
+  if (!id || snap.phase !== "open" || key !== k) return false;
+  act({ do: "answer", day: about.day, q: about.q, ...(about.follow ? { follow: about.follow } : {}), file: id, secs: about.secs });
+  return done();
+}
+
+/* ---------- alerts ---------- */
+
+/** Checks that alerts really work on this phone, and quietly mends them when he has said yes before. */
+export async function mendAlerts(): Promise<"on" | "off" | "broken" | "missing"> {
+  if (!("Notification" in window && "PushManager" in window && "serviceWorker" in navigator)) return "missing";
+  if (Notification.permission !== "granted") return "off";
+  try {
+    const k = await ask<{ key: string }>({ want: "push-key" }), reg = await navigator.serviceWorker.ready;
+    if (!k) return "broken";
+    let sub = await reg.pushManager.getSubscription();
+    const mine = sub?.options.applicationServerKey, same = mine && btoa(String.fromCharCode(...new Uint8Array(mine))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") === k.key;
+    if (sub && mine && !same) { await sub.unsubscribe(); sub = null; }
+    sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k.key });
+    return (await ask({ want: "push", sub: sub.toJSON() })) ? "on" : "broken";
+  } catch { return "broken"; }
+}
+/** Once the server is really there: send what is waiting on the phone, and make sure alerts still work. */
+function settle() { void sendTalk(); void mendAlerts(); }
 
 /** Things in Settings that only the server can answer. */
 export async function ask<T>(body: Record<string, unknown>): Promise<T | null> {
@@ -284,6 +354,7 @@ export async function lookUp(body: { channel?: string; link?: string } = {}): Pr
 }
 /** Sends one picture or recording. Returns its id, or null without signal. */
 export async function upload(file: Blob): Promise<string | null> {
+  if (!pass) await renew();
   const r = await fetch("/api/life/photo", { method: "POST", cache: "no-store", headers: { "Content-Type": file.type, ...(pass ? { "x-life": pass } : {}) }, body: file }).catch(() => null);
   return r?.ok ? ((await r.json()) as { id: string }).id : null;
 }

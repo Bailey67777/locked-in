@@ -23,6 +23,8 @@ export type PhotoMeta = { id: string; w: number; h: number; at: number; cap?: st
 export type DayBody = {
   /** Minutes asleep the night before. */
   slept?: number;
+  /** When he fell asleep the night before, in minutes from midnight: -30 is half past eleven. */
+  bed?: number;
   steps?: number;
   /** Resting heart rate. */
   heart?: number;
@@ -55,13 +57,13 @@ export type Face = { face?: number; posture?: number; body?: number; signs?: Sig
 /** Kilos, times, and whether he did it. Kept this small because every lift is loaded each time the app opens. */
 export type LiftSet = [number, number, (0 | 1)?];
 export type Routine = { name: string; at: number; moves?: { name: string; sets: number }[] };
-export type Lift = { routine?: string; name: string; day: DayKey; from: number; to?: number; moves?: { name: string; sets?: LiftSet[] }[] };
+export type Lift = { routine?: string; name: string; day: DayKey; from: number; to?: number; last?: number; moves?: { name: string; sets?: LiftSet[] }[] };
 
 /** The lines a day's to-dos go on. He writes them the night before, usually five or more; ten is the most that fits. */
 export const SLOTS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"] as const;
 export type Slot = (typeof SLOTS)[number];
 export type Todo = { text: string; done?: number };
-export type Grade = { subject: SubjectId; grade: string; date: DayKey; label: string; score?: string; at: number };
+export type Grade = { subject: SubjectId; grade: string; date: DayKey; label: string; score?: string; timed?: boolean; at: number };
 export type Exam = { title: string; date: DayKey; subject?: SubjectId; at?: number };
 export type LessonNote = { summary: string; solid?: string[]; open?: string[]; at: number };
 export type NotNow = { text: string; at: number; by: "hugo" | "claude" };
@@ -74,40 +76,58 @@ export type Settings = {
   /** Weekdays inside these are rest days. */
   holidays?: Record<string, { from: DayKey; to: DayKey; name?: string }>;
   targets?: Partial<Record<SubjectId, string>>;
+  /** When everything was last copied somewhere safe, sent by the Mac. */
+  backup?: number;
+  /** The day Claude last finished the night's jobs. */
+  night?: DayKey;
 };
 
 /** The Oxford tab. Weeks are named by their Monday. */
 export type Oxford = {
   /** What he is working on now, with a day to count down to if it has one. */
   now?: Record<string, { text: string; date?: DayKey; at: number }>;
-  /** By the day he said it. `q` is which question it was. */
-  answers?: Record<DayKey, { id: string; secs: number; at: number; q?: number; review?: Review }>;
+  /** By the day he said it. `q` is which question it was, and `follow` is there when he answered Claude's follow-up to it instead. */
+  answers?: Record<DayKey, { id: string; secs: number; at: number; q?: number; follow?: string; review?: Review }>;
   /** The ten questions Claude wrote last, and what he did with each day's (see tara.ts). */
   set?: TaraSet;
-  tara?: Record<DayKey, { set: string; picks: string; right: number; by?: Record<string, [number, number]>; done?: number }>;
+  /** The ten before those, so a phone that was offline when new ones came can still send its answers. */
+  prev?: TaraSet;
+  tara?: Record<DayKey, { set: string; picks: string; right: number; by?: Record<string, [number, number]>; at?: number; done?: number }>;
+  /** Questions he got wrong, until he has got each one right twice. */
+  missed?: Record<string, Missed>;
+  /** This year's TARA dates, once they are out, and when he said he had booked. */
+  dates?: { opens?: DayKey; closes?: DayKey; from?: DayKey; to?: DayKey; at: number };
+  booked?: number;
   /** What the last questions were about, so Claude doesn't repeat itself. */
   asked?: string[];
 };
 /** One question: what kind, the passage, the question, five answers, which is right (from 0), and why. */
-export type TaraQ = { k: Kind; p: string; q: string; o: string[]; a: number; w: string };
+export type TaraQ = { k: Kind; p: string; q: string; o: string[]; a: number; w: string; t?: string[][]; c?: { bars: [string, number][] } };
+/** `a` is the right answer. A question from a real paper is only named: the words stay on the test's own site. */
+export type Missed = { day: DayKey; due: DayKey; step: 0 | 1; a: number; mine: number; q?: TaraQ; ten?: string; n?: number; why?: string; read?: number };
 export type TaraSet = { id: string; at?: number; qs: TaraQ[] };
 /** Something he means to have done by the end of 2027. */
 export type Goal = { text: string; at: number; killed?: number };
 /** What Claude made of his two minutes, the morning after. */
-export type Review = { score: number; said: string; good: string; better: string; at: number };
+export type Review = { score: number; said: string; good: string; better: string; next?: string; at: number };
 
 /** A video on its way out. Claude moves it along; only he can approve it, and only he posts it. */
 export type Video = {
   channel: string;
   title: string;
   at: number;
-  state: "making" | "review" | "approved" | "posted";
+  /** `script` is waiting for him to read the words before any voice or picture is made. */
+  state: "script" | "making" | "review" | "approved" | "posted";
   pct?: number;
   doing?: string;
   about?: string;
   /** Where to watch it before it goes out. */
   link?: string;
   thumb?: string;
+  /** The words, and where each fact comes from: "the fact | https://...". */
+  script?: string;
+  facts?: string[];
+  scriptOk?: number;
   /** What he asked to change, newest last. */
   fix?: Record<string, string>;
 };

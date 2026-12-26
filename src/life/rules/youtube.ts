@@ -23,5 +23,6 @@ export function dailyViews(tree: Tree, today: DayKey): { day: DayKey; by: number
 export const PLACES = 5;
 
 export const videos = (tree: Tree) => Object.entries(tree.youtube?.videos ?? {}).map(([id, v]) => ({ id, ...v })).sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.state === "making" ? (b.pct ?? 0) - (a.pct ?? 0) : 0) || a.at - b.at || a.id.localeCompare(b.id));
-const ORDER: Record<Video["state"], number> = { review: 0, approved: 1, making: 2, posted: 3 };
+const ORDER: Record<Video["state"], number> = { review: 0, script: 1, approved: 2, making: 3, posted: 4 };
+export const posted = (tree: Tree) => videos(tree).filter((v) => v.state === "posted").length;
 export const inPlace = (tree: Tree) => videos(tree).filter((v) => v.state !== "posted").slice(0, PLACES);

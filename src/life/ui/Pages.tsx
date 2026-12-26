@@ -122,6 +122,7 @@ export function Settings({ start, tree, now, look, setLook, onHabits, onPhone, o
           <button type="button" className="line" onClick={() => { setQuiet(!quiet); setQ(!quiet); }}><span>Tick sounds</span><i className={`k${quiet ? "" : " on"}`}>{!quiet && <Tick />}</i></button>
           <button type="button" className="line" onClick={onPhone}><span>Sleep and steps from your iPhone</span></button>
           <button type="button" className="line" onClick={() => setPage("devices")}><span>Devices</span></button>
+          <div className="line still"><span>Last backup</span><em>{tree.settings?.backup ? dateName(dayAt(tree.settings.backup)) : "None yet"}</em></div>
           <button type="button" className="line" onClick={() => setPage("notnow")}><span>Not now</span><em>{ideas.length || ""}</em></button>
         </div>
       </div>

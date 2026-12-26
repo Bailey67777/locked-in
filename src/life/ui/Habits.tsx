@@ -66,18 +66,19 @@ export function Submit({ tree, day, onClose }: { tree: Tree; day: DayKey; onClos
   const [hearing, setHearing] = useState(false);
   const [note, setNote] = useState("");
   const [count, setCount] = useState(0);
-  const [empty, setEmpty] = useState(!(getDraft(day) || tree.days?.[day]?.journal));
+  const [empty, setEmpty] = useState(!(getDraft(day)?.text || tree.days?.[day]?.journal));
   // Filled in once: after this the words belong to him, and nothing may change them while he types or talks.
   const [start] = useState(() => ({
-    text: getDraft(day) || (tree.days?.[day]?.journal ?? ""),
+    text: getDraft(day)?.text || (tree.days?.[day]?.journal ?? ""),
     // What he already wrote for that day, or else whatever is still unticked, ready to keep or rub out.
-    todos: (tree.todos?.[next] ? todosOn(tree, next) : todosOn(tree, day).filter((t) => !t.done)).map((t) => t.text),
+    todos: getDraft(day)?.todos ?? (tree.todos?.[next] ? todosOn(tree, next) : todosOn(tree, day).filter((t) => !t.done)).map((t) => t.text),
   }));
   // Five lines, and always one more once they are full.
   const lineCount = Math.min(SLOTS.length, Math.max(5, start.todos.length + 1, count + 1));
-  const wrote = () => setCount(lines.current.reduce((n, el, i) => (el?.value.trim() ? i + 1 : n), 0));
+  const todosNow = () => lines.current.map((el) => el?.value ?? "");
+  const wrote = () => { keepDraft(day, box.current?.value ?? "", todosNow()); setCount(lines.current.reduce((n, el, i) => (el?.value.trim() ? i + 1 : n), 0)); };
   useEffect(() => () => stop.current?.(), []);
-  const changed = () => { const v = box.current?.value ?? ""; setEmpty(!v.trim()); keepDraft(day, v); };
+  const changed = () => { const v = box.current?.value ?? ""; setEmpty(!v.trim()); keepDraft(day, v, todosNow()); };
   const talk = () => {
     if (hearing) { stop.current?.(); return; }
     setNote("");

@@ -1,16 +1,13 @@
-import { addDays, type DayKey } from "./days.ts";
-import { habitsOn, isTicked } from "./habits.ts";
-import { iconFor } from "./icons.ts";
+import { addDays, daysBetween, mondayOf, type DayKey } from "./days.ts";
 import type { DayBody, Tree } from "./types.ts";
 
 /**
- * Face, body and posture out of 10, for the morning. None of them is about how good-looking he is.
+ * Face, body and posture. Never about how good-looking he is, and never muscle, fat, weight or size.
  *
- * Face and posture are worked out from signs Claude counts in the day's photos, so the same photo always gets the same
- * number. The tired signs are the ones people showed after a night without sleep (Sundelin and others, 2013, pubmed
- * 23997369); skin uses the five steps doctors grade spots with. Posture is what a front-on photo can show.
- * Body needs the standing photo too: half is how he is holding himself in it, half is how well he looked after it that
- * day. It never counts muscle, fat, weight or size.
+ * Claude counts signs in one photo a week and the app works out a number from them, so the same photo always gets the
+ * same one. He never sees the number: one photo is too rough for that. He sees the week against his own usual, in words.
+ * The tired signs come from Sundelin and others (2013, ten people); a study of 181 people (Holding, 2019) didn't back
+ * them up, so they are only good for "more or less than usual".
  */
 export const FACE_SIGNS = ["eyelids", "red_eyes", "puffy_eyes", "dark_circles", "pale", "mouth_down"] as const;
 export const POSTURE_SIGNS = ["head_tilt", "head_forward", "shoulders_uneven", "shoulders_rounded", "hips_uneven", "leaning"] as const;
@@ -32,26 +29,42 @@ export const postureMark = (s: Signs): number | undefined => { const n = calm(s,
 
 export const holdMark = (s: Signs): number | undefined => { const n = calm(s, BODY_SIGNS); return n === undefined ? undefined : round(n); };
 
-/** Lifting, moving, water and food from what he ticked, with sleep and steps when they are known. */
-export function careMark(tree: Tree, day: DayKey): number | undefined {
-  const d = tree.days?.[day], habits = habitsOn(tree, day), parts: [number, number][] = [];
-  if (!habits.some((h) => isTicked(d, h.id))) return undefined;
-  for (const [icon, weight] of [["weights", 3], ["run", 2], ["water", 1.5], ["burger", 1.5]] as const) {
-    const h = habits.find((x) => iconFor(x) === icon);
-    if (h) parts.push([weight, isTicked(d, h.id) || (icon === "weights" && Object.keys(d?.body?.exercise ?? {}).length > 0) ? 1 : 0]);
-  }
-  if (d?.body?.slept) parts.push([2, Math.max(0, Math.min(1, (d.body.slept - 240) / 240))]);
-  if (d?.body?.steps) parts.push([1, Math.min(1, d.body.steps / 10_000)]);
-  const all = parts.reduce((n, [w]) => n + w, 0);
-  return all ? round(1 + (9 * parts.reduce((n, [w, v]) => n + w * v, 0)) / all) : undefined;
+/** Marked once a week, on the newest photo of the week that ends on a Sunday, and kept under that Sunday. */
+export const weekOf = (day: DayKey): DayKey => addDays(mondayOf(day), 6);
+/** The week Claude can still mark: the last one that has ended, for three days after. Its newest photo, face or standing. */
+export function weekPhoto(tree: Tree, today: DayKey, which: "face" | "body"): { sunday: DayKey; day?: DayKey; id?: string } | null {
+  const sunday = addDays(mondayOf(today), -1);
+  if (daysBetween(sunday, today) > 3) return null;
+  for (let day = sunday, i = 0; i < 7; day = addDays(day, -1), i++) { const p = tree.days?.[day]?.photos, f = p?.[which] ?? p?.[`${which}-front`]; if (f) return { sunday, day, id: f.id }; }
+  return { sunday };
 }
 
-export type Three = { face?: number; body?: number; posture?: number };
-/** The three numbers for the morning after a day. */
-export const threeFor = (tree: Tree, today: DayKey): Three => { const day = addDays(today, -1), f = tree.faces?.[day]; const care = careMark(tree, day), body = f?.body === undefined ? undefined : round(care === undefined ? f.body : mean([f.body, care])); return { face: f?.face, body, posture: f?.posture }; };
+const SAYS = { face: ["More tired than usual", "More rested than usual"], body: ["More tense than usual", "Looser than usual"], posture: ["Less straight than usual", "Straighter than usual"] } as const;
+export type Words = { what: "Face" | "Body" | "Posture"; say: string };
+/** On a Monday morning, last week against his own usual, in words. Nothing until there are two weeks to compare it with. */
+export function weekWords(tree: Tree, today: DayKey): Words[] {
+  const sunday = addDays(today, -1), it = tree.faces?.[sunday];
+  if (mondayOf(today) !== today || !it) return [];
+  const before = Object.entries(tree.faces ?? {}).filter(([d]) => d < sunday).sort((a, b) => a[0].localeCompare(b[0])).slice(-8).map(([, f]) => f);
+  return (["face", "body", "posture"] as const).flatMap((k): Words[] => {
+    const now = it[k], old = before.flatMap((f) => (typeof f[k] === "number" ? [f[k]!] : []));
+    if (now === undefined) return [];
+    const what = (k[0].toUpperCase() + k.slice(1)) as Words["what"];
+    if (old.length < 2) return [{ what, say: "Learning your usual" }];
+    const off = now - mean(old);
+    return [{ what, say: Math.abs(off) < 0.8 ? "Same as usual" : SAYS[k][off > 0 ? 1 : 0] }];
+  });
+}
+
+/** This week's sleep, and when he usually falls asleep: the middle of the last four weeks, and how far a normal night is from it. */
+export function sleepNow(tree: Tree, today: DayKey): { slept?: number; bed?: number; moves?: number } {
+  const last = (n: number, k: "slept" | "bed") => Array.from({ length: n }, (_, i) => tree.days?.[addDays(today, -i)]?.body?.[k]).filter((v): v is number => typeof v === "number");
+  const slept = last(7, "slept"), beds = last(28, "bed").sort((a, b) => a - b), bed = beds.length ? beds[Math.floor(beds.length / 2)] : undefined;
+  return { ...(slept.length ? { slept: mean(slept) } : {}), ...(bed !== undefined && beds.length > 2 ? { bed, moves: Math.round(mean(beds.map((b) => Math.abs(b - bed))) / 5) * 5 } : {}) };
+}
 
 /** The average of every day that has it. */
-export function average(tree: Tree, key: "slept" | "recovery" | "steps", today: DayKey): number | undefined {
+export function average(tree: Tree, key: "recovery" | "steps", today: DayKey): number | undefined {
   const v = Object.entries(tree.days ?? {}).filter(([k]) => k <= today).flatMap(([, d]) => { const n = (d.body as DayBody | undefined)?.[key]; return typeof n === "number" ? [n] : []; });
   return v.length ? mean(v) : undefined;
 }

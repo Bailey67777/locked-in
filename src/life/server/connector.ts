@@ -3,20 +3,20 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { addDays, clock24, dateName, dayAt, inDays, isDay, isOpen, longName, type DayKey } from "../rules/days.ts";
 import { habitsOn, isTicked, kindOf, progressOn } from "../rules/habits.ts";
 import { todosOn } from "../rules/ops.ts";
-import { BODY_SIGNS, FACE_SIGNS, POSTURE_SIGNS, faceMark, holdMark, postureMark, type Signs } from "../rules/face.ts";
+import { BODY_SIGNS, FACE_SIGNS, POSTURE_SIGNS, faceMark, holdMark, postureMark, weekPhoto, type Signs } from "../rules/face.ts";
 import { isThin } from "../rules/rate.ts";
 import { GRADES, SUBJECTS, isSubject, subjectName, type SubjectId, type TaraQ, type Tree, type Writes } from "../rules/types.ts";
 import { secret } from "./db";
-import { SHORT, asked, lastAnswer } from "../rules/oxford.ts";
-import { KINDS, TEN, THINKING, setIsFresh, weakSpots, type Kind } from "../rules/tara.ts";
+import { asked, toMark } from "../rules/oxford.ts";
+import { KINDS, SOLVING, TEN, THINKING, setIsFresh, toExplain, weakSpots, type Kind } from "../rules/tara.ts";
 import { readFile } from "./files";
 import { load, write } from "./store";
 
 /**
  * What Claude can see and do from claude.ai, through the link he already added there. The address and the names of the
  * tools are the ones the old app had, so his chats keep working. It can read his journal (he wants it in the mark for
- * the day). Of his photos it can open two, both from the day that has just finished: the face one, and the standing one for
- * his posture and how he holds himself, because he asked for both to be marked (26 December 2026). Older ones stay out of reach, on purpose.
+ * the day). Of his photos it can open two, once a week: the newest face one and the newest standing one from the week
+ * that has just ended, because he asked for both to be marked (26 December 2026). Every other photo stays out of reach, on purpose.
  */
 export const safeEqual = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 
@@ -35,7 +35,7 @@ export const INSTRUCTIONS = [
   "What he says is dictated, so read past transcription slips.",
   "When a subject has been worked through, call save_lesson_notes once for that subject.",
   "Never write to-dos for him, anywhere: he picks his own the night before.",
-  "Never comment on his face, body or looks. The one thing he asked for is the morning numbers for his face, body and posture, counted from signs, and those stay numbers.",
+  "Never comment on his face, body or looks. The one thing he asked for is signs counted from last week's photos, and the app turns those into a few words itself.",
   "Only open his photos or his recorded answer when running as his morning task, or when he asks.",
   "If he asks for something to be built or added that isn't in the app, put it on his Not now list with add_not_now.",
   "When asked to rate a day (or when running as his morning routine), read get_day for the day just gone and get_progress for your earlier marks, then call rate_day once with a number out of 10 to two decimal places.",
@@ -77,6 +77,7 @@ export const TOOLS = [
     date: { ...DATE, description: "The day he got it. Defaults to today. Not in the future." },
     label: { type: "string", maxLength: 120, description: 'What it was, e.g. "Mechanics end-of-topic test".' },
     score: { type: "string", maxLength: 40, description: 'The raw mark if he gave one, e.g. "34/50".' },
+    timed: { type: "boolean", description: "true if it was a whole paper done against the clock. His average counts those." },
   }, ["subject", "grade"]),
   tool("set_exam", "Set an exam", "Add an exam or test, or change one that has the same title (matched ignoring case). Leave `date` out to remove the one with that title.", {
     title: { type: "string", maxLength: 120, description: 'Its name, e.g. "Physics Paper 1".' },
@@ -85,28 +86,39 @@ export const TOOLS = [
   }, ["title"], { again: true }),
   tool("list_todos", "Read to-dos", "His to-dos for today and tomorrow, with the id each needs for complete_todo.", {}, [], { read: true }),
   tool("complete_todo", "Tick a to-do", "Tick one of today's to-dos off, or untick it with done=false. Ids come from list_todos.", { id: { type: "string" }, done: { type: "boolean", description: "Defaults to true." } }, ["id"], { again: true }),
-  tool("get_face_photo", "Open yesterday's face photo", "The face photo from the day that has just finished, if he took one, so you can mark sleep, energy and skin with rate_face. No other photo can be opened.", {}, [], { read: true }),
-  tool("rate_face", "Count the signs in yesterday's face photo", "Say how strong each sign is in the photo get_face_photo gave you, and the app works out the number. Count only what you can really see. Leave a sign out if the light, blur or angle hides it. Never judge how good-looking he is, and never write about his face.", {
+  tool("get_face_photo", "Open last week's face photo", "The newest face photo from the week that ended on Sunday, if it hasn't been marked, for rate_face. Only for three days after that Sunday. No other photo can be opened.", {}, [], { read: true }),
+  tool("rate_face", "Count the signs in last week's face photo", "Say how strong each sign is in the photo get_face_photo gave you, and the app works out the number. Count only what you can really see. Leave a sign out if the light, blur or angle hides it. Never judge how good-looking he is, and never write about his face.", {
     ...signs({ eyelids: "Upper lids hanging lower over the eyes than when wide awake.", red_eyes: "Redness in the whites of the eyes.", puffy_eyes: "Swelling round the eyes.", dark_circles: "Darker skin under the eyes, not a shadow from the light.", pale: "Skin paler than its usual colour.", mouth_down: "Corners of the mouth hanging down.", redness: "Redness of the skin away from spots." }),
     spots: { type: "integer", minimum: 0, maximum: 4, description: "0 clear. 1 almost clear: a rare blackhead and at most one small red spot. 2 mild: some blackheads and a few red spots. 3 moderate: many blackheads and several red spots. 4 severe: covered in red spots." },
   }, [], { again: true }),
-  tool("get_posture_photo", "Open yesterday's posture photo", "The front-on standing photo from the day that has just finished, if he took one, for counting signs with rate_posture and nothing else. No older one can be opened.", {}, [], { read: true }),
-  tool("rate_posture", "Count the signs in yesterday's standing photo", "Say how strong each sign is in the photo get_posture_photo gave you, and the app works out two numbers: posture from the first six, and the photo's half of body from the last four. Look only at how he stands and holds himself. Never judge or mention muscle, fat, build, weight, size or looks. Leave out what the photo doesn't show.", signs({ head_tilt: "Head tipped to one side.", head_forward: "Head held forward of the shoulders.", shoulders_uneven: "One shoulder higher than the other.", shoulders_rounded: "Shoulders rolled forward.", hips_uneven: "One hip higher than the other.", leaning: "Weight leaning to one side.", slumped: "Upper body sunk down rather than standing tall.", shoulders_raised: "Shoulders held up towards the ears.", stiff: "Arms or hands held stiff or clenched rather than loose.", worn_out: "Standing as if worn out: heavy, sagging, hardly holding himself up." }), [], { again: true }),
-  tool("get_answer", "Get his spoken answer", "His newest two-minute answer to the Oxford question that hasn't been marked yet: the question, and the recording as audio.", {}, [], { read: true }),
+  tool("get_posture_photo", "Open last week's standing photo", "The newest front-on standing photo from the week that ended on Sunday, if it hasn't been marked, for counting signs with rate_posture and nothing else. No other can be opened.", {}, [], { read: true }),
+  tool("rate_posture", "Count the signs in last week's standing photo", "Say how strong each sign is in the photo get_posture_photo gave you. The app works out posture from the first six and body from the last four. Look only at how he stands and holds himself. Never judge or mention muscle, fat, build, weight, size or looks. Leave out what the photo doesn't show.", signs({ head_tilt: "Head tipped to one side.", head_forward: "Head held forward of the shoulders.", shoulders_uneven: "One shoulder higher than the other.", shoulders_rounded: "Shoulders rolled forward.", hips_uneven: "One hip higher than the other.", leaning: "Weight leaning to one side.", slumped: "Upper body sunk down rather than standing tall.", shoulders_raised: "Shoulders held up towards the ears.", stiff: "Arms or hands held stiff or clenched rather than loose.", worn_out: "Standing as if worn out: heavy, sagging, hardly holding himself up." }), [], { again: true }),
+  tool("get_answer", "Get his spoken answer", "The oldest two-minute answer from the last three days that hasn't been marked yet: the question, and the recording as audio. Call it again after marking one, in case there is another.", {}, [], { read: true }),
   tool("mark_answer", "Mark his spoken answer", "Save your mark for the answer get_answer gave you. He reads it the next morning.", {
     date: { ...DATE, description: "The date get_answer named, YYYY-MM-DD." },
     score: { type: "integer", minimum: 0, maximum: 10, description: "Out of 10, as an Oxford tutor would mark the thinking, not the accent or the polish." },
     said: { type: "string", maxLength: 4000, description: "What he said, written out." },
     good: { type: "string", maxLength: 300, description: "The best thing about it, to him, in one or two short plain sentences." },
     better: { type: "string", maxLength: 300, description: "The one thing that would make it better, to him, in one or two short plain sentences." },
+    next: { type: "string", maxLength: 160, description: "The follow-up a tutor would ask next: one short question that presses on the weakest point of what he really said. He answers it out loud the next day. Leave it out if the question he answered was itself a follow-up." },
   }, ["date", "score", "said", "good", "better"], { again: true }),
+  tool("get_night", "See what tonight needs", "The list of what is still to do for him tonight, including anything missed in the last three days: days to rate, last week's photos, answers to mark, TARA questions to write or explain, and whether to look up this year's TARA dates. Start the nightly task here.", {}, [], { read: true }),
+  tool("finish_night", "Say the night's jobs are done", "Call once at the very end of the nightly task, when every job has been done or tried. The app tells him if this hasn't happened.", {}, [], { again: true }),
+  tool("save_why", "Explain answers from real papers", "For questions he got wrong in a real past paper (get_night lists them with the paper's address): why the official answer is right and why his is tempting, in one to three short plain sentences to him. Read the question in the paper first. Never copy the question's words. Leave one out if you can't read it.", {
+    items: { type: "array", minItems: 1, maxItems: 10, items: { type: "object", additionalProperties: false, required: ["id", "why"], properties: { id: { type: "string" }, why: { type: "string", maxLength: 400 } } } },
+  }, ["items"], { again: true }),
+  tool("set_tara_dates", "Save this year's TARA dates", "The 2027 dates for the TARA, read from https://esat-tmua.ac.uk/deadlines/ today. Only dates that are on that page for tests taken in autumn 2027. Never guess, and never use last year's.", {
+    booking_opens: { ...DATE, description: "The day test booking opens." }, booking_closes: { ...DATE, description: "The last day to book." }, test_from: { ...DATE, description: "The first day of the October test window." }, test_to: { ...DATE, description: "The last day of it." },
+  }, ["booking_opens", "booking_closes", "test_from", "test_to"], { again: true }),
   tool("get_tara", "See if ten new questions are needed", "Whether he needs ten new TARA questions, how he has done on each kind lately, and what the last ones were about.", {}, [], { read: true }),
   tool("save_tara", "Save ten TARA questions", "Save tomorrow's ten questions in the style of the TARA: five critical thinking, five problem solving, mixed up. Only when get_tara says new ones are needed. Each has one right answer out of five that you have worked out twice, needs no calculator and no knowledge of a subject, and is your own, never copied from a paper or website.", {
     questions: { type: "array", minItems: TEN, maxItems: TEN, items: { type: "object", additionalProperties: false, required: ["kind", "passage", "question", "options", "answer", "why", "about"], properties: {
-      kind: { type: "string", enum: Object.keys(KINDS), description: `Critical thinking: ${THINKING.join(", ")}. Problem solving: select, procedure, pattern.` },
-      passage: { type: "string", maxLength: 480, description: "The argument or the facts. 75 words at most, so it fits on his phone." },
+      kind: { type: "string", enum: [...THINKING, ...SOLVING], description: `Critical thinking: ${THINKING.join(", ")}. Problem solving: ${SOLVING.join(", ")}. similar means matching information given in two forms.` },
+      passage: { type: "string", maxLength: 620, description: "The argument or the facts. For critical thinking 70 to 95 words, like the real test, with something in it that isn't needed. For problem solving up to 70." },
+      table: { type: "array", maxItems: 7, items: { type: "array", minItems: 2, maxItems: 5, items: { type: "string", maxLength: 24 } }, description: "A small table, first row the headings. At least two of the problem solving questions need a table or a chart." },
+      chart: { type: "array", minItems: 2, maxItems: 7, items: { type: "object", additionalProperties: false, required: ["label", "value"], properties: { label: { type: "string", maxLength: 8 }, value: { type: "number", minimum: 0 } } }, description: "A bar chart, drawn with each bar's value on top." },
       question: { type: "string", maxLength: 140 },
-      options: { type: "array", minItems: 5, maxItems: 5, items: { type: "string", maxLength: 110 }, description: "Numbers go in order, smallest first." },
+      options: { type: "array", minItems: 5, maxItems: 5, items: { type: "string", maxLength: 110 }, description: "Numbers go in order, smallest first. In words, keep all five about as long as each other: the right one must not stand out as the longest." },
       answer: { type: "integer", minimum: 0, maximum: 4, description: "Which option is right, counting from 0." },
       why: { type: "string", maxLength: 240, description: "Why it is right, in one or two short plain sentences. Never call an option by a letter or number." },
       about: { type: "string", maxLength: 50, description: "What it is about, in a few words, so later ones don't repeat it." },
@@ -189,10 +201,8 @@ function getProgress(args: Args, { tree, now, today }: Ctx): string {
   return [`# Last ${days} days, to ${today}`, marks.length ? `Your marks: ${marks.length}, average ${(marks.reduce((a, b) => a + b, 0) / marks.length).toFixed(2)} out of 10.` : "No marks in this time.", "", ...orNone(rows), ...(quiet ? [`(${quiet} with nothing logged left out.)`] : []), "", "## Grades", ...grades(tree), "", "## Exams and tests", ...orNone(exams(tree, today))].join("\n");
 }
 
-const photoOf = (tree: Tree, day: DayKey, which: "face" | "body") => { const p = tree.days?.[day]?.photos; return p?.[which] ?? p?.[`${which}-front`]; };
-
 type Part = { type: "text"; text: string } | { type: "image" | "audio"; data: string; mimeType: string };
-/** The only files Claude can open: yesterday's two photos, and an answer waiting for its mark. */
+/** The only files Claude can open: last week's newest two photos, and an answer waiting for its mark. */
 async function open(name: string, { tree, today }: Ctx): Promise<Part[]> {
   const with_ = async (id: string, kind: "image" | "audio", text: string): Promise<Part[]> => {
     const f = await readFile(id);
@@ -200,13 +210,13 @@ async function open(name: string, { tree, today }: Ctx): Promise<Part[]> {
     return [{ type: "text", text }, { type: kind, data: f.bytes.toString("base64"), mimeType: f.type }];
   };
   if (name !== "get_answer") {
-    const day = addDays(today, -1), face = name === "get_face_photo", p = photoOf(tree, day, face ? "face" : "body");
-    if (tree.faces?.[day]?.[face ? "face" : "posture"] !== undefined) return [{ type: "text", text: `The photo from ${day} is already marked.` }];
-    return p ? with_(p.id, "image", `His ${face ? "face" : "posture"} photo from ${day}.`) : [{ type: "text", text: `He took no ${face ? "face" : "posture"} photo on ${day}.` }];
+    const face = name === "get_face_photo", w = weekPhoto(tree, today, face ? "face" : "body");
+    if (!w) return [{ type: "text", text: "Photos are only marked in the three days after a Sunday. Nothing to do today." }];
+    if (tree.faces?.[w.sunday]?.[face ? "face" : "posture"] !== undefined) return [{ type: "text", text: `The week to ${w.sunday} is already marked.` }];
+    return w.id ? with_(w.id, "image", `His ${face ? "face" : "standing"} photo from ${w.day}, for the week to ${w.sunday}.`) : [{ type: "text", text: `He took no ${face ? "face" : "standing"} photo in the week to ${w.sunday}.` }];
   }
-  // Only the newest: an old one he recorded over, or a slip of the thumb, isn't worth marking.
-  const next = lastAnswer(tree);
-  return next && !next.review && next.secs >= SHORT ? with_(next.id, "audio", `Date ${next.day}. ${next.secs} seconds. The question: ${asked(next)}`) : [{ type: "text", text: "No answer is waiting to be marked." }];
+  const next = toMark(tree, today);
+  return next ? with_(next.id, "audio", `Date ${next.day}. ${next.secs} seconds. The question: ${asked(next)}`) : [{ type: "text", text: "No answer is waiting to be marked." }];
 }
 
 /** What a tool wants to say, and what it wants written. */
@@ -231,8 +241,8 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
     }
     case "rate_face":
     case "rate_posture": {
-      const day = addDays(today, -1), face = name === "rate_face", found: Signs = {};
-      if (!photoOf(tree, day, face ? "face" : "body")) throw new Fix(`There is no such photo from ${day}, so there is nothing to mark.`);
+      const face = name === "rate_face", w = weekPhoto(tree, today, face ? "face" : "body"), day = w?.sunday ?? "", found: Signs = {};
+      if (!w?.id) throw new Fix("There is no photo to mark. Call the tool that opens it first.");
       for (const k of face ? ([...FACE_SIGNS, "spots", "redness"] as const) : ([...POSTURE_SIGNS, ...BODY_SIGNS] as const)) {
         const v = args[k], most = k === "spots" ? 4 : 3;
         if (v === undefined || v === null) continue;
@@ -242,13 +252,13 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       const mark = face ? faceMark(found) : postureMark(found), key = face ? "face" : "posture";
       if (mark === undefined) throw new Fix("Too few signs to work anything out. If the photo really doesn't show them, leave it unmarked.");
       const hold = face ? undefined : holdMark(found);
-      return { say: `Marked ${day}: ${key} ${mark} out of 10${hold === undefined ? "" : `, how he holds himself ${hold}`}.`, writes: { [`faces/${day}/${key}`]: mark, ...(hold === undefined ? {} : { [`faces/${day}/body`]: hold }), [`faces/${day}/at`]: now, ...Object.fromEntries(Object.entries(found).map(([k, v]) => [`faces/${day}/signs/${k}`, v])) } };
+      return { say: `Marked the week to ${day}: ${key}${hold === undefined ? "" : " and body"}. He only sees it in words, against his own usual.`, writes: { [`faces/${day}/${key}`]: mark, ...(hold === undefined ? {} : { [`faces/${day}/body`]: hold }), [`faces/${day}/at`]: now, ...Object.fromEntries(Object.entries(found).map(([k, v]) => [`faces/${day}/signs/${k}`, v])) } };
     }
     case "mark_answer": {
       const day = dateOf(args, ""), a = tree.oxford?.answers?.[day];
       if (!a) throw new Fix("There is no answer from that day. Use the date get_answer gave you.");
       if (!Number.isInteger(args.score) || (args.score as number) < 0 || (args.score as number) > 10) throw new Fix("score must be a whole number from 0 to 10.");
-      return { say: `Marked the answer from ${day}: ${args.score} out of 10.`, writes: { [`oxford/answers/${day}/review`]: { score: args.score, said: words(args, "said", 4000), good: words(args, "good", 300, true), better: words(args, "better", 300, true), at: now } } };
+      return { say: `Marked the answer from ${day}: ${args.score} out of 10.`, writes: { [`oxford/answers/${day}/review`]: { score: args.score, said: words(args, "said", 4000), good: words(args, "good", 300, true), better: words(args, "better", 300, true), ...(!a.follow && words(args, "next", 160) ? { next: words(args, "next", 160) } : {}), at: now } } };
     }
     case "save_lesson_notes": {
       const day = dateOf(args, today);
@@ -267,7 +277,7 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       const date = dateOf(args, today);
       if (date > today) throw new Fix(`date can't be in the future (today is ${today}).`);
       const score = words(args, "score", 40);
-      return { say: `Recorded ${subjectName(subject)} ${grade} for ${date}.`, writes: { [`grades/${uid()}`]: { subject, grade, date, label: words(args, "label", 120), ...(score ? { score } : {}), at: now } } };
+      return { say: `Recorded ${subjectName(subject)} ${grade} for ${date}.`, writes: { [`grades/${uid()}`]: { subject, grade, date, label: words(args, "label", 120), ...(score ? { score } : {}), ...(args.timed === true ? { timed: true } : {}), at: now } } };
     }
     case "set_exam": {
       const title = words(args, "title", 120, true);
@@ -289,6 +299,33 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       const done = args.done !== false;
       return { say: `${done ? "Ticked" : "Unticked"}: "${t.text}".`, writes: { [`todos/${day}/${slot}/done`]: done ? now : null } };
     }
+    case "get_night": {
+      const past = [3, 2, 1].map((n) => addDays(today, -n)), out = [`# Tonight, ${longName(today)}`];
+      const rate = past.filter((d) => !isThin(tree, d) && (typeof tree.ratings?.[d]?.score !== "number" || (tree.days?.[d]?.submitted ?? 0) > tree.ratings[d].at));
+      out.push("", "## Days to rate", ...orNone(rate.map((d) => `- ${d}${tree.ratings?.[d] ? " (he submitted it after your last mark, so mark it again)" : ""}`)));
+      const wants = (which: "face" | "body") => { const w = weekPhoto(tree, today, which); return Boolean(w?.id) && tree.faces?.[w!.sunday]?.[which === "face" ? "face" : "posture"] === undefined; };
+      out.push("", "## Last week's photos", ...orNone([...(wants("face") ? ["- The face photo needs marking: get_face_photo, then rate_face."] : []), ...(wants("body") ? ["- The standing photo needs marking: get_posture_photo, then rate_posture."] : [])]));
+      const ans = toMark(tree, today);
+      out.push("", "## Spoken answer", ans ? `- One from ${ans.day} is waiting. ${ans.follow ? "It was a follow-up, so give no `next`." : "Give a `next` with it."}` : "None.");
+      out.push("", "## Ten TARA questions for the app", setIsFresh(tree, today) ? "Not needed: he hasn't started the last ten." : "Needed. Call get_tara first.");
+      out.push("", "## Real paper questions to explain", ...orNone(toExplain(tree).slice(0, 10).map((m) => `- id ${m.id}: ${m.paper} question ${m.n}. The answer is ${m.a}, he said ${m.mine}. Paper: ${m.link}`)));
+      const d = tree.oxford?.dates, look = today >= "2027-05-01" && today <= "2027-09-30" && (!d || now - d.at > 7 * 86_400_000);
+      out.push("", "## This year's TARA dates", look ? `Look at https://esat-tmua.ac.uk/deadlines/ and ${d ? "check the saved ones are still right" : "save them with set_tara_dates if the dates for autumn 2027 are out"}.` : "Nothing to do.");
+      return { say: out.join("\n") };
+    }
+    case "finish_night":
+      return { say: "Noted. Good night.", writes: { "settings/night": today } };
+    case "save_why": {
+      const items = args.items, open = new Set(toExplain(tree).map((m) => m.id));
+      if (!Array.isArray(items) || !items.length || items.length > 10) throw new Fix("items must be a list of 1 to 10.");
+      const all = items.map((v: Args) => { const id = String(v?.id ?? ""), why = typeof v?.why === "string" ? line(v.why) : ""; if (!open.has(id)) throw new Fix(`${id || "One"} isn't waiting for an explanation. Use the ids from get_night.`); if (!why || why.length > 400) throw new Fix(`${id}: why must be 1 to 400 characters.`); return [`oxford/missed/${id}/why`, why] as const; });
+      return { say: `Saved ${all.length}.`, writes: Object.fromEntries(all) };
+    }
+    case "set_tara_dates": {
+      const [opens, closes, from, to] = ["booking_opens", "booking_closes", "test_from", "test_to"].map((k) => { const v = args[k]; if (!isDay(v)) throw new Fix(`${k} must be a real date written YYYY-MM-DD.`); return v; });
+      if (!(opens < closes && closes < from && from <= to) || opens < "2027-05-01" || to > "2027-11-30") throw new Fix("Those don't look like the dates for autumn 2027. Booking has to open, then close, before the test. Check the page again.");
+      return { say: "Saved. It counts down on his morning screen.", writes: { "oxford/dates": { opens, closes, from, to, at: now } } };
+    }
     case "get_tara": {
       const weak = weakSpots(tree);
       return { say: [setIsFresh(tree, today) ? "He hasn't started the last ten you wrote, so no new ones are needed. Don't call save_tara." : "Ten new questions are needed.", "", "## How he has done lately", ...orNone(weak.map((w) => `- ${w.kind} (${KINDS[w.kind]}): ${w.right} of ${w.of} right`)), "", "## Already used, don't repeat", ...orNone((tree.oxford?.asked ?? []).slice(-60).map((x) => `- ${x}`))].join("\n") };
@@ -300,17 +337,25 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       const about: string[] = [];
       const qs = given.map((v: Args, i): TaraQ => {
         const at = `Question ${i + 1}: `, text = (k: string, max: number) => { const s = typeof v?.[k] === "string" ? line(v[k] as string) : ""; if (!s || s.length > max) throw new Fix(`${at}${k} must be 1 to ${max} characters.`); return s; };
-        if (!Object.hasOwn(KINDS, String(v?.kind))) throw new Fix(`${at}kind must be one of: ${Object.keys(KINDS).join(", ")}.`);
+        if (![...THINKING, ...SOLVING].includes(v?.kind as Kind)) throw new Fix(`${at}kind must be one of: ${[...THINKING, ...SOLVING].join(", ")}.`);
         const o = Array.isArray(v.options) ? v.options.map((x) => (typeof x === "string" ? line(x) : "")) : [];
         if (o.length !== 5 || o.some((x) => !x || x.length > 110) || new Set(o.map((x) => x.toLowerCase())).size !== 5) throw new Fix(`${at}options must be five different answers, 110 characters each at most.`);
         if (!Number.isInteger(v.answer) || (v.answer as number) < 0 || (v.answer as number) > 4) throw new Fix(`${at}answer must be 0 to 4.`);
         about.push(text("about", 50));
-        return { k: v.kind as Kind, p: text("passage", 480), q: text("question", 140), o, a: v.answer as number, w: text("why", 240) };
+        const p = text("passage", 620), size = p.split(" ").length;
+        if (THINKING.includes(v.kind as Kind) ? size < 60 || size > 105 : size > 80) throw new Fix(`${at}the passage is ${size} words. Critical thinking needs 70 to 95, problem solving at most 70.`);
+        const rows = v.table as unknown, bars = v.chart as unknown;
+        if (rows !== undefined && !(Array.isArray(rows) && rows.length >= 2 && rows.length <= 7 && rows.every((r) => Array.isArray(r) && r.length === rows[0].length && r.length >= 2 && r.length <= 5 && r.every((x) => typeof x === "string" && x.length <= 24)))) throw new Fix(`${at}table must be 2 to 7 rows of the same 2 to 5 short texts.`);
+        if (bars !== undefined && !(Array.isArray(bars) && bars.length >= 2 && bars.length <= 7 && bars.every((b) => typeof b?.label === "string" && b.label.length <= 8 && typeof b.value === "number" && b.value >= 0 && Number.isFinite(b.value)))) throw new Fix(`${at}chart must be 2 to 7 bars, each with a short label and a value.`);
+        return { k: v.kind as Kind, p, q: text("question", 140), o, a: v.answer as number, w: text("why", 240), ...(rows ? { t: rows as string[][] } : {}), ...(bars ? { c: { bars: (bars as { label: string; value: number }[]).map((b): [string, number] => [b.label, b.value]) } } : {}) };
       });
       const thinking = qs.filter((q) => THINKING.includes(q.k)).length;
       if (thinking !== TEN / 2) throw new Fix(`Half must be critical thinking and half problem solving. These have ${thinking} critical thinking.`);
       if (Math.max(...[0, 1, 2, 3, 4].map((n) => qs.filter((q) => q.a === n).length)) > 4) throw new Fix("Too many share the same answer position. Move the right answers around.");
-      return { say: "Saved ten questions.", writes: { "oxford/set": { id: uid(), at: now, qs }, "oxford/asked": [...(tree.oxford?.asked ?? []), ...about].slice(-120) } };
+      const long = qs.filter((q) => THINKING.includes(q.k) && q.o.every((o, i) => i === q.a || o.length < q.o[q.a].length)).length;
+      if (long > 1) throw new Fix(`In ${long} of the critical thinking questions the right answer is the longest, which gives it away. Even the lengths out.`);
+      if (qs.filter((q) => q.t || q.c).length < 2) throw new Fix("At least two of the problem solving questions need a table or a chart.");
+      return { say: "Saved ten questions.", writes: { "oxford/set": { id: uid(), at: now, qs }, ...(tree.oxford?.set ? { "oxford/prev": tree.oxford.set } : {}), "oxford/asked": [...(tree.oxford?.asked ?? []), ...about].slice(-120) } };
     }
     case "add_not_now": {
       const text = words(args, "idea", 300, true);

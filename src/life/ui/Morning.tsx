@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { dateName, daysBetween, type DayKey } from "../rules/days.ts";
-import { threeFor } from "../rules/face.ts";
+import { dateName, daysBetween, londonClock, type DayKey } from "../rules/days.ts";
+import { weekWords } from "../rules/face.ts";
+import { taraNext } from "../rules/oxford.ts";
 import type { Tree } from "../rules/types.ts";
 import { testsAhead } from "./Academics.tsx";
 import { weather, type Weather } from "./store.ts";
@@ -20,16 +21,17 @@ const SKY: [number, string, string][] = [
 ];
 
 /** Once a day, before midday: how yesterday went, and what he needs for today. Tap to go on. */
-export function Morning({ tree, today, score, onClose }: { tree: Tree; today: DayKey; score: number | null; onClose: () => void }) {
+export function Morning({ tree, today, now, score, onClose }: { tree: Tree; today: DayKey; now: number; score: number | null; onClose: () => void }) {
   const [w, setW] = useState<Weather | null>(null);
-  useEffect(() => { let here = true; void weather().then((x) => { if (here) setW(x); }); return () => { here = false; }; }, []);
-  const three = threeFor(tree, today), sky = w && (SKY.find(([to]) => w.code <= to) ?? SKY[1]);
-  const next = [...testsAhead(tree, today).map((t) => ({ what: t.title, date: t.date })), ...Object.values(tree.oxford?.now ?? {}).flatMap((p) => (p.date && p.date >= today ? [{ what: p.text, date: p.date }] : []))].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 2);
+  useEffect(() => { let here = true, t = 0; const look = (n: number) => void weather().then((x) => { if (!here) return; if (x) setW(x); else if (n < 5) t = window.setTimeout(() => look(n + 1), 1500 * 2 ** n); }); look(0); return () => { here = false; clearTimeout(t); }; }, []);
+  const words = weekWords(tree, today), tara = taraNext(tree, today), night = tree.settings?.night, sky = w && (SKY.find(([to]) => w.code <= to) ?? SKY[1]);
+  const next = [...testsAhead(tree, today).map((t) => ({ what: t.title, date: t.date })), ...Object.values(tree.oxford?.now ?? {}).flatMap((p) => (p.date && p.date >= today ? [{ what: p.text, date: p.date }] : [])), ...(tara ? [tara] : [])].sort((a, b) => a.date.localeCompare(b.date)).filter((n, i) => i < 2 || n.what.startsWith("Book the TARA")).slice(0, 3);
   return (
     <button type="button" className="morning" onClick={onClose}>
       <span className="top">
         {score !== null && <span className="mark">{score.toFixed(2)}<small>/10</small></span>}
-        {Object.values(three).some((n) => n !== undefined) && <span className="three">{(["face", "body", "posture"] as const).map((k) => <span key={k}><b>{three[k] ?? "–"}</b>{k[0].toUpperCase() + k.slice(1)}</span>)}</span>}
+        {words.length > 0 && <span className="week3">{words.map((x) => <span key={x.what}><b>{x.what}</b>{x.say}</span>)}</span>}
+        {night && night < today && londonClock(now).h >= 7 && <span className="late">Claude hasn&apos;t run since {dateName(night)}</span>}
       </span>
       <span className="card today">
         <span className="line sky">{w && sky ? <><svg className="ic" viewBox="0 0 24 24" width={34} height={34} aria-hidden dangerouslySetInnerHTML={{ __html: sky[2] }} /><span><b>{w.now}°, {sky[1].toLowerCase()}</b><small>{w.rain === "now" ? "Raining now" : w.rain ? `Rain from ${w.rain}` : "Dry from here"}</small></span><em>{w.high}° / {w.low}°</em></> : <span><small>{dateName(today)}</small></span>}</span>

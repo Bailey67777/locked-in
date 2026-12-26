@@ -1,11 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["lhr1"],
-  "crons": [
-    { "path": "/api/life/nudge", "schedule": "30 20 * * *" },
-    { "path": "/api/life/nudge?again=1", "schedule": "45 20 * * *" },
-    { "path": "/api/life/nudge?again=2", "schedule": "30 21 * * *" },
-    { "path": "/api/life/nudge?again=3", "schedule": "45 21 * * *" },
-    { "path": "/api/life/nudge?again=4", "schedule": "10 22 * * *" }
-  ]
+  "schedules": {
+    "half-past-nine": { "schedule": "30 21 * * *", "timezone": "Europe/London", "path": "/api/life/nudge", "requestMethod": "GET" },
+    "quarter-past-ten": { "schedule": "15 22 * * *", "timezone": "Europe/London", "path": "/api/life/nudge", "requestMethod": "GET" }
+  }
 }

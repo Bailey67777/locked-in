@@ -46,8 +46,8 @@ export function Year({ tree, today, now, onClose, onDay }: { tree: Tree; today: 
               const day = `${year}-${pad(i + 1)}-${pad(r + 1)}`;
               const p = progressOn(tree, day, now);
               return (
-                <span key={r} data-day={day} role="gridcell" aria-label={`${dateName(day)}${p.look === "done" ? `, ${p.done} of ${p.total}${p.crown ? ", crown" : ""}` : ""}`} className={`cell ${p.look}${day === today ? " now" : ""}${p.look === "done" && p.step < 2 ? " pale" : ""}`} style={p.look === "done" ? { background: RAMP[p.step] } : undefined}>
-                  {p.crown && <Crown />}
+                <span key={r} data-day={day} role="gridcell" aria-label={`${dateName(day)}${p.look === "done" ? `, ${p.done} of ${p.total}${p.crown ? (p.back ? ", crown, back after a miss" : ", crown") : ""}` : ""}`} className={`cell ${p.look}${day === today ? " now" : ""}${p.look === "done" && p.step < 2 ? " pale" : ""}`} style={p.look === "done" ? { background: RAMP[p.step] } : undefined}>
+                  {p.crown && <Crown back={p.back} />}
                 </span>
               );
             })}

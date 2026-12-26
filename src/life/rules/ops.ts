@@ -1,7 +1,8 @@
 import { addDays, dayAt, isDay, isOpen, type DayKey } from "./days.ts";
 import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn } from "./habits.ts";
 import { MAX_MOVES, MAX_SETS, minutes, setsDone } from "./gym.ts";
-import { answered, picksOn, rightIn, setFor, tally } from "./tara.ts";
+import { tenOf } from "./papers.ts";
+import { EMPTY, TEN, afterAgain, answered, miss, picksOn, rightIn, setOf, tally } from "./tara.ts";
 import { GRADES, SLOTS, isSubject, type DayKind, type Habit, type Lift, type PhotoMeta, type Place, type Slot, type SubjectId, type Todo, type Tree, type Writes } from "./types.ts";
 
 /**
@@ -17,7 +18,7 @@ export type Op = { id: string; t: number } & (
   | { do: "habits"; list: Habit[] }
   | { do: "not-now"; item: string; text: string }
   | { do: "exam"; item: string; title: string; date: DayKey; subject?: SubjectId }
-  | { do: "grade"; item: string; label: string; date: DayKey; subject: SubjectId; grade: string; score?: string }
+  | { do: "grade"; item: string; label: string; date: DayKey; subject: SubjectId; grade: string; score?: string; timed?: boolean }
   | { do: "routine"; item: string; name: string; moves: { name: string; sets: number }[] }
   | { do: "lift"; item: string; lift: Lift | null }
   | { do: "photo"; day: DayKey; slot: string; photo: PhotoMeta }
@@ -26,7 +27,11 @@ export type Op = { id: string; t: number } & (
   | { do: "goal"; item: string; text: string }
   | { do: "kill"; item: string; on: boolean }
   | { do: "tara"; day: DayKey; set: string; n: number; pick: number }
-  | { do: "answer"; day: DayKey; q: number; file: string; secs: number }
+  | { do: "paper"; day: DayKey; set: string; picks: string; mark: boolean }
+  | { do: "again"; item: string; pick: number }
+  | { do: "read"; item: string }
+  | { do: "booked"; on: boolean }
+  | { do: "answer"; day: DayKey; q: number; follow?: string; file: string; secs: number }
   | { do: "channel"; item: string; name: string }
   | { do: "approve"; video: string }
   | { do: "change"; video: string; text: string }
@@ -138,7 +143,7 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
     case "grade": {
       const score = clean(op.score, 40);
       if (!ID.test(op.item) || !isDay(op.date) || !isSubject(op.subject) || (op.grade ? !GRADES.includes(op.grade) : !score)) return no("bad");
-      return { writes: { [`grades/${op.item}`]: { subject: op.subject, grade: op.grade, date: op.date, label: clean(op.label, 120), ...(score ? { score } : {}), at: t } } };
+      return { writes: { [`grades/${op.item}`]: { subject: op.subject, grade: op.grade, date: op.date, label: clean(op.label, 120), ...(score ? { score } : {}), ...(op.timed ? { timed: true } : {}), at: t } } };
     }
     case "routine": {
       const name = clean(op.name, 40);
@@ -156,7 +161,7 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
       if ((l.moves ?? []).some((m) => !clean(m?.name, 60) || !Array.isArray(m.sets ?? []) || (m.sets ?? []).length > MAX_SETS || (m.sets ?? []).some((s) => !number(s?.[0], 1000) || !number(s?.[1], 1000)))) return no("bad");
       // Once it is finished only the sets he did are kept.
       const moves = (l.moves ?? []).map((m) => ({ name: clean(m.name, 60), sets: (m.sets ?? []).filter((s) => !l.to || s[2]).map((s) => [s[0], s[1], s[2] ? 1 : 0]) })).filter((m) => !l.to || m.sets.length);
-      const lift = { name, day: l.day, from: l.from, ...(l.routine && ID.test(l.routine) ? { routine: l.routine } : {}), ...(l.to ? { to: l.to } : {}), moves } as Lift;
+      const lift = { name, day: l.day, from: l.from, ...(l.routine && ID.test(l.routine) ? { routine: l.routine } : {}), ...(l.to ? { to: l.to } : { last: t }), moves } as Lift;
       return { writes: { [at]: lift, ...(l.to ? { [`days/${l.day}/body/exercise/${op.item}`]: { what: setsDone(lift) ? `${name}, ${setsDone(lift)} sets` : name, mins: Math.min(600, minutes(lift)), at: t } } : {}) } };
     }
     case "photo": {
@@ -184,16 +189,37 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
       return Boolean(tree.goals[op.item].killed) === op.on ? NOTHING : { writes: { [`goals/${op.item}/killed`]: op.on ? t : null } };
     case "tara": {
       if (!isDay(op.day) || op.day !== dayAt(t) || !Number.isInteger(op.n) || !Number.isInteger(op.pick)) return no("bad");
-      const set = setFor(tree, op.day), q = set.qs[op.n], was = picksOn(tree, op.day);
-      if (set.id !== op.set || !q || op.pick < 0 || op.pick >= q.o.length) return no("bad");
-      // The first pick stands: he has seen the answer by then.
-      if (was[op.n] !== "-") return NOTHING;
-      const picks = was.slice(0, op.n) + op.pick + was.slice(op.n + 1);
-      return { writes: { [`oxford/tara/${op.day}`]: { set: set.id, picks, right: rightIn(set.qs, picks), by: tally(set.qs, picks), ...(answered(picks) >= set.qs.length ? { done: t } : {}) } } };
+      // Whichever set the phone was showing: it may have been offline when Claude's new ones came.
+      const set = setOf(tree, op.set), q = set?.qs[op.n], was = picksOn(tree, op.day, op.set), now = tree.oxford?.tara?.[op.day];
+      if (!set || !q || op.pick < 0 || op.pick >= q.o.length) return no("bad");
+      // The first pick stands: he has seen the answer by then. And a day that is done stays done.
+      if (was[op.n] !== "-" || (now?.done && now.set !== set.id)) return NOTHING;
+      const picks = was.slice(0, op.n) + op.pick + was.slice(op.n + 1), key = set.qs.map((x) => x.a);
+      return { writes: { [`oxford/tara/${op.day}`]: { set: set.id, picks, right: rightIn(key, picks), by: tally(set.qs, picks), at: t, ...(answered(picks) >= set.qs.length ? { done: t } : {}) }, ...(op.pick === q.a ? {} : miss(tree, `${set.id}-${op.n}`, op.day, { a: q.a, mine: op.pick, q })) } };
     }
+    case "paper": {
+      const ten = tenOf(op.set), now = tree.oxford?.tara?.[op.day];
+      if (!isDay(op.day) || op.day !== dayAt(t) || !ten || typeof op.picks !== "string" || !/^[0-7-]{10}$/.test(op.picks)) return no("bad");
+      if (now?.done) return NOTHING;
+      if (!op.mark) return op.picks === EMPTY || op.picks === picksOn(tree, op.day, op.set) ? NOTHING : { writes: { [`oxford/tara/${op.day}`]: { set: ten.id, picks: op.picks, right: 0, at: t } } };
+      if (answered(op.picks) < TEN) return no("empty");
+      const wrong = ten.key.flatMap((a, i) => (op.picks[i] === String(a) ? [] : [i]));
+      return { writes: { [`oxford/tara/${op.day}`]: { set: ten.id, picks: op.picks, right: TEN - wrong.length, at: t, done: t }, ...Object.assign({}, ...wrong.map((i) => miss(tree, `${ten.paper.replace(" ", "-")}-${ten.from + i}`, op.day, { a: ten.key[i], mine: Number(op.picks[i]), ten: ten.id, n: ten.from + i }))) } };
+    }
+    case "again": {
+      const m = tree.oxford?.missed?.[op.item];
+      if (!ID.test(op.item) || !Number.isInteger(op.pick) || op.pick < 0 || op.pick > 7) return no("bad");
+      if (!m || m.due > dayAt(t)) return NOTHING;
+      const next = afterAgain(m, op.pick, dayAt(t));
+      return { writes: { [`oxford/missed/${op.item}`]: next && { ...m, ...next } } };
+    }
+    case "read":
+      return !ID.test(op.item) ? no("bad") : tree.oxford?.missed?.[op.item] ? { writes: { [`oxford/missed/${op.item}/read`]: t } } : NOTHING;
+    case "booked":
+      return { writes: { "oxford/booked": op.on ? t : null } };
     case "answer":
       if (!isDay(op.day) || op.day > dayAt(t) || !Number.isInteger(op.q) || op.q < 0 || op.q > 9999 || !/^[a-f0-9]{24}$/.test(op.file) || !(op.secs > 0 && op.secs <= 130)) return no("bad");
-      return { writes: { [`oxford/answers/${op.day}`]: { id: op.file, secs: Math.round(op.secs), q: op.q, at: t } } };
+      return { writes: { [`oxford/answers/${op.day}`]: { id: op.file, secs: Math.round(op.secs), q: op.q, ...(clean(op.follow, 200) ? { follow: clean(op.follow, 200) } : {}), at: t } } };
     case "channel": {
       const name = clean(op.name, 60);
       if (!ID.test(op.item) || !name) return no("bad");
@@ -204,11 +230,12 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
     case "posted": {
       const v = tree.youtube?.videos?.[op.video], at = `youtube/videos/${op.video}`;
       if (!ID.test(op.video) || !v) return no("bad");
-      if (op.do === "approve") return v.state === "review" ? { writes: { [`${at}/state`]: "approved", [`${at}/fix`]: null } } : NOTHING;
-      if (op.do === "posted") return v.state === "approved" ? { writes: { [`${at}/state`]: "posted" } } : NOTHING;
+      if (op.do === "approve") return v.state === "review" ? { writes: { [`${at}/state`]: "approved", [`${at}/fix`]: null } } : v.state === "script" ? { writes: { [`${at}/state`]: "making", [`${at}/scriptOk`]: t, [`${at}/doing`]: "Script approved", [`${at}/fix`]: null } } : NOTHING;
+      // Once it is out, the words are on YouTube: no need to load them every time the app opens.
+      if (op.do === "posted") return v.state === "approved" ? { writes: { [`${at}/state`]: "posted", [`${at}/script`]: null, [`${at}/facts`]: null } } : NOTHING;
       const text = typeof op.text === "string" ? op.text.trim().slice(0, 2000) : "";
       if (!text) return no("empty");
-      return { writes: { [`${at}/state`]: "making", [`${at}/pct`]: 80, [`${at}/doing`]: "Your changes next", [`${at}/fix/${t}`]: text } };
+      return { writes: { [`${at}/state`]: "making", [`${at}/pct`]: v.state === "script" ? Math.min(25, v.pct ?? 25) : 80, [`${at}/doing`]: "Your changes next", [`${at}/fix/${t}`]: text } };
     }
     case "seen": {
       if (!isDay(op.day)) return no("bad");

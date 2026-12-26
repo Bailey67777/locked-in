@@ -2,7 +2,8 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayAt, isLate, isMorning, type DayKey } from "../rules/days.ts";
-import { liveLift } from "../rules/gym.ts";
+import { forgotten, liveLift } from "../rules/gym.ts";
+import { tenOf } from "../rules/papers.ts";
 import { latestHabits } from "../rules/habits.ts";
 import { lookVars, skyAt, type LookChoice } from "../rules/look.ts";
 import { morningScore } from "../rules/rate.ts";
@@ -68,16 +69,18 @@ type Over = { is: "day"; day: DayKey } | { is: "submit"; day: DayKey } | { is: "
 function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree: ReturnType<typeof getSnap>["tree"]; unsent: number; online: boolean; look: LookChoice; setLook: (l: LookChoice) => void }) {
   const today = dayAt(now);
   // Each time it opens: the morning (once a day, before midday), then the year, then the kill list, then the tabs.
-  const [score] = useState(() => ((tree.settings?.morningSeen ?? "") >= today ? null : morningScore(tree, today, now)));
   // In the middle of a lift he goes straight back to it.
   const [gym, setGym] = useState<GymView>(() => { const l = liveLift(tree, now); return l ? { is: "lift", id: l.id } : null; });
-  const [step, setStep] = useState<"morning" | "year" | "list" | "in">(gym ? "in" : isMorning(now) && (tree.settings?.morningSeen ?? "") < today && latestHabits(tree).length ? "morning" : "year");
+  // Half way through a real paper he has to leave the app to read it, so coming back goes straight to where he was.
+  const [over, setOver] = useState<Over>(() => { const r = tree.oxford?.tara?.[today]; return r && !r.done && tenOf(r.set) && now - (r.at ?? 0) < 3600_000 ? { is: "tara" } : null; });
+  const [step, setStep] = useState<"morning" | "year" | "list" | "in">(gym || over?.is === "tara" ? "in" : isMorning(now) && (tree.settings?.morningSeen ?? "") < today && latestHabits(tree).length ? "morning" : "year");
   const tab = useRef(TABS.indexOf("Habits"));
-  const [over, setOver] = useState<Over>(null);
   const close = () => setOver(null);
+  // A lift he forgot to finish is finished for him, so it still counts.
+  useEffect(() => { for (const f of forgotten(tree, now)) act({ do: "lift", item: f.id, lift: f.lift }); }, [tree, now]);
   const left = isLate(now) ? stillToDo(tree, today) : [];
   if (gym) return <Gym tree={tree} today={today} now={now} view={gym} go={setGym} />;
-  if (step === "morning") return <Morning tree={tree} today={today} score={score} onClose={() => { act({ do: "seen", day: today }); setStep("year"); }} />;
+  if (step === "morning") return <Morning tree={tree} today={today} now={now} score={morningScore(tree, today, now)} onClose={() => { act({ do: "seen", day: today }); setStep("year"); }} />;
   if (over?.is === "day") return <DayPage tree={tree} now={now} day={over.day} onClose={close} />;
   if (step === "year") return <Year tree={tree} today={today} now={now} onClose={() => setStep("list")} onDay={(day) => setOver({ is: "day", day })} />;
   if (step === "list") return <KillList tree={tree} today={today} onClose={() => setStep("in")} onWrite={() => { setStep("in"); setOver({ is: "settings", page: "goals" }); }} />;

@@ -49,7 +49,7 @@ export type DayLook = "ahead" | "open" | "blank" | "done";
 /** 0 nothing ticked · 1 under 40% · 2 under 60% · 3 under 80% · 4 under 100% · 5 everything */
 export type Step = 0 | 1 | 2 | 3 | 4 | 5;
 
-export type Progress = { done: number; total: number; pct: number; step: Step; topDone: boolean; logged: boolean; look: DayLook; crown: boolean; submitted: boolean };
+export type Progress = { done: number; total: number; pct: number; step: Step; topDone: boolean; logged: boolean; look: DayLook; crown: boolean; back: boolean; submitted: boolean };
 
 export function stepOf(done: number, total: number): Step {
   if (!done || !total) return 0;
@@ -70,8 +70,9 @@ export function progressOn(tree: Tree, day: DayKey, at: number): Progress {
   const today = dayAt(at);
   const submitted = Boolean(record?.submitted);
   const look: DayLook = day > today ? "ahead" : logged ? "done" : isOpen(day, at) ? "open" : "blank";
-  // The crown goes on days he kept his top habit.
-  return { done, total, pct: total ? Math.round((done / total) * 100) : 0, step: stepOf(done, total), topDone, logged, look, crown: topDone, submitted };
+  // The crown goes on days he kept his top habit, and a day he came back to it after missing it gets a mark of its own.
+  const before = addDays(day, -1), back = topDone && before >= START && habitsOn(tree, before).length > 0 && !isTicked(tree.days?.[before], habitsOn(tree, before)[0].id);
+  return { done, total, pct: total ? Math.round((done / total) * 100) : 0, step: stepOf(done, total), topDone, logged, look, crown: topDone, back, submitted };
 }
 
 /** A school day or a rest day: what he said, or else weekends and holidays are rest. */

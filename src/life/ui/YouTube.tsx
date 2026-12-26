@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { DayKey } from "../rules/days.ts";
-import { channels, dailyViews, inPlace, totalViews, videos } from "../rules/youtube.ts";
+import { channels, dailyViews, inPlace, posted, totalViews, videos } from "../rules/youtube.ts";
 import type { Tree } from "../rules/types.ts";
 import { Bars } from "./Bars.tsx";
 import { Cross } from "./bits.tsx";
 import { Picture } from "./Health.tsx";
-import { act, ask, lookUp, uid } from "./store.ts";
+import { act, ask, lookUp, mendAlerts, uid } from "./store.ts";
 
 const HOUR = 3600_000;
 let looked = 0;
@@ -16,14 +16,14 @@ export function YouTube({ tree, today }: { tree: Tree; today: DayKey }) {
   const list = channels(tree), places = inPlace(tree);
   const linked = list.some((c) => c.yt);
   useEffect(() => { if (linked && Date.now() - looked > HOUR) { looked = Date.now(); void lookUp(); } }, [linked]);
-  const [open, setOpen] = useState<string | null>(null), shown = videos(tree).find((v) => v.id === open && (v.state === "review" || v.state === "approved"));
-  if (shown) return <div className="cover"><header><h1>{shown.state === "review" ? "Review" : "Approved"}</h1><button type="button" className="x" aria-label="Close" onClick={() => setOpen(null)}><Cross /></button></header><div className="scroll"><VideoCard v={shown} /></div></div>;
+  const [open, setOpen] = useState<string | null>(null), shown = videos(tree).find((v) => v.id === open && ["review", "script", "approved"].includes(v.state));
+  if (shown) return <div className="cover"><header><h1>{shown.state === "review" ? "Review" : shown.state === "script" ? "Script" : "Approved"}</h1><button type="button" className="x" aria-label="Close" onClick={() => setOpen(null)}><Cross /></button></header><div className="scroll"><VideoCard v={shown} /></div></div>;
   return (
     <section className="home">
       <div className="daypick"><h1>YouTube</h1></div>
       <div className="flow roomy">
-        <Bars days={dailyViews(tree, today)} colours={list.map((c) => c.colour)} names={list.map((c) => c.name)} total={totalViews(tree).toLocaleString("en-GB")} unit="views" label="New views on each of the last 28 days" />
-        {places.length > 0 && <div className="card after">{places.map((v) => v.state !== "making" ? <button key={v.id} type="button" className="vid" onClick={() => setOpen(v.id)}><Thumb v={v} /><span><b>{v.title}</b><em>{v.state === "review" ? "Review it" : "Ready to upload"}</em></span></button> : <div key={v.id} className="vid"><Thumb v={v} /><span><b>{v.title}</b><i><i style={{ width: `${v.pct ?? 0}%` }} /></i><small>{v.pct ?? 0}%, {(v.doing ?? "making it").replace(/^./, (c) => c.toLowerCase())}</small></span></div>)}</div>}
+        <Bars days={dailyViews(tree, today)} colours={list.map((c) => c.colour)} names={list.map((c) => c.name)} total={totalViews(tree).toLocaleString("en-GB")} unit="views" also={`${posted(tree)} posted`} label="New views on each of the last 28 days" />
+        {places.length > 0 && <div className="card after">{places.map((v) => v.state !== "making" ? <button key={v.id} type="button" className="vid" onClick={() => setOpen(v.id)}><Thumb v={v} /><span><b>{v.title}</b><em>{v.state === "review" ? "Review it" : v.state === "script" ? "Read the script" : "Ready to upload"}</em></span></button> : <div key={v.id} className="vid"><Thumb v={v} /><span><b>{v.title}</b><i><i style={{ width: `${v.pct ?? 0}%` }} /></i><small>{v.pct ?? 0}%, {(v.doing ?? "making it").replace(/^./, (c) => c.toLowerCase())}</small></span></div>)}</div>}
       </div>
     </section>
   );
@@ -74,10 +74,11 @@ function VideoCard({ v }: { v: ReturnType<typeof videos>[number] }) {
   const copy = async (what: string, t: string) => { await navigator.clipboard.writeText(t).catch(() => undefined); setNote(`${what} copied`); };
   return (
     <div className="card video">
-      <p className="ask">{v.state === "review" ? "Please review before I post" : "Approved. Ready for you to upload"}</p>
+      <p className="ask">{v.state === "review" ? "Please review before I post" : v.state === "script" ? "Read this before the voice gets made" : "Approved. Ready for you to upload"}</p>
       {v.thumb && <Picture id={v.thumb} alt={`Thumbnail for ${v.title}`} />}
       <p className="t">{v.title}</p>
-      {v.about && <p className="about">{v.about}</p>}
+      {v.state === "script" && <div className="script"><p>{v.script}</p>{(v.facts ?? []).length > 0 && <ul>{v.facts!.map((f, i) => { const [say, at] = [f.slice(0, f.lastIndexOf("|")).trim(), f.slice(f.lastIndexOf("|") + 1).trim()]; return <li key={i}>{say} {/^https:\/\//.test(at) && <a href={at} target="_blank" rel="noopener noreferrer">Check it</a>}</li>; })}</ul>}</div>}
+      {v.about && v.state !== "script" && <p className="about">{v.about}</p>}
       {v.link && <a className="btn soft" href={v.link} target="_blank" rel="noopener noreferrer">Watch it</a>}
       {v.state === "approved" ? (
         <>
@@ -91,26 +92,27 @@ function VideoCard({ v }: { v: ReturnType<typeof videos>[number] }) {
           <div className="two"><button type="button" className="quiet" onClick={() => setSaying(false)}>Cancel</button><button className="btn">Send it back</button></div>
         </form>
       ) : (
-        <div className="two"><button type="button" className="btn soft" onClick={() => setSaying(true)}>Change this</button><button type="button" className="btn" onClick={() => act({ do: "approve", video: v.id })}>Approve</button></div>
+        <div className="two"><button type="button" className="btn soft" onClick={() => setSaying(true)}>Change this</button><button type="button" className="btn" onClick={() => act({ do: "approve", video: v.id })}>{v.state === "script" ? "Approve script" : "Approve"}</button></div>
       )}
       {note && <small role="status">{note}</small>}
     </div>
   );
 }
 
-/** Asks the phone once. After that it tells him when a video is waiting, and at half past nine what he hasn't done. */
+/** Asks the phone once. After that it tells him when a video is waiting, and at half past nine what he hasn't done. It says On only when a real check has just passed. */
 export function Notify() {
-  const [state, setState] = useState(() => ("Notification" in window && "PushManager" in window ? Notification.permission : "missing"));
+  const [state, setState] = useState<"checking" | Awaited<ReturnType<typeof mendAlerts>>>("checking");
   const [note, setNote] = useState("");
-  if (state === "granted" && !note) return <div className="line still"><span>Alerts</span><em>On</em></div>;
+  useEffect(() => { let here = true; void mendAlerts().then((s) => { if (here) setState(s); }); return () => { here = false; }; }, []);
   const go = async () => {
-    const said = await Notification.requestPermission();
-    setState(said);
-    if (said !== "granted") return setNote("Your phone said no. You can allow it in Settings, Notifications.");
+    if ((await Notification.requestPermission()) !== "granted") return setNote("Your phone said no. Allow it in Settings, Notifications.");
     setNote("Setting it up");
-    const k = await ask<{ key: string }>({ want: "push-key" }), reg = await navigator.serviceWorker.ready;
-    const sub = k && (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k.key }).catch(() => null));
-    setNote(sub && (await ask({ want: "push", sub: sub.toJSON() })) ? "Alerts are on" : "That didn't work. Try again with signal.");
+    const s = await mendAlerts();
+    setState(s);
+    setNote(s === "on" ? "" : "That didn't work. Try again with signal.");
   };
-  return state === "missing" ? <div className="line"><span>Add this to your Home Screen for notifications</span></div> : <button type="button" className="line add" onClick={go}><span>{note || "Turn on alerts"}</span></button>;
+  const test = async () => { setNote("Sending"); setNote((await ask<{ sent: boolean }>({ want: "push-test" }))?.sent ? "Sent. It should be here now." : "It didn't go. Try again with signal."); };
+  if (state === "checking") return <div className="line still"><span>Alerts</span><em>Checking</em></div>;
+  if (state === "missing") return <div className="line still"><span>Add this to your Home Screen for alerts</span></div>;
+  return state === "on" ? <button type="button" className="line" onClick={test}><span>{note || "Alerts are on"}</span><em>{note ? "" : "Send a test"}</em></button> : <button type="button" className="line add" onClick={go}><span>{note || (state === "broken" ? "Alerts have stopped. Fix them" : "Turn on alerts")}</span></button>;
 }
