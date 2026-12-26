@@ -112,13 +112,17 @@ const grades = (tree: Tree) => SUBJECTS.map(({ id, name }) => {
 });
 const orNone = (l: string[]) => (l.length ? l : ["None."]);
 
+/** The app isn't told when school breaks up, so an ordinary weekday must not be passed off as a school day. */
+const known = (tree: Tree, day: DayKey) => Boolean(tree.days?.[day]?.kind) || kindOf(tree, day) === "rest";
+const dayWords = (tree: Tree, day: DayKey) => (known(tree, day) ? `A ${kindOf(tree, day)} day.` : "A weekday. The app doesn't know the school holidays: if this date is in them (Christmas, half-term, Easter, summer) or is a bank holiday, count it as a rest day, otherwise as a school day.");
+
 function getDay(args: Args, { tree, now, today }: Ctx): string {
   const day = dateOf(args, today);
   const d = tree.days?.[day] ?? {};
   const p = progressOn(tree, day, now);
   const habits = habitsOn(tree, day);
   const names = (on: boolean) => habits.filter((h) => isTicked(d, h.id) === on).map((h) => h.name).join(", ") || "none";
-  const out = [`# ${longName(day)} ${day.slice(0, 4)}${day === today ? " (today, still going)" : ""}`, `A ${kindOf(tree, day)} day. ${d.submitted ? `He submitted it at ${clock24(d.submitted)} on ${dateName(dayAt(d.submitted))}.` : "He hasn't submitted it."}`, "", `## Habits: ${p.done} of ${p.total}`];
+  const out = [`# ${longName(day)} ${day.slice(0, 4)}${day === today ? " (today, still going)" : ""}`, `${dayWords(tree, day)} ${d.submitted ? `He submitted it at ${clock24(d.submitted)} on ${dateName(dayAt(d.submitted))}.` : "He hasn't submitted it."}`, "", `## Habits: ${p.done} of ${p.total}`];
   if (!p.logged) out.push("Nothing was logged on this day.");
   else if (habits.length) out.push(`Top habit, ${habits[0].name}: ${p.topDone ? "kept" : "not ticked"}.`, `Done: ${names(true)}`, `Not ticked: ${names(false)}`);
   out.push("", "## Journal", d.journal?.trim() ? d.journal.trim().split("\n").map((l) => `> ${l}`).join("\n") : "Nothing written.");
@@ -143,7 +147,7 @@ function getProgress(args: Args, { tree, now, today }: Ctx): string {
     const p = progressOn(tree, day, now);
     if (!p.logged) return [];
     const r = tree.ratings?.[day];
-    return [`- ${day}: ${p.done} of ${p.total}, top habit ${p.topDone ? "kept" : "not ticked"}, ${kindOf(tree, day)} day${typeof r?.score === "number" ? `, rated ${r.score.toFixed(2)}` : ""}`];
+    return [`- ${day}: ${p.done} of ${p.total}, top habit ${p.topDone ? "kept" : "not ticked"}, ${known(tree, day) ? `${kindOf(tree, day)} day` : "weekday"}${typeof r?.score === "number" ? `, rated ${r.score.toFixed(2)}` : ""}`];
   });
   const marks = all.filter((d) => !isThin(tree, d)).map((d) => tree.ratings?.[d]?.score).filter((s): s is number => typeof s === "number");
   const quiet = all.length - rows.length;
