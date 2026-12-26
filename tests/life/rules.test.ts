@@ -7,6 +7,8 @@ import { lookVars, skyAt } from "../../src/life/rules/look.ts";
 import { sunTimes } from "../../src/life/rules/sun.ts";
 import { morningScore } from "../../src/life/rules/rate.ts";
 import { iconFor } from "../../src/life/rules/icons.ts";
+import { readHealth } from "../../src/life/rules/apple.ts";
+import { weeklyPattern } from "../../src/life/rules/pattern.ts";
 import type { Tree } from "../../src/life/rules/types.ts";
 
 const list = Array.from({ length: 15 }, (_, i) => ({ id: `h${i}`, name: `Habit ${i}` }));
@@ -105,6 +107,20 @@ test("Lock In: an hour counts once, ending early needs a sentence and counts wha
   const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
   assert.equal(must(run(base, noon, { do: "chat", subject: "maths", link: ` https://claude.ai/chat/${id}?x=1 ` })).settings!.chats!.maths, `https://claude.ai/chat/${id}`);
   assert.equal(run(base, noon, { do: "chat", subject: "maths", link: "https://evil.example/chat/" + id }), "link");
+});
+
+test("sleep from the iPhone: stages don't count twice, lying awake doesn't count", () => {
+  const now = londonMs(D, "09:00");
+  const w = readHealth({ sleep: "2027-01-04T23:00:00Z | 2027-01-05T07:00:00Z | In Bed\n2027-01-04T23:30:00Z | 2027-01-05T03:00:00Z | Core\n2027-01-05T02:00:00Z | 2027-01-05T06:30:00Z | REM\n2027-01-05T03:00:00Z | 2027-01-05T03:10:00Z | Awake\nrubbish", steps: "8,412 count" }, now);
+  assert.deepEqual(w, { [`days/${D}/body/slept`]: 420, [`days/${D}/body/steps`]: 8412 });
+  assert.deepEqual(readHealth({ sleep: "", steps: "0" }, now), {});
+});
+
+test("a pattern is only shown when the days really show it", () => {
+  const days = (good: number, bad: number) => Object.fromEntries(Array.from({ length: 40 }, (_, i) => [addDays("2027-02-01", i), { body: { slept: i % 2 ? 500 : 400, energy: ((i % 2 ? good : bad) + (i % 5 === 0 ? 1 : 0)) as 1 | 2 | 3 } }]));
+  assert.equal(weeklyPattern({ ...base, days: days(2, 1) }, "2027-03-20"), "Your energy is higher after 8 hours of sleep.");
+  assert.equal(weeklyPattern({ ...base, days: days(2, 2) }, "2027-03-20"), null);
+  assert.equal(weeklyPattern({ ...base, days: Object.fromEntries(Object.entries(days(3, 1)).slice(0, 9)) }, "2027-03-20"), null);
 });
 
 test("weekends and holidays are rest days", () => {

@@ -78,7 +78,11 @@ export type Settings = {
   lock?: LockIn;
 };
 
+/** An appointment, such as the chiropractor. */
+export type Visit = { title: string; date: DayKey; time?: string };
+
 export type Tree = {
+  visits?: Record<string, Visit>;
   habits?: Record<DayKey, HabitList>;
   days?: Record<DayKey, Day>;
   ratings?: Record<DayKey, Rating>;

@@ -100,6 +100,9 @@ export async function allowed(req: Request): Promise<string | null> {
   return who?.id === id ? id : null;
 }
 
+/** For the iPhone Shortcut: only lets it add sleep and steps. */
+export const healthKey = () => derive("health").slice(0, 40);
+
 export async function devices(): Promise<{ id: string; name: string; made: number; seen?: number }[]> {
   return Object.entries((await get<Record<string, Device>>(at("devices"))) ?? {}).map(([id, d]) => ({ id, name: d.name, made: d.made, seen: d.seen }));
 }

@@ -176,7 +176,7 @@ function forgetDevice() {
   try { localStorage.removeItem(FLAG); } catch { /* fine */ }
   set({ phase: "pair", tree: {}, unsent: 0, lock: { busy: false, wrong: 0 } });
 }
-function wipe() { base = {}; out = []; draft = undefined; pass = null; digits = ""; key = null; salt = null; clearTimeout(timer); }
+function wipe() { base = {}; out = []; draft = undefined; pass = null; digits = ""; key = null; known.clear(); salt = null; clearTimeout(timer); }
 
 /** Leaving the app locks it: everything is dropped from the page, not just covered. */
 export function lock() {
@@ -250,5 +250,24 @@ export function keepDraft(day: string, text: string) { draft = text.trim() ? { d
 export async function ask<T>(body: Record<string, unknown>): Promise<T | null> {
   const r = await post("code", body).catch(() => null);
   return r?.ok ? ((await r.json()) as T) : null;
+}
+export async function askOld<T>(body: Record<string, unknown>): Promise<T | null> {
+  const r = await post("old", body).catch(() => null);
+  return r?.ok ? ((await r.json()) as T) : null;
+}
+/** Sends one picture or recording. Returns its id, or null without signal. */
+export async function upload(file: Blob): Promise<string | null> {
+  const r = await fetch("/api/life/photo", { method: "POST", cache: "no-store", headers: { "Content-Type": file.type, ...(pass ? { "x-life": pass } : {}) }, body: file }).catch(() => null);
+  return r?.ok ? ((await r.json()) as { id: string }).id : null;
+}
+const known = new Map<string, { url: string; until: number }>();
+/** Addresses for pictures. They run out after ten minutes, so they are asked for again when needed. */
+export async function links(ids: string[]): Promise<Record<string, string>> {
+  const now = Date.now(), need = ids.filter((i) => (known.get(i)?.until ?? 0) < now);
+  if (need.length) {
+    const r = await post("links", { ids: need }).catch(() => null);
+    if (r?.ok) for (const [id, url] of Object.entries(((await r.json()) as { links: Record<string, string> }).links)) known.set(id, { url, until: now + 8 * 60_000 });
+  }
+  return Object.fromEntries(ids.flatMap((i) => (known.get(i) ? [[i, known.get(i)!.url]] : [])));
 }
 export const today = () => dayAt(Date.now());

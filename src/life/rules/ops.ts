@@ -1,6 +1,6 @@
 import { addDays, dayAt, isDay, isOpen, type DayKey } from "./days.ts";
 import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn } from "./habits.ts";
-import { GRADES, SLOTS, isSubject, type DayKind, type Habit, type Place, type Slot, type SubjectId, type Todo, type Tree, type Writes } from "./types.ts";
+import { GRADES, SLOTS, isSubject, type DayKind, type Habit, type PhotoMeta, type Place, type Slot, type SubjectId, type Todo, type Tree, type Writes } from "./types.ts";
 
 /**
  * Everything he can do, as small notes: "ticked this, at this time". The phone acts on a note at once and keeps it
@@ -16,7 +16,12 @@ export type Op = { id: string; t: number } & (
   | { do: "not-now"; item: string; text: string }
   | { do: "exam"; item: string; title: string; date: DayKey; subject?: SubjectId }
   | { do: "grade"; item: string; label: string; date: DayKey; subject: SubjectId; grade: string; score?: string }
-  | { do: "drop"; from: "exams" | "grades"; item: string }
+  | { do: "feel"; day: DayKey; what: "sleep" | "energy" | "skin"; n: 0 | 1 | 2 | 3 }
+  | { do: "water"; day: DayKey; n: number }
+  | { do: "moved"; day: DayKey; item: string; what: string; mins: number }
+  | { do: "visit"; item: string; title: string; date: DayKey; time?: string }
+  | { do: "photo"; day: DayKey; slot: string; photo: PhotoMeta }
+  | { do: "drop"; from: "exams" | "grades" | "visits"; item: string }
   | { do: "chat"; subject: SubjectId; link: string }
   | { do: "lock"; subject: SubjectId }
   | { do: "unlock"; start: number; why?: string }
@@ -133,8 +138,30 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
       if (!ID.test(op.item) || !isDay(op.date) || !isSubject(op.subject) || (op.grade ? !GRADES.includes(op.grade) : !score)) return no("bad");
       return { writes: { [`grades/${op.item}`]: { subject: op.subject, grade: op.grade, date: op.date, label: clean(op.label, 120), ...(score ? { score } : {}), at: t } } };
     }
+    case "feel":
+      if (!isDay(op.day) || !["sleep", "energy", "skin"].includes(op.what) || ![0, 1, 2, 3].includes(op.n)) return no("bad");
+      return isOpen(op.day, t) ? { writes: { [`days/${op.day}/body/${op.what}`]: op.n || null } } : no("closed");
+    case "water":
+      if (!isDay(op.day) || !Number.isInteger(op.n) || op.n < 0 || op.n > 30) return no("bad");
+      return isOpen(op.day, t) ? { writes: { [`days/${op.day}/body/water`]: op.n || null } } : no("closed");
+    case "moved": {
+      const what = clean(op.what, 60);
+      if (!isDay(op.day) || !ID.test(op.item) || !Number.isInteger(op.mins) || op.mins < 0 || op.mins > 600) return no("bad");
+      if (!isOpen(op.day, t)) return no("closed");
+      return { writes: { [`days/${op.day}/body/exercise/${op.item}`]: what && op.mins ? { what, mins: op.mins, at: t } : null } };
+    }
+    case "visit": {
+      const title = clean(op.title, 120);
+      if (!ID.test(op.item) || !title || !isDay(op.date) || (op.time && !/^\d{2}:\d{2}$/.test(op.time))) return no("bad");
+      return { writes: { [`visits/${op.item}`]: { title, date: op.date, ...(op.time ? { time: op.time } : {}) } } };
+    }
+    case "photo": {
+      const p = op.photo;
+      if (!isDay(op.day) || !/^[a-z0-9-]{1,20}$/.test(op.slot) || !p || !/^[a-z0-9]{8,40}$/.test(p.id) || !(p.w > 0) || !(p.h > 0)) return no("bad");
+      return { writes: { [`days/${op.day}/photos/${op.slot}`]: { id: p.id, w: Math.round(p.w), h: Math.round(p.h), at: t } } };
+    }
     case "drop":
-      if (!ID.test(op.item) || (op.from !== "exams" && op.from !== "grades")) return no("bad");
+      if (!ID.test(op.item) || !["exams", "grades", "visits"].includes(op.from)) return no("bad");
       return tree[op.from]?.[op.item] ? { writes: { [`${op.from}/${op.item}`]: null } } : NOTHING;
     case "chat": {
       if (!isSubject(op.subject)) return no("bad");

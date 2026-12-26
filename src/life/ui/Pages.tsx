@@ -10,6 +10,7 @@ import { isThin } from "../rules/rate.ts";
 import type { Habit, Tree } from "../rules/types.ts";
 import { Cross, Icon, Tick } from "./bits.tsx";
 import { isQuiet, setQuiet } from "./sound.ts";
+import { Picture } from "./Health.tsx";
 import { act, ask, uid } from "./store.ts";
 
 /** Yesterday's mark and nothing else. */
@@ -21,9 +22,10 @@ export function DayPage({ tree, day, now, onClose }: { tree: Tree; day: DayKey; 
     <main className="page">
       <header><h1>{longName(day)}</h1><button type="button" className="x" aria-label="Close" onClick={onClose}><Cross /></button></header>
       <div className="scroll">
-        {!p.logged ? <p className="big">Nothing written on this one.</p> : (
+        {!p.logged && !d?.photos ? <p className="big">Nothing written on this one.</p> : (
           <>
-            <p className="score">{typeof r?.score === "number" && !isThin(tree, day) && !isOpen(day, now) && <b>{r.score.toFixed(2)}</b>}<span>{p.done} of {p.total}</span></p>
+            <p className="score">{typeof r?.score === "number" && !isThin(tree, day) && !isOpen(day, now) && <b>{r.score.toFixed(2)}</b>}{p.logged && <span>{p.done} of {p.total}</span>}</p>
+            {d?.photos && <div className="strip2">{Object.entries(d.photos).map(([k, f]) => <Picture key={k} id={f.id} alt={f.cap ?? k} />)}</div>}
             {d?.journal && <p className="journal">{d.journal}</p>}
             <div className="card">{habitsOn(tree, day).map((h) => <div key={h.id} className="line still"><Icon id={iconFor(h)} size={19} /><span>{h.name}</span><i className={`k${isTicked(d, h.id) ? " on" : ""}`}>{isTicked(d, h.id) && <Tick />}</i></div>)}</div>
             {todos.length > 0 && <><h2>To do</h2><div className="card">{todos.map((t) => <div key={t.slot} className="line still"><span>{t.text}</span><i className={`k${t.done ? " on" : ""}`}>{t.done && <Tick />}</i></div>)}</div></>}

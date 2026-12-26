@@ -26,13 +26,17 @@ The spec is `LIFE-RIGHT-SPEC.md`. This is what was built, and what Hugo changed 
 - The phone keeps a copy locked with the passcode, for no signal. Leaving the app drops everything from the page.
 - iOS gives web apps no way to hide the app switcher's picture.
 
+## Health
+
+Photos and recordings are locked in `files/` (`src/life/server/files.ts`) and only reachable through signed links that last ten minutes, on a paired device. The old progress photos need his six-digit code: Health, "From your iPhone", at the bottom. Sleep and steps come from an iPhone Shortcut to `/api/life/health`, whose key can only add. Nothing ever judges his looks, and the connector can't reach photos.
+
 ## Testing
 
 Never against the real space. `CLAUDE_API_SECRET=test-<random> LIFE_LOCAL=1 npx next build && … npx next start -p 3190`, then `node tests/life/server.mjs`. Delete the test spaces afterwards.
 
 ## Not built yet
 
-Lock In's notification when the hour ends, its iPhone guide and its Chrome extension; Health, Oxford, YouTube and the video pipeline; photos (old ones are still in the old app and the backup); the morning Claude routine is off. `scripts/video-progress.mjs` still writes to the old app.
+Lock In's notification when the hour ends, its iPhone guide and its Chrome extension; Oxford, YouTube and the video pipeline; the morning Claude routine is off. `scripts/video-progress.mjs` still writes to the old app.
 
 ## Live
 

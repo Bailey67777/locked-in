@@ -5,9 +5,10 @@
 //   node scripts/life.mjs devices           who is paired
 //   node scripts/life.mjs unpair <id>       takes a device off
 //   node scripts/life.mjs import            brings over the old app's days, marks, grades, targets and exams (safe to run again)
+//   node scripts/life.mjs import-photos     moves the old app's day photos over, locked (safe to run again)
 //   node scripts/life.mjs backup            saves everything in Life Right to backups/
 //   node scripts/life.mjs not-now "idea"    puts an idea on the Not now list
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createCipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -64,7 +65,7 @@ const cmds = {
       const at = d.submitted?.at ?? d.updatedAt ?? Date.parse(`${day}T21:00:00Z`);
       const ticks = Object.fromEntries(list.filter((h) => h.done || todos.some((t) => t.habitId === h.id && t.done)).map((h) => [h.id, at]));
       if (!Object.keys(ticks).length && !journal && !d.submitted) continue;
-      w[`days/${day}`] = { list: list.map((h) => ({ id: h.id, name: String(h.name).slice(0, 60) })), ...(Object.keys(ticks).length ? { ticks } : {}), ...(journal ? { journal, journalAt: at } : {}), ...(d.submitted ? { submitted: at } : {}) };
+      w[`days/${day}`] = { ...(now?.photos ? { photos: now.photos } : {}), list: list.map((h) => ({ id: h.id, name: String(h.name).slice(0, 60) })), ...(Object.keys(ticks).length ? { ticks } : {}), ...(journal ? { journal, journalAt: at } : {}), ...(d.submitted ? { submitted: at } : {}) };
       n++;
     }
     const count = (o) => Object.keys(o ?? {}).length;
@@ -76,6 +77,28 @@ const cmds = {
     const now = await call("GET", space("life"));
     console.log(`Brought over ${n} days, ${count(hub?.ratings)} marks, ${count(hub?.grades)} grades, ${count(hub?.settings?.exams)} exams and the targets. The old app was only read.`);
     console.log(`Life Right now holds ${count(now.days)} days, ${count(now.ratings)} marks, ${count(now.grades)} grades, ${count(now.exams)} exams, ${count(now.settings?.targets)} targets.`);
+  },
+  async "import-photos"() {
+    // Moves bytes only: nothing is opened, shown or changed.
+    const old = env.NEXT_PUBLIC_DATA_KEY, key = createHash("sha256").update(derive("files")).digest(), life = space("life");
+    const [photos, feed, days] = await Promise.all([call("GET", `${old}/photos`), call("GET", `${old}/feed`), call("GET", `${life}/days`)]);
+    const jobs = Object.entries(photos ?? {}).map(([day, p]) => ({ day, slot: "day", data: p.data }));
+    for (const [day, f] of Object.entries(feed ?? {})) [...new Set([f.cover, ...Object.keys(f.slides ?? {})].filter(Boolean))].forEach((id, i) => jobs.push({ day, slot: `feed-${String(i).padStart(2, "0")}`, from: id, cap: f.slides?.[id]?.h }));
+    let moved = 0, had = 0; const odd = [];
+    for (const j of jobs) {
+      if (days?.[j.day]?.photos?.[j.slot]) { had++; continue; }
+      const data = j.data ?? (await call("GET", `${old}/feedimg/${j.from}`));
+      const b = Buffer.from(String(data ?? "").replace(/^data:[^,]*,/, ""), "base64");
+      if (b[0] !== 0xff || b[1] !== 0xd8) { odd.push(`${j.day} ${j.slot}`); continue; }
+      let w = 0, h = 0; for (let i = 2; i < b.length - 9; i += 2 + b.readUInt16BE(i + 2)) if (b[i + 1] >= 0xc0 && b[i + 1] <= 0xc3) { h = b.readUInt16BE(i + 5); w = b.readUInt16BE(i + 7); break; }
+      const id = randomBytes(12).toString("hex"), iv = randomBytes(12), c = createCipheriv("aes-256-gcm", key, iv);
+      c.setAAD(Buffer.from(id));
+      const body = Buffer.concat([c.update(b), c.final()]);
+      await call("PUT", `${life}/files/${id}`, { type: "image/jpeg", data: Buffer.concat([iv, c.getAuthTag(), body]).toString("base64") });
+      await call("PATCH", `${life}/days/${j.day}/photos`, { [j.slot]: { id, w: w || 1, h: h || 1, at: Date.now(), ...(j.cap ? { cap: String(j.cap).slice(0, 200) } : {}) } });
+      moved++;
+    }
+    console.log(`Moved ${moved} photos, ${had} were already there${odd.length ? `, ${odd.length} weren't JPEGs: ${odd.join(", ")}` : ""}.`);
   },
   async backup() {
     const dir = join(root, "backups"), to = join(dir, `life-right-${new Date().toISOString().slice(0, 16).replace(":", "")}.json`);
