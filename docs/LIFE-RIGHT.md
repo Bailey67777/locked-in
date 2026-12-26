@@ -32,7 +32,7 @@ Never against the real space. `CLAUDE_API_SECRET=test-<random> LIFE_LOCAL=1 npx 
 
 ## Not built yet
 
-Health, Academics (with Lock In), Oxford, YouTube and the video pipeline; photos (old ones are still in the old app and the backup); the morning Claude routine is off until he says the app is ready. `scripts/video-progress.mjs` still writes to the old app.
+Lock In's notification when the hour ends, its iPhone guide and its Chrome extension; Health, Oxford, YouTube and the video pipeline; photos (old ones are still in the old app and the backup); the morning Claude routine is off until he says the app is ready. `scripts/video-progress.mjs` still writes to the old app.
 
 ## Going live, once he says so
 

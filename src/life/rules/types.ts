@@ -46,6 +46,8 @@ export type Day = {
   body?: DayBody;
   /** Subject → minutes studied in Lock In. */
   study?: Partial<Record<SubjectId, number>>;
+  /** Why he ended a Lock In early, by when it started. */
+  left?: Record<string, string>;
 };
 
 /** A mark out of 12. No score means there wasn't enough to go on. He only ever sees the number; `why` is for Claude. */
@@ -61,6 +63,8 @@ export type LessonNote = { summary: string; solid?: string[]; open?: string[]; a
 export type NotNow = { text: string; at: number; by: "hugo" | "claude" };
 export type Place = { lat: number; lon: number; name: string };
 
+export type LockIn = { subject: SubjectId; start: number; end: number };
+
 export type Settings = {
   place?: Place;
   /** The last day the morning rating was put away, on any device. */
@@ -68,6 +72,10 @@ export type Settings = {
   /** Weekdays inside these are rest days. */
   holidays?: Record<string, { from: DayKey; to: DayKey; name?: string }>;
   targets?: Partial<Record<SubjectId, string>>;
+  /** Subject → the Claude chat he studies it in. */
+  chats?: Partial<Record<SubjectId, string>>;
+  /** Lock In while it runs: one subject, from when, until when. */
+  lock?: LockIn;
 };
 
 export type Tree = {

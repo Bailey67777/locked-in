@@ -128,7 +128,7 @@ function getDay(args: Args, { tree, now, today }: Ctx): string {
   const facts = [b.slept && `slept ${hours(b.slept)}`, b.sleep && `sleep felt ${word(b.sleep)}`, b.energy && `energy ${word(b.energy)}`, b.steps && `${b.steps} steps`, b.water && `${b.water} glasses of water`, ...Object.values(b.exercise ?? {}).map((e) => `${e.what} for ${e.mins} minutes`)].filter(Boolean);
   if (facts.length) out.push("", "## Health", facts.join(", "));
   const study = Object.entries(d.study ?? {}).filter(([, m]) => m).map(([s, m]) => `${subjectName(s as SubjectId)} ${hours(m!)}`);
-  if (study.length) out.push("", "## Studied", study.join(", "));
+  if (study.length) out.push("", "## Studied (with Lock In)", study.join(", "), ...Object.values(d.left ?? {}).map((w) => `Ended one early: "${w}"`));
   const notes = Object.entries(tree.notes?.[day] ?? {});
   if (notes.length) out.push("", "## Notes you saved", ...notes.flatMap(([s, n]) => (n ? [`### ${subjectName(s as SubjectId)}`, n.summary, ...(n.solid?.length ? [`Solid: ${n.solid.join("; ")}`] : []), ...(n.open?.length ? [`Open: ${n.open.join("; ")}`] : [])] : [])));
   const r = tree.ratings?.[day];

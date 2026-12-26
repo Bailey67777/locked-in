@@ -1,6 +1,6 @@
 import { addDays, dayAt, isDay, isOpen, type DayKey } from "./days.ts";
 import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn } from "./habits.ts";
-import { SLOTS, type DayKind, type Habit, type Place, type Slot, type Todo, type Tree, type Writes } from "./types.ts";
+import { GRADES, SLOTS, isSubject, type DayKind, type Habit, type Place, type Slot, type SubjectId, type Todo, type Tree, type Writes } from "./types.ts";
 
 /**
  * Everything he can do, as small notes: "ticked this, at this time". The phone acts on a note at once and keeps it
@@ -14,14 +14,26 @@ export type Op = { id: string; t: number } & (
   | { do: "todo-tick"; day: DayKey; slot: Slot; on: boolean }
   | { do: "habits"; list: Habit[] }
   | { do: "not-now"; item: string; text: string }
+  | { do: "exam"; item: string; title: string; date: DayKey; subject?: SubjectId }
+  | { do: "grade"; item: string; label: string; date: DayKey; subject: SubjectId; grade: string; score?: string }
+  | { do: "drop"; from: "exams" | "grades"; item: string }
+  | { do: "chat"; subject: SubjectId; link: string }
+  | { do: "lock"; subject: SubjectId }
+  | { do: "unlock"; start: number; why?: string }
   | { do: "seen"; day: DayKey }
   | { do: "place"; place: Place }
 );
 
-export type Refusal = "closed" | "no-habit" | "empty" | "not-the-first" | "bad";
+export type Refusal = "closed" | "no-habit" | "empty" | "not-the-first" | "why" | "link" | "bad";
 export type Outcome = { writes: Writes } | { refused: Refusal };
 
 export const MAX_JOURNAL = 20_000;
+export const LOCK_MS = 60 * 60_000;
+/** The one address a study chat can have. Nothing after the id, or the iPhone won't open it in the Claude app. */
+export const chatLink = (s: string) => /^https:\/\/claude\.ai\/chat\/[0-9a-f-]{36}(?=$|[?#/])/i.exec(s.trim())?.[0] ?? null;
+/** Ending early takes a real sentence. */
+export const isSentence = (s: string) => s.trim().split(/\s+/).filter((w) => /\p{L}/u.test(w)).length >= 5;
+
 /** A phone that has been off the network longer than this can't bring old notes back in. */
 const OLDEST = 30 * 86_400_000;
 
@@ -110,6 +122,39 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
       const text = clean(op.text, 300);
       if (!text) return tree.notnow?.[op.item] ? { writes: { [`notnow/${op.item}`]: null } } : NOTHING;
       return { writes: { [`notnow/${op.item}`]: { text, at: tree.notnow?.[op.item]?.at ?? t, by: tree.notnow?.[op.item]?.by ?? "hugo" } } };
+    }
+    case "exam": {
+      const title = clean(op.title, 120);
+      if (!ID.test(op.item) || !title || !isDay(op.date) || (op.subject && !isSubject(op.subject))) return no("bad");
+      return { writes: { [`exams/${op.item}`]: { title, date: op.date, ...(op.subject ? { subject: op.subject } : {}), at: t } } };
+    }
+    case "grade": {
+      const score = clean(op.score, 40);
+      if (!ID.test(op.item) || !isDay(op.date) || !isSubject(op.subject) || (op.grade ? !GRADES.includes(op.grade) : !score)) return no("bad");
+      return { writes: { [`grades/${op.item}`]: { subject: op.subject, grade: op.grade, date: op.date, label: clean(op.label, 120), ...(score ? { score } : {}), at: t } } };
+    }
+    case "drop":
+      if (!ID.test(op.item) || (op.from !== "exams" && op.from !== "grades")) return no("bad");
+      return tree[op.from]?.[op.item] ? { writes: { [`${op.from}/${op.item}`]: null } } : NOTHING;
+    case "chat": {
+      if (!isSubject(op.subject)) return no("bad");
+      const link = op.link ? chatLink(op.link) : null;
+      if (op.link && !link) return no("link");
+      return { writes: { [`settings/chats/${op.subject}`]: link } };
+    }
+    case "lock":
+      if (!isSubject(op.subject)) return no("bad");
+      return (tree.settings?.lock?.end ?? 0) > t ? NOTHING : { writes: { "settings/lock": { subject: op.subject, start: t, end: t + LOCK_MS } } };
+    case "unlock": {
+      const l = tree.settings?.lock;
+      if (!l || l.start !== op.start) return NOTHING; // already counted, on this device or another
+      if (t < l.end && !isSentence(op.why ?? "")) return no("why");
+      const mins = Math.floor((Math.min(t, l.end) - l.start) / 60_000);
+      const day = dayAt(l.start);
+      const writes: Writes = { "settings/lock": null };
+      if (mins > 0) writes[`days/${day}/study/${l.subject}`] = (tree.days?.[day]?.study?.[l.subject] ?? 0) + mins;
+      if (t < l.end) writes[`days/${day}/left/${l.start}`] = clean(op.why, 300);
+      return { writes };
     }
     case "seen": {
       if (!isDay(op.day)) return no("bad");

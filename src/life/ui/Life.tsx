@@ -5,7 +5,8 @@ import { dayAt, type DayKey } from "../rules/days.ts";
 import { latestHabits } from "../rules/habits.ts";
 import { lookVars, skyAt, type LookChoice } from "../rules/look.ts";
 import { morningScore } from "../rules/rate.ts";
-import { BRISTOL, type Place } from "../rules/types.ts";
+import { BRISTOL, type Place, type SubjectId } from "../rules/types.ts";
+import { Academics, Locked, SubjectPage } from "./Academics.tsx";
 import { Habits, Submit } from "./Habits.tsx";
 import { LockScreen, PairScreen } from "./Lock.tsx";
 import { DayPage, Mark, Settings, Setup } from "./Pages.tsx";
@@ -14,7 +15,7 @@ import { Year } from "./Year.tsx";
 
 const TABS = ["YouTube", "Health", "Habits", "Academics", "Oxford"] as const;
 type Tab = (typeof TABS)[number];
-const SOON: Record<Exclude<Tab, "Habits">, string> = { YouTube: "Comes after Academics, Health and Oxford.", Health: "Comes in the first half of January.", Academics: "Comes first in January. Your grades, targets and exams are already in.", Oxford: "Comes in the first half of January." };
+const SOON: Record<Exclude<Tab, "Habits" | "Academics">, string> = { YouTube: "Comes after Health and Oxford.", Health: "Comes in the first half of January.", Oxford: "Comes in the first half of January." };
 
 const kept = <T,>(k: string, otherwise: T): T => { try { return (JSON.parse(localStorage.getItem(k) ?? "null") as T) ?? otherwise; } catch { return otherwise; } };
 const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* only for this visit, then */ } };
@@ -55,7 +56,7 @@ export default function Life() {
   );
 }
 
-type Over = { is: "day"; day: DayKey } | { is: "submit"; day: DayKey } | { is: "settings" } | { is: "habits" } | null;
+type Over = { is: "day"; day: DayKey } | { is: "submit"; day: DayKey } | { is: "subject"; subject: SubjectId } | { is: "settings" } | { is: "habits" } | null;
 
 function Open({ now, tree, unsent, online, look, setLook, sky }: { now: number; tree: ReturnType<typeof getSnap>["tree"]; unsent: number; online: boolean; look: LookChoice; setLook: (l: LookChoice) => void; sky: string }) {
   const today = dayAt(now);
@@ -65,16 +66,19 @@ function Open({ now, tree, unsent, online, look, setLook, sky }: { now: number; 
   const [tab, setTab] = useState<Tab>("Habits");
   const [over, setOver] = useState<Over>(null);
   const close = () => setOver(null);
+  // Lock In is running, or has just finished: that comes before everything.
+  if (tree.settings?.lock) return <Locked tree={tree} />;
   if (step === "mark" && score !== null) return <Mark score={score} onClose={() => { act({ do: "seen", day: today }); setStep("year"); }} />;
   if (over?.is === "day") return <DayPage tree={tree} now={now} day={over.day} onClose={close} />;
   if (step === "year") return <Year tree={tree} today={today} now={now} onClose={() => setStep("in")} onDay={(day) => setOver({ is: "day", day })} />;
   if (over?.is === "submit") return <Submit tree={tree} day={over.day} onClose={close} />;
+  if (over?.is === "subject") return <SubjectPage tree={tree} subject={over.subject} today={today} onClose={close} />;
   if (over?.is === "settings") return <Settings tree={tree} now={now} look={look} setLook={setLook} onHabits={() => setOver({ is: "habits" })} onClose={close} unsent={unsent} online={online} />;
   if (!latestHabits(tree).length || over?.is === "habits") return <Setup tree={tree} first={!latestHabits(tree).length} onDone={close} />;
   return (
     <div className="app">
       <button type="button" className={`orb ${sky}`} aria-label="Settings" onClick={() => setOver({ is: "settings" })}><i /></button>
-      {tab === "Habits" ? <Habits tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} onSubmit={(day) => setOver({ is: "submit", day })} /> : <section className="home soon"><h1>{tab}</h1><p>{SOON[tab]}</p></section>}
+      {tab === "Habits" ? <Habits tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} onSubmit={(day) => setOver({ is: "submit", day })} /> : tab === "Academics" ? <Academics tree={tree} today={today} onSubject={(subject) => setOver({ is: "subject", subject })} /> : <section className="home soon"><h1>{tab}</h1><p>{SOON[tab]}</p></section>}
       <nav>{TABS.map((t) => <button key={t} type="button" className={t === tab ? "on" : ""} aria-current={t === tab ? "page" : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
     </div>
   );
