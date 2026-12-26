@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { dateName, longName, type DayKey } from "../rules/days.ts";
 import { average } from "../rules/face.ts";
 import type { PhotoMeta, Tree } from "../rules/types.ts";
-import { Cross } from "./bits.tsx";
+import { Cross, useTriple } from "./bits.tsx";
 import { GymCard, type GymView } from "./Gym.tsx";
 import { bringOld } from "./old.ts";
-import { act, ask, links, upload } from "./store.ts";
+import { act, ask, forgetLink, links, upload } from "./store.ts";
 
 const SLOTS = [["face", "Face"], ["body", "Body"]] as const;
 type SlotId = (typeof SLOTS)[number][0];
@@ -17,27 +17,36 @@ const daysWith = (tree: Tree, slot: SlotId) => Object.keys(tree.days ?? {}).filt
 
 export function Picture({ id, className, alt }: { id?: string; className?: string; alt: string }) {
   const [got, setGot] = useState<{ id: string; url: string } | null>(null);
-  useEffect(() => { let here = true; if (id) void links([id]).then((l) => { if (here && l[id]) setGot({ id, url: l[id] }); }); return () => { here = false; }; }, [id]);
+  // Just after the phone wakes the signal often isn't there yet, so it keeps trying until the picture is really on the screen.
+  const [go, setGo] = useState(0), t = useRef(0);
+  useEffect(() => {
+    let here = true;
+    const again = () => { if (here) t.current = window.setTimeout(() => setGo((n) => n + 1), Math.min(8000, 500 * 2 ** Math.min(go, 5))); };
+    if (id) links([id]).then((l) => { if (!here) return; if (l[id]) setGot({ id, url: l[id] }); else again(); }, again);
+    return () => { here = false; clearTimeout(t.current); };
+  }, [id, go]);
+  const broke = () => { if (!id) return; forgetLink(id); setGot(null); t.current = window.setTimeout(() => setGo((n) => n + 1), Math.min(8000, 500 * 2 ** Math.min(go, 5))); };
   // eslint-disable-next-line @next/next/no-img-element -- private and short-lived: it must not pass through an image service
-  return id && got?.id === id ? <img src={got.url} alt={alt} className={className} draggable={false} /> : null;
+  return id && got?.id === id ? <img key={`${got.url}${go}`} src={got.url} alt={alt} className={className} draggable={false} onError={broke} /> : null;
 }
 
+/** Comparing two days has no button: three quick taps on the word Health. */
 export function Health({ tree, today, now, go }: { tree: Tree; today: DayKey; now: number; go: (v: GymView) => void }) {
   const [view, setView] = useState<"camera" | "compare" | null>(null);
-  const slept = average(tree, "slept", today), stress = average(tree, "stress", today), steps = average(tree, "steps", today);
+  const three = useTriple(() => setView("compare"));
+  const slept = average(tree, "slept", today), recovery = average(tree, "recovery", today), steps = average(tree, "steps", today);
   if (view === "camera") return <Camera tree={tree} today={today} onClose={() => setView(null)} />;
   if (view === "compare") return <Compare tree={tree} onClose={() => setView(null)} />;
   return (
     <section className="home">
-      <div className="daypick"><h1>Health</h1></div>
+      <div className="daypick"><h1 onClick={three}>Health</h1></div>
       <div className="flow roomy">
         <div className="shots tall">
           {SLOTS.map(([id, name]) => { const p = shot(tree, today, id); return <button key={id} type="button" className="card shot" onClick={() => setView("camera")} aria-label={p ? `${name}, taken today` : `Take today's ${name.toLowerCase()} photo`}>{p ? <Picture id={p.id} alt={`${name} today`} /> : <Outline slot={id} />}<b>{name}</b></button>; })}
         </div>
-        {daysWith(tree, "face").length + daysWith(tree, "body").length > 1 && <button type="button" className="quiet" onClick={() => setView("compare")}>Compare two days</button>}
         <div className="card nums after">
           <div><b>{slept ? <>{Math.floor(Math.round(slept) / 60)}<small>h </small>{Math.round(slept) % 60}<small>m</small></> : "–"}</b><span>Sleep</span></div>
-          <div><b>{stress === undefined ? "–" : stress.toFixed(1)}</b><span>Stress</span></div>
+          <div><b>{recovery === undefined ? "–" : <>{Math.round(recovery)}<small>%</small></>}</b><span>Recovery</span></div>
           <div><b>{steps ? Math.round(steps).toLocaleString("en-GB") : "–"}</b><span>Steps</span></div>
         </div>
         <GymCard tree={tree} now={now} go={go} />
@@ -50,7 +59,7 @@ export function Health({ tree, today, now, go }: { tree: Tree; today: DayKey; no
 const Outline = ({ slot }: { slot: SlotId }) => <svg viewBox="0 0 90 120" className="outline" aria-hidden>{slot === "face" ? <path d="M45 22c-15 0-23 11-23 27 0 19 11 33 23 33s23-14 23-33c0-16-8-27-23-27zM34 79v9c0 6-15 7-24 14v18M56 79v9c0 6 15 7 24 14v18" /> : <path d="M45 8c-5 0-8 4-8 9s3 10 8 10 8-5 8-10-3-9-8-9zM40 27c0 5-15 4-17 11l-5 32M50 27c0 5 15 4 17 11l5 32M31 45l2 25-3 46M59 45l-2 25 3 46M45 74l-3 42M45 74l3 42" />}</svg>;
 
 /** Face, then body, without leaving the camera. The last one shows faintly on top so they line up. */
-function Camera({ tree, today, onClose }: { tree: Tree; today: DayKey; onClose: () => void }) {
+export function Camera({ tree, today, onClose }: { tree: Tree; today: DayKey; onClose: () => void }) {
   const [i, setI] = useState(() => Math.max(0, SLOTS.findIndex(([s]) => !shot(tree, today, s))));
   const [slot, name] = SLOTS[i];
   const [count, setCount] = useState(0);
@@ -115,6 +124,7 @@ function Compare({ tree, onClose }: { tree: Tree; onClose: () => void }) {
   return (
     <div className="cover">
       <header><h1>Compare</h1><button type="button" className="x" aria-label="Close" onClick={onClose}><Cross /></button></header>
+      {days.length < 2 && <p className="big">{days.length ? "One day so far. Take another photo tomorrow." : "No photos here yet."}</p>}
       <div className="chips">{SLOTS.map(([id, n]) => <button key={id} type="button" className={slot === id ? "on" : ""} onClick={() => setSlot(id)}>{n}</button>)}</div>
       <div className="pair">{two.map((d, i) => <label key={i}>{d && <Picture id={shot(tree, d, slot)?.id} alt={`${slot} on ${longName(d)}`} />}<select value={d ?? ""} onChange={(e) => setPick(i ? [pick[0], e.target.value] : [e.target.value, pick[1]])} aria-label={i ? "Second day" : "First day"}>{days.map((x) => <option key={x} value={x}>{dateName(x)} {x.slice(0, 4)}</option>)}</select></label>)}</div>
     </div>

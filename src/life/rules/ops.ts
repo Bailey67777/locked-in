@@ -1,6 +1,7 @@
 import { addDays, dayAt, isDay, isOpen, type DayKey } from "./days.ts";
 import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn } from "./habits.ts";
 import { MAX_MOVES, MAX_SETS, minutes, setsDone } from "./gym.ts";
+import { answered, picksOn, rightIn, setFor, tally } from "./tara.ts";
 import { GRADES, SLOTS, isSubject, type DayKind, type Habit, type Lift, type PhotoMeta, type Place, type Slot, type SubjectId, type Todo, type Tree, type Writes } from "./types.ts";
 
 /**
@@ -22,6 +23,9 @@ export type Op = { id: string; t: number } & (
   | { do: "photo"; day: DayKey; slot: string; photo: PhotoMeta }
   | { do: "drop"; from: "exams" | "grades"; item: string }
   | { do: "now"; item: string; text: string; date?: DayKey }
+  | { do: "goal"; item: string; text: string }
+  | { do: "kill"; item: string; on: boolean }
+  | { do: "tara"; day: DayKey; set: string; n: number; pick: number }
   | { do: "answer"; day: DayKey; q: number; file: string; secs: number }
   | { do: "channel"; item: string; name: string }
   | { do: "approve"; video: string }
@@ -35,6 +39,8 @@ export type Refusal = "closed" | "no-habit" | "empty" | "not-the-first" | "bad";
 export type Outcome = { writes: Writes } | { refused: Refusal };
 
 export const MAX_JOURNAL = 20_000;
+/** As many as fit on the kill list. */
+export const MAX_GOALS = 10;
 /** A phone that has been off the network longer than this can't bring old notes back in. */
 const OLDEST = 30 * 86_400_000;
 
@@ -165,6 +171,25 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
       const text = clean(op.text, 120);
       if (!ID.test(op.item) || (op.date && !isDay(op.date))) return no("bad");
       return { writes: { [`oxford/now/${op.item}`]: text ? { text, ...(op.date ? { date: op.date } : {}), at: tree.oxford?.now?.[op.item]?.at ?? t } : null } };
+    }
+    case "goal": {
+      const text = clean(op.text, 80), was = tree.goals?.[op.item];
+      if (!ID.test(op.item)) return no("bad");
+      if (!text) return was ? { writes: { [`goals/${op.item}`]: null } } : NOTHING;
+      if (!was && Object.keys(tree.goals ?? {}).length >= MAX_GOALS) return no("bad");
+      return { writes: { [`goals/${op.item}`]: { text, at: was?.at ?? t, ...(was?.killed ? { killed: was.killed } : {}) } } };
+    }
+    case "kill":
+      if (!ID.test(op.item) || !tree.goals?.[op.item]) return no("bad");
+      return Boolean(tree.goals[op.item].killed) === op.on ? NOTHING : { writes: { [`goals/${op.item}/killed`]: op.on ? t : null } };
+    case "tara": {
+      if (!isDay(op.day) || op.day !== dayAt(t) || !Number.isInteger(op.n) || !Number.isInteger(op.pick)) return no("bad");
+      const set = setFor(tree, op.day), q = set.qs[op.n], was = picksOn(tree, op.day);
+      if (set.id !== op.set || !q || op.pick < 0 || op.pick >= q.o.length) return no("bad");
+      // The first pick stands: he has seen the answer by then.
+      if (was[op.n] !== "-") return NOTHING;
+      const picks = was.slice(0, op.n) + op.pick + was.slice(op.n + 1);
+      return { writes: { [`oxford/tara/${op.day}`]: { set: set.id, picks, right: rightIn(set.qs, picks), by: tally(set.qs, picks), ...(answered(picks) >= set.qs.length ? { done: t } : {}) } } };
     }
     case "answer":
       if (!isDay(op.day) || op.day > dayAt(t) || !Number.isInteger(op.q) || op.q < 0 || op.q > 9999 || !/^[a-f0-9]{24}$/.test(op.file) || !(op.secs > 0 && op.secs <= 130)) return no("bad");

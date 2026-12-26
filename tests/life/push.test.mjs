@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createECDH } from "node:crypto";
-import { seal } from "../../scripts/lib.mjs";
+import { seal } from "../../src/life/server/push-core.mts";
 
 test("notifications are locked exactly as the standard's own example (RFC 8291)", () => {
   const me = createECDH("prime256v1");

@@ -197,7 +197,10 @@ export function lock() {
   set({ phase: "lock", tree: {}, unsent: 0, lock: { busy: false, wrong: 0 } });
 }
 
-async function renew() {
+let renewing: Promise<void> | null = null;
+/** Gets a new pass from the server. Asked twice at once, it only asks once. */
+const renew = () => (renewing ??= renewNow().finally(() => { renewing = null; }));
+async function renewNow() {
   if (!digits) return;
   const r = await post("open", { pass: digits }).catch(() => null);
   if (!r || r.status >= 500) return set({ online: false });
@@ -289,9 +292,14 @@ const known = new Map<string, { url: string; until: number }>();
 export async function links(ids: string[]): Promise<Record<string, string>> {
   const now = Date.now(), need = ids.filter((i) => (known.get(i)?.until ?? 0) < now);
   if (need.length) {
-    const r = await post("links", { ids: need }).catch(() => null);
+    // Opened from the copy on the phone because the signal was slow: there is no pass yet, so get one first.
+    if (!pass) await renew();
+    const r = pass ? await post("links", { ids: need }).catch(() => null) : null;
+    if (r?.status === 401) pass = null;
     if (r?.ok) for (const [id, url] of Object.entries(((await r.json()) as { links: Record<string, string> }).links)) known.set(id, { url, until: now + 8 * 60_000 });
   }
   return Object.fromEntries(ids.flatMap((i) => (known.get(i) ? [[i, known.get(i)!.url]] : [])));
 }
+/** An address that didn't work: the next time it is asked for, it is a new one. */
+export const forgetLink = (id: string) => void known.delete(id);
 export const today = () => dayAt(Date.now());

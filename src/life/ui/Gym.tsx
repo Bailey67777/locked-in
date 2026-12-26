@@ -19,7 +19,7 @@ export function GymCard({ tree, now, go }: { tree: Tree; now: number; go: (v: Gy
   const live = liveLift(tree, now);
   return (
     <div className="gymcard">
-      <button type="button" className="btn" onClick={() => go(live ? { is: "lift", id: live.id } : { is: "start" })}>{live ? `Carry on: ${live.name}` : "Start lift"}</button>
+      <button type="button" className="btn grey" onClick={() => go(live ? { is: "lift", id: live.id } : { is: "start" })}>{live ? `Carry on: ${live.name}` : "Start lift"}</button>
       <button type="button" className="btn soft" onClick={() => go({ is: "stats" })}>Stats</button>
     </div>
   );

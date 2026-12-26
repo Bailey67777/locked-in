@@ -63,6 +63,20 @@ Never against the real space. `CLAUDE_API_SECRET=test-<random> LIFE_LOCAL=1 npx 
 - Study graph: Claude's guess, with an hour on a school day counting for 2.35 (`SCHOOL_HOUR`).
 - Oxford: just the number of days (tap it for the official dates), projects, and the question. The reading log and proof list are gone.
 
+## His changes on 26 December 2026, night (these win over anything above)
+
+- **The morning only shows before midday** (`isMorning`).
+- **The kill list is his goals for 2027**, not to-dos (`goals`, `ui/Kill.tsx`). It comes after the calendar every time. Five quick taps on one kills it, with the big animation; one tap goes on to Habits. Killed ones stay, ticked, until 2028. He writes them in Settings, Kill list; ticking one there brings it back. Never add one he didn't say.
+- **Five places for videos** (`PLACES`), counting the ones waiting for him: those first, then the furthest along on top.
+- **Body needs the standing photo too.** He asked for face and body to be judged from the photo. Face already was. Body is now half how he holds himself in the photo (`BODY_SIGNS`) and half what he did that day. It never counts muscle, fat, weight or size: he is in Year 12, and a daily number for that is no good to him.
+- WHOOP's **recovery** takes the place of stress. WHOOP isn't connected yet.
+- **Compare two days**: three quick taps on the word Health. No button.
+- Study graph: real hours, school days in a darker green. The 2.35 is gone from the app; the nightly mark still weighs it.
+- Oxford: the days, a line that climbs by one for each answer and each ten questions (`growth`), projects (added and dated in Settings, Projects), a banner to speak and a banner for TARA. One question a day; a new one the day after he answers.
+- **Ten TARA questions a day** (`rules/tara.ts`, `ui/Tara.tsx`). Claude writes the next ten overnight (`get_tara`, `save_tara`) once the last have been started. Three sets are built in (`tara-bank.ts`) for the first days and for nights that go wrong. No clock.
+- **From 9:30pm a red block** sits on top of every tab until the Oxford answer, TARA and both photos are done (`tonight.ts`). Vercel also knocks on `/api/life/nudge` a few times each evening (`vercel.json`), and the first knock after 9:30 sends one notification. Vercel's free plan is only accurate to about an hour, so it can come late. Alerts have to be on: Settings, Alerts.
+- Pictures keep trying until they are on the screen. Before, opening with no signal for a moment left them blank for good.
+
 ## YouTube
 
 - Views come from each channel's public list, which only carries its last 15 videos. They are looked up when he opens the tab, at most once an hour, and kept once a day in `youtube/views`. A day he doesn't open it has no bar; its views land on the next day he does.

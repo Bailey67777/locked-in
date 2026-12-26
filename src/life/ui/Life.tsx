@@ -1,22 +1,24 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { dayAt, type DayKey } from "../rules/days.ts";
+import { dayAt, isLate, isMorning, type DayKey } from "../rules/days.ts";
 import { liveLift } from "../rules/gym.ts";
-import { latestHabits, progressOn } from "../rules/habits.ts";
+import { latestHabits } from "../rules/habits.ts";
 import { lookVars, skyAt, type LookChoice } from "../rules/look.ts";
-import { todosOn } from "../rules/ops.ts";
 import { morningScore } from "../rules/rate.ts";
+import { stillToDo, type Due } from "../rules/tonight.ts";
 import { BRISTOL, type Place, type SubjectId } from "../rules/types.ts";
 import { Academics, SubjectPage } from "./Academics.tsx";
 import { Habits, Submit } from "./Habits.tsx";
 import { Gym, type GymView } from "./Gym.tsx";
-import { FromPhone, Health } from "./Health.tsx";
+import { Camera, FromPhone, Health } from "./Health.tsx";
 import { LockScreen, PairScreen } from "./Lock.tsx";
-import { Oxford } from "./Oxford.tsx";
-import { KillList, Morning } from "./Morning.tsx";
+import { KillList } from "./Kill.tsx";
+import { Oxford, Speak } from "./Oxford.tsx";
+import { Morning } from "./Morning.tsx";
 import { DayPage, Settings, Setup } from "./Pages.tsx";
 import { act, begin, getSnap, serverSnap, subscribe } from "./store.ts";
+import { Tara } from "./Tara.tsx";
 import { YouTube } from "./YouTube.tsx";
 import { Year } from "./Year.tsx";
 
@@ -61,39 +63,43 @@ export default function Life() {
   );
 }
 
-type Over = { is: "day"; day: DayKey } | { is: "submit"; day: DayKey } | { is: "subject"; subject: SubjectId } | { is: "settings" } | { is: "phone" } | { is: "habits" } | null;
+type Over = { is: "day"; day: DayKey } | { is: "submit"; day: DayKey } | { is: "subject"; subject: SubjectId } | { is: "settings"; page?: "goals" } | { is: Due } | { is: "phone" } | { is: "habits" } | null;
 
 function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree: ReturnType<typeof getSnap>["tree"]; unsent: number; online: boolean; look: LookChoice; setLook: (l: LookChoice) => void }) {
   const today = dayAt(now);
-  // Each time it opens: the morning (once a day), then the year, then the kill list, then the tabs.
+  // Each time it opens: the morning (once a day, before midday), then the year, then the kill list, then the tabs.
   const [score] = useState(() => ((tree.settings?.morningSeen ?? "") >= today ? null : morningScore(tree, today, now)));
   // In the middle of a lift he goes straight back to it.
   const [gym, setGym] = useState<GymView>(() => { const l = liveLift(tree, now); return l ? { is: "lift", id: l.id } : null; });
-  const [step, setStep] = useState<"morning" | "year" | "list" | "in">(gym ? "in" : (tree.settings?.morningSeen ?? "") >= today || !latestHabits(tree).length ? "year" : "morning");
+  const [step, setStep] = useState<"morning" | "year" | "list" | "in">(gym ? "in" : isMorning(now) && (tree.settings?.morningSeen ?? "") < today && latestHabits(tree).length ? "morning" : "year");
   const tab = useRef(TABS.indexOf("Habits"));
   const [over, setOver] = useState<Over>(null);
   const close = () => setOver(null);
-  // Settings are hidden: three quick taps on the word Oxford.
-  const taps = useRef<number[]>([]);
-  const three = (at: number) => { taps.current = [...taps.current.filter((x) => at - x < 900), at]; if (taps.current.length >= 3) { taps.current = []; setOver({ is: "settings" }); } };
+  const left = isLate(now) ? stillToDo(tree, today) : [];
   if (gym) return <Gym tree={tree} today={today} now={now} view={gym} go={setGym} />;
   if (step === "morning") return <Morning tree={tree} today={today} score={score} onClose={() => { act({ do: "seen", day: today }); setStep("year"); }} />;
   if (over?.is === "day") return <DayPage tree={tree} now={now} day={over.day} onClose={close} />;
-  if (step === "year") return <Year tree={tree} today={today} now={now} onClose={() => setStep(todosOn(tree, today).some((t) => !t.done) ? "list" : "in")} onDay={(day) => setOver({ is: "day", day })} />;
-  if (step === "list") return <KillList tree={tree} today={today} done={progressOn(tree, today, now).done} onClose={() => setStep("in")} />;
+  if (step === "year") return <Year tree={tree} today={today} now={now} onClose={() => setStep("list")} onDay={(day) => setOver({ is: "day", day })} />;
+  if (step === "list") return <KillList tree={tree} today={today} onClose={() => setStep("in")} onWrite={() => { setStep("in"); setOver({ is: "settings", page: "goals" }); }} />;
+  if (over?.is === "speak") return <Speak tree={tree} today={today} onClose={close} />;
+  if (over?.is === "tara") return <Tara tree={tree} today={today} onClose={close} />;
+  if (over?.is === "photos") return <Camera tree={tree} today={today} onClose={close} />;
   if (over?.is === "submit") return <Submit tree={tree} day={over.day} onClose={close} />;
   if (over?.is === "subject") return <SubjectPage tree={tree} subject={over.subject} today={today} onClose={close} />;
   if (over?.is === "phone") return <FromPhone onClose={() => setOver({ is: "settings" })} />;
-  if (over?.is === "settings") return <Settings tree={tree} now={now} look={look} setLook={setLook} onHabits={() => setOver({ is: "habits" })} onPhone={() => setOver({ is: "phone" })} onClose={close} unsent={unsent} online={online} />;
+  if (over?.is === "settings") return <Settings start={over.page} tree={tree} now={now} look={look} setLook={setLook} onHabits={() => setOver({ is: "habits" })} onPhone={() => setOver({ is: "phone" })} onClose={close} unsent={unsent} online={online} />;
   if (!latestHabits(tree).length || over?.is === "habits") return <Setup tree={tree} first={!latestHabits(tree).length} onDone={close} />;
   return (
+    <div className="deck">
+    {left.length > 0 && <section className="due" role="alert"><h2>Not done yet</h2><div>{left.map((d) => <button key={d.is} type="button" onClick={() => setOver({ is: d.is })}>{d.name}</button>)}</div></section>}
     <Tabs first={() => tab.current} onTab={(i) => { tab.current = i; }}>
       <YouTube tree={tree} today={today} />
       <Health tree={tree} today={today} now={now} go={setGym} />
       <Habits tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} onSubmit={(day) => setOver({ is: "submit", day })} />
       <Academics tree={tree} today={today} onSubject={(subject) => setOver({ is: "subject", subject })} />
-      <Oxford tree={tree} today={today} onTitle={three} />
+      <Oxford tree={tree} today={today} onSettings={() => setOver({ is: "settings" })} onSpeak={() => setOver({ is: "speak" })} onTara={() => setOver({ is: "tara" })} />
     </Tabs>
+    </div>
   );
 }
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { DayKey } from "../rules/days.ts";
-import { AT_ONCE, channels, dailyViews, totalViews, videos } from "../rules/youtube.ts";
+import { channels, dailyViews, inPlace, totalViews, videos } from "../rules/youtube.ts";
 import type { Tree } from "../rules/types.ts";
 import { Bars } from "./Bars.tsx";
 import { Cross } from "./bits.tsx";
@@ -13,18 +13,17 @@ const HOUR = 3600_000;
 let looked = 0;
 
 export function YouTube({ tree, today }: { tree: Tree; today: DayKey }) {
-  const list = channels(tree), all = videos(tree), waiting = all.filter((v) => v.state === "review" || v.state === "approved"), making = all.filter((v) => v.state === "making").slice(0, AT_ONCE);
+  const list = channels(tree), places = inPlace(tree);
   const linked = list.some((c) => c.yt);
   useEffect(() => { if (linked && Date.now() - looked > HOUR) { looked = Date.now(); void lookUp(); } }, [linked]);
-  const [open, setOpen] = useState<string | null>(null), shown = waiting.find((v) => v.id === open);
+  const [open, setOpen] = useState<string | null>(null), shown = videos(tree).find((v) => v.id === open && (v.state === "review" || v.state === "approved"));
   if (shown) return <div className="cover"><header><h1>{shown.state === "review" ? "Review" : "Approved"}</h1><button type="button" className="x" aria-label="Close" onClick={() => setOpen(null)}><Cross /></button></header><div className="scroll"><VideoCard v={shown} /></div></div>;
   return (
     <section className="home">
       <div className="daypick"><h1>YouTube</h1></div>
       <div className="flow roomy">
         <Bars days={dailyViews(tree, today)} colours={list.map((c) => c.colour)} names={list.map((c) => c.name)} total={totalViews(tree).toLocaleString("en-GB")} unit="views" label="New views on each of the last 28 days" />
-        {waiting.length > 0 && <div className="card after">{waiting.slice(0, 2).map((v) => <button key={v.id} type="button" className="vid" onClick={() => setOpen(v.id)}><Thumb v={v} /><span><b>{v.title}</b><em>{v.state === "review" ? "Review it" : "Ready to upload"}</em></span></button>)}</div>}
-        {making.length > 0 && <div className="card after">{making.map((v) => <div key={v.id} className="vid"><Thumb v={v} /><span><b>{v.title}</b><i><i style={{ width: `${v.pct ?? 0}%` }} /></i><small>{v.pct ?? 0}%, {(v.doing ?? "making it").replace(/^./, (c) => c.toLowerCase())}</small></span></div>)}</div>}
+        {places.length > 0 && <div className="card after">{places.map((v) => v.state !== "making" ? <button key={v.id} type="button" className="vid" onClick={() => setOpen(v.id)}><Thumb v={v} /><span><b>{v.title}</b><em>{v.state === "review" ? "Review it" : "Ready to upload"}</em></span></button> : <div key={v.id} className="vid"><Thumb v={v} /><span><b>{v.title}</b><i><i style={{ width: `${v.pct ?? 0}%` }} /></i><small>{v.pct ?? 0}%, {(v.doing ?? "making it").replace(/^./, (c) => c.toLowerCase())}</small></span></div>)}</div>}
       </div>
     </section>
   );
@@ -43,14 +42,13 @@ function Thumb({ v }: { v: { id: string; title: string; thumb?: string } }) {
   );
 }
 
-/** In Settings: his channels, and whether his phone tells him about a video. */
+/** In Settings: his channels. */
 export function Channels({ tree }: { tree: Tree }) {
   const [adding, setAdding] = useState(false);
   return (
     <div className="card">
       {channels(tree).map((c) => <ChannelRow key={c.id} c={c} />)}
       {adding ? <form className="line one" onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get("name"); if (typeof v === "string" && v.trim()) act({ do: "channel", item: uid(), name: v }); setAdding(false); }}><input name="name" autoFocus placeholder="Channel name" maxLength={60} aria-label="Channel name" /></form> : <button type="button" className="line add" onClick={() => setAdding(true)}><span>Add a channel</span></button>}
-      <Notify />
     </div>
   );
 }
@@ -100,11 +98,11 @@ function VideoCard({ v }: { v: ReturnType<typeof videos>[number] }) {
   );
 }
 
-/** Asks the phone once. After that it tells him when a video is waiting. */
-function Notify() {
+/** Asks the phone once. After that it tells him when a video is waiting, and at half past nine what he hasn't done. */
+export function Notify() {
   const [state, setState] = useState(() => ("Notification" in window && "PushManager" in window ? Notification.permission : "missing"));
   const [note, setNote] = useState("");
-  if (state === "granted" && !note) return null;
+  if (state === "granted" && !note) return <div className="line still"><span>Alerts</span><em>On</em></div>;
   const go = async () => {
     const said = await Notification.requestPermission();
     setState(said);
@@ -112,7 +110,7 @@ function Notify() {
     setNote("Setting it up");
     const k = await ask<{ key: string }>({ want: "push-key" }), reg = await navigator.serviceWorker.ready;
     const sub = k && (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k.key }).catch(() => null));
-    setNote(sub && (await ask({ want: "push", sub: sub.toJSON() })) ? "Done. I'll tell you when a video is waiting." : "That didn't work. Try again with signal.");
+    setNote(sub && (await ask({ want: "push", sub: sub.toJSON() })) ? "Alerts are on" : "That didn't work. Try again with signal.");
   };
-  return state === "missing" ? <div className="line"><span>Add this to your Home Screen for notifications</span></div> : <button type="button" className="line add" onClick={go}><span>{note || "Tell me when a video's waiting"}</span></button>;
+  return state === "missing" ? <div className="line"><span>Add this to your Home Screen for notifications</span></div> : <button type="button" className="line add" onClick={go}><span>{note || "Turn on alerts"}</span></button>;
 }

@@ -1,17 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addDays, closesAt, dayAt, isOpen, londonMs } from "../../src/life/rules/days.ts";
+import { addDays, closesAt, dayAt, isLate, isMorning, isOpen, londonMs } from "../../src/life/rules/days.ts";
 import { canChangeHabits, kindOf, nextChange, progressOn, stepOf } from "../../src/life/rules/habits.ts";
 import { applyWrites, todosOn, writesFor, type Op } from "../../src/life/rules/ops.ts";
 import { lookVars, skyAt } from "../../src/life/rules/look.ts";
 import { sunTimes } from "../../src/life/rules/sun.ts";
-import { morningScore, studyCounted } from "../../src/life/rules/rate.ts";
+import { morningScore, studied } from "../../src/life/rules/rate.ts";
 import { iconFor } from "../../src/life/rules/icons.ts";
 import { readHealth } from "../../src/life/rules/apple.ts";
 import { weeklyPattern } from "../../src/life/rules/pattern.ts";
-import { DATES, questionNow, questionOf } from "../../src/life/rules/oxford.ts";
-import { AT_ONCE, videos } from "../../src/life/rules/youtube.ts";
-import { bodyMark, faceMark, postureMark, threeFor } from "../../src/life/rules/face.ts";
+import { DATES, growth, questionNow, questionOf } from "../../src/life/rules/oxford.ts";
+import { inPlace } from "../../src/life/rules/youtube.ts";
+import { careMark, faceMark, holdMark, postureMark, threeFor } from "../../src/life/rules/face.ts";
+import { BANK } from "../../src/life/rules/tara-bank.ts";
+import { KINDS, THINKING, picksOn, setFor, setIsFresh, weakSpots } from "../../src/life/rules/tara.ts";
+import { stillToDo } from "../../src/life/rules/tonight.ts";
 import { doneLifts, lastSets, liveLift, newBests, volume } from "../../src/life/rules/gym.ts";
 import type { Tree } from "../../src/life/rules/types.ts";
 
@@ -101,9 +104,12 @@ test("habits change only on the 1st, except before the year starts and the first
 test("Oxford: only dates that are out are counted, and every one has its page", () => {
   for (const d of DATES) { assert.match(d.link, /^https:\/\/([\w-]+\.)*(ox\.ac\.uk|ucas\.com|esat-tmua\.ac\.uk)\//); assert.ok(d.date ? !d.last : d.last); }
   const said = (q: number, at: number, marked: boolean) => ({ id: "a".repeat(24), secs: 60, at, q, ...(marked ? { review: { score: 6, said: "x", good: "x", better: "x", at } } : {}) });
-  assert.equal(questionNow(base), 0);
-  assert.equal(questionNow({ ...base, oxford: { answers: { "2027-01-04": said(3, 1, false) } } }), 3, "the same one until it is marked");
-  assert.equal(questionNow({ ...base, oxford: { answers: { "2027-01-04": said(3, 1, true) } } }), 4, "then the next");
+  const with_ = (a: ReturnType<typeof said>) => ({ ...base, oxford: { answers: { "2027-01-04": a } } });
+  assert.equal(questionNow(base, D), 0);
+  assert.equal(questionNow(with_(said(3, 1, false)), "2027-01-04"), 3, "the same one all day");
+  assert.equal(questionNow(with_(said(3, 1, false)), D), 4, "a new one the next day, marked or not");
+  assert.equal(questionNow(with_({ ...said(3, 1, false), secs: 4 }), D), 3, "a slip of the thumb doesn't use one up");
+  assert.deepEqual(growth({ ...base, oxford: { answers: { "2027-01-03": said(1, 1, true) }, tara: { "2027-01-03": { set: "b0", picks: "0123401234", right: 4, done: 1 }, [D]: { set: "b1", picks: "0123401234", right: 4, done: 1 } } } }, D).map((x) => x.n), [0, 2, 2, 3]);
   assert.notEqual(questionOf(3), questionOf(4));
   assert.equal(run(base, noon, { do: "now", item: "p1", text: "x", date: "soon" }), "bad");
   assert.equal(must(run(base, noon, { do: "now", item: "p1", text: "A talk" })).oxford!.now!.p1.text, "A talk");
@@ -119,10 +125,12 @@ test("YouTube: only he approves, only what is waiting, and only approved videos 
   assert.equal(run(v("review"), noon, { do: "approve", video: "nope" }), "bad");
 });
 
-test("only three videos are worked on at once, the furthest along first", () => {
+test("five places for videos: what needs him first, then the furthest along", () => {
   const v = (pct: number, at: number) => ({ channel: "c1", title: `T${at}`, at, pct, state: "making" as const });
-  const t = { ...base, youtube: { videos: { a: v(20, 1), b: v(40, 2), c: v(20, 3), d: v(20, 4), e: v(25, 5) } } };
-  assert.deepEqual(videos(t).slice(0, AT_ONCE).map((x) => x.id), ["b", "e", "a"]);
+  const t = { ...base, youtube: { videos: { a: v(20, 1), b: v(40, 2), c: v(20, 3), d: v(20, 4), e: v(25, 5), f: { ...v(100, 6), state: "review" as const }, g: { ...v(100, 0), state: "posted" as const } } } };
+  assert.deepEqual(inPlace(t).map((x) => x.id), ["f", "b", "e", "a", "c"]);
+  t.youtube.videos.d.pct = 60;
+  assert.deepEqual(inPlace(t).map((x) => x.id), ["f", "d", "b", "e", "a"], "one that overtakes goes above");
 });
 
 test("face, body and posture: worked out from signs and from the day, never from looks", () => {
@@ -132,9 +140,12 @@ test("face, body and posture: worked out from signs and from the day, never from
   assert.equal(postureMark({ head_tilt: 1, shoulders_uneven: 1, shoulders_rounded: 2, leaning: 0 }), 7);
   const own = [{ id: "a", name: "No Gooning" }, { id: "b", name: "Gym Schedule" }, { id: "c", name: "15 Minutes Mobility" }, { id: "d", name: "1 Gallon Water" }, { id: "e", name: "1 Goy Max" }];
   const t = (ticks: Record<string, number>, body = {}) => ({ ...base, habits: { "2027-01-01": { from: "2027-01-01", at: 1, list: own } }, days: { [D]: { ticks, body } } });
-  assert.deepEqual([bodyMark(t({ b: 1, c: 1, d: 1, e: 1 }), D), bodyMark(t({ a: 1 }), D), bodyMark(t({}), D)], [10, 1, undefined]);
-  assert.ok(bodyMark(t({ b: 1, c: 1, d: 1, e: 1 }, { slept: 300 }), D)! < 9);
+  assert.deepEqual([careMark(t({ b: 1, c: 1, d: 1, e: 1 }), D), careMark(t({ a: 1 }), D), careMark(t({}), D)], [10, 1, undefined]);
+  assert.ok(careMark(t({ b: 1, c: 1, d: 1, e: 1 }, { slept: 300 }), D)! < 9);
   assert.equal(threeFor({ ...t({ b: 1 }), faces: { [D]: { face: 7, at: 1 } } }, addDays(D, 1)).face, 7);
+  assert.equal(holdMark({ slumped: 1, shoulders_raised: 0, stiff: 1, worn_out: 0 }), 8.5);
+  const morning = (body?: number) => threeFor({ ...t({ b: 1, c: 1, d: 1, e: 1 }), faces: { [D]: { ...(body ? { body } : {}), at: 1 } } }, addDays(D, 1)).body;
+  assert.deepEqual([morning(8), morning()], [9, undefined], "half from the photo, and nothing without one");
 });
 
 test("to-dos count towards the day as much as habits", () => {
@@ -158,9 +169,9 @@ test("lifting: starts from last time, keeps only sets he did, and knows a new be
   assert.equal(run(base, noon, { do: "lift", item: "x", lift: { name: "Push", day: D, from: noon - 1000, moves: [{ name: "a", sets: [[-1, 5, 1]] }] } }), "bad");
 });
 
-test("an hour of study on a school day counts for 2.35", () => {
+test("the study graph knows a school day from a day off, and shows the real hours", () => {
   const t = { ...base, ratings: { "2027-01-05": { at: 1, study: 2, school: true }, "2027-01-06": { at: 1, study: 2, school: false } } };
-  assert.deepEqual([studyCounted(t, "2027-01-05"), studyCounted(t, "2027-01-06")], [4.7, 2]);
+  assert.deepEqual([studied(t, "2027-01-05"), studied(t, "2027-01-06")], [{ hours: 2, school: true }, { hours: 2, school: false }]);
 });
 
 test("sleep from the iPhone: stages don't count twice, lying awake doesn't count", () => {
@@ -219,4 +230,57 @@ test("writing can be read at every minute of the day, all year", () => {
 
 test("icons come from the words", () => {
   assert.deepEqual(["No gooning", "3.5 l water", "Tech off 9:30", "Read 30 min", "No phone til 9"].map((name) => iconFor({ name })), ["no", "water", "off", "book", "phone"]);
+});
+
+test("the kill list: ten goals, killed and brought back", () => {
+  let t = must(run(base, noon, { do: "goal", item: "g1", text: " Get  into Oxford " }));
+  assert.equal(t.goals!.g1.text, "Get into Oxford");
+  t = must(run(t, noon, { do: "kill", item: "g1", on: true }));
+  t = must(run(t, noon + 1, { do: "goal", item: "g1", text: "Get in" }));
+  assert.deepEqual([t.goals!.g1.text, t.goals!.g1.killed], ["Get in", noon], "changing the words doesn't bring it back");
+  assert.equal(must(run(t, noon, { do: "kill", item: "g1", on: false })).goals!.g1.killed, undefined);
+  for (let i = 2; i <= 10; i++) t = must(run(t, noon, { do: "goal", item: `g${i}`, text: "x" }));
+  assert.equal(run(t, noon, { do: "goal", item: "g11", text: "x" }), "bad");
+  assert.equal(run(t, noon, { do: "kill", item: "nope", on: true }), "bad");
+});
+
+test("TARA: every question in the app is whole, half and half, and the right answers move around", () => {
+  for (const [i, qs] of BANK.entries()) {
+    assert.equal(qs.length, 10);
+    assert.equal(qs.filter((q) => THINKING.includes(q.k)).length, 5);
+    assert.ok(new Set(qs.map((q) => q.a)).size >= 4, `set ${i}`);
+    for (const q of qs) { assert.ok(q.k in KINDS && q.o.length === 5 && new Set(q.o).size === 5 && q.o[q.a] && q.w, q.q); assert.ok(q.p.split(" ").length <= 75, `${q.p.split(" ").length} words: ${q.p}`); }
+  }
+});
+
+test("TARA: ten a day, the first pick stands, and a set is never used on two days", () => {
+  const set = setFor(base, D);
+  assert.equal(set.id, "b0");
+  let t: Tree = base;
+  set.qs.forEach((q, i) => { t = must(run(t, noon, { do: "tara", day: D, set: "b0", n: i, pick: i < 7 ? q.a : (q.a + 1) % 5 })); });
+  assert.deepEqual([t.oxford!.tara![D].right, t.oxford!.tara![D].done], [7, noon]);
+  assert.equal(must(run(t, noon, { do: "tara", day: D, set: "b0", n: 9, pick: set.qs[9].a })).oxford!.tara![D].right, 7);
+  assert.equal(run(t, noon, { do: "tara", day: addDays(D, 1), set: "b0", n: 0, pick: 0 }), "bad");
+  assert.equal(setFor(t, D).id, "b0");
+  assert.equal(setFor(t, addDays(D, 1)).id, "b1");
+  assert.ok(weakSpots(t).every((w) => w.right <= w.of) && weakSpots(t)[0].right < weakSpots(t)[0].of);
+  t = { ...t, oxford: { ...t.oxford, set: { id: "claude1", qs: BANK[2] } } };
+  assert.equal(setFor(t, D).id, "b0", "today's stay put when new ones arrive");
+  assert.equal(setFor(t, addDays(D, 1)).id, "claude1");
+  assert.equal(setIsFresh(t, addDays(D, 1)), true);
+  t = must(run(t, noon + 864e5, { do: "tara", day: addDays(D, 1), set: "claude1", n: 0, pick: 0 }));
+  assert.equal(picksOn(t, addDays(D, 1)), "0---------");
+  assert.equal(setIsFresh(t, addDays(D, 2)), false, "started and left is used");
+  assert.equal(setFor(t, addDays(D, 2)).id, "b1");
+});
+
+test("the morning is before midday, and half past nine brings what is left", () => {
+  const at = (h: string, d = D) => londonMs(d, h);
+  assert.deepEqual([at("03:59"), at("04:00"), at("11:59"), at("12:00"), at("21:00")].map(isMorning), [false, true, true, false, false]);
+  assert.deepEqual([at("21:29"), at("21:30"), at("23:59"), at("03:59"), at("04:00"), at("21:30", "2027-07-01")].map(isLate), [false, true, true, true, false, true]);
+  assert.deepEqual(stillToDo(base, D).map((x) => x.is), ["speak", "tara", "photos"]);
+  const photo = { id: "a".repeat(24), w: 3, h: 4, at: 1 };
+  const t: Tree = { ...base, days: { [D]: { photos: { face: photo, body: photo } } }, oxford: { answers: { [D]: { id: "a".repeat(24), secs: 90, at: 1 } }, tara: { [D]: { set: "b0", picks: "0123401234", right: 3, done: 1 } } } };
+  assert.deepEqual(stillToDo(t, D), []);
+  assert.deepEqual(stillToDo({ ...t, days: { [D]: { photos: { face: photo } } } }, D).map((x) => x.is), ["photos"]);
 });

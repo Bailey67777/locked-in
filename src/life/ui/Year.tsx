@@ -35,7 +35,8 @@ export function Year({ tree, today, now, onClose, onDay }: { tree: Tree; today: 
         if (y >= first && y <= last) setYear(y);
       }}
       // Closed on the click, not when the finger lifts: otherwise the same tap would press whatever is underneath.
-      onClick={() => { const a = at.current; at.current = null; if (!a?.held) onClose(); }}
+      // And only for a tap that began here: the end of the passcode's last tap can land on the calendar.
+      onClick={(e) => { const a = at.current; at.current = null; if (a ? !a.held : e.detail === 0) onClose(); }}
     >
       <div className="cells" role="grid">
         {[..."JFMAMJJASOND"].map((m, i) => (

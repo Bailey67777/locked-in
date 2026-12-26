@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { addDays, dateName, daysBetween, isDay, type DayKey } from "../rules/days.ts";
-import { SCHOOL_HOUR, studyCounted } from "../rules/rate.ts";
+import { studied } from "../rules/rate.ts";
 import { GRADES, SUBJECTS, subjectName, type Grade, type SubjectId, type Tree } from "../rules/types.ts";
 import { COLOURS } from "../rules/youtube.ts";
 import { Bars } from "./Bars.tsx";
@@ -22,8 +22,8 @@ export const testsAhead = (tree: Tree, today: DayKey) => Object.entries(tree.exa
 
 export function Academics({ tree, today, onSubject }: { tree: Tree; today: DayKey; onSubject: (s: SubjectId) => void }) {
   const tests = testsAhead(tree, today).slice(0, 3);
-  const studied = Array.from({ length: 14 }, (_, i) => addDays(today, i - 14)).map((day) => ({ day, by: [Math.round(studyCounted(tree, day) * 10) / 10] }));
-  const week = studied.slice(-7).reduce((n, d) => n + d.by[0], 0);
+  const hours = Array.from({ length: 14 }, (_, i) => addDays(today, i - 14)).map((day) => { const s = studied(tree, day); return { day, by: s.school ? [s.hours, 0] : [0, s.hours] }; });
+  const week = hours.slice(-7).reduce((n, d) => n + d.by[0] + d.by[1], 0);
   return (
     <section className="home">
       <div className="daypick"><h1>Academics</h1></div>
@@ -36,7 +36,7 @@ export function Academics({ tree, today, onSubject }: { tree: Tree; today: DayKe
           })}
         </div>
         <MarksGraph tree={tree} today={today} />
-        <Bars days={studied} colours={[COLOURS[0]]} total={week.toLocaleString("en-GB", { maximumFractionDigits: 1 })} unit="study hours this week" foot={`school days ×${SCHOOL_HOUR}`} label="Claude's guess at hours studied on each of the last 14 days, school days counted for more" />
+        <Bars days={hours} colours={["var(--deep)", "var(--pale)"]} names={["School day", "Day off"]} plain total={week.toLocaleString("en-GB", { maximumFractionDigits: 1 })} unit="study hours this week" label="Claude's guess at hours studied on each of the last 14 days, school days in a darker green" />
       </div>
     </section>
   );

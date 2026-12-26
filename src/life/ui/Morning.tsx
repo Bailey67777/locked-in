@@ -3,12 +3,9 @@
 import { useEffect, useState } from "react";
 import { dateName, daysBetween, type DayKey } from "../rules/days.ts";
 import { threeFor } from "../rules/face.ts";
-import { todosOn } from "../rules/ops.ts";
 import type { Tree } from "../rules/types.ts";
 import { testsAhead } from "./Academics.tsx";
-import { Tick } from "./bits.tsx";
-import { chime } from "./sound.ts";
-import { act, weather, type Weather } from "./store.ts";
+import { weather, type Weather } from "./store.ts";
 
 const away = (n: number) => (n === 0 ? "today" : n === 1 ? "tomorrow" : `${n} days`);
 const SKY: [number, string, string][] = [
@@ -22,7 +19,7 @@ const SKY: [number, string, string][] = [
   [99, "Thunder", '<path d="M13.500 2.500L5 13.500h6l-1 8 9-11.500h-6z"/>'],
 ];
 
-/** Once a day: how yesterday went, and what he needs for today. Tap to go on. */
+/** Once a day, before midday: how yesterday went, and what he needs for today. Tap to go on. */
 export function Morning({ tree, today, score, onClose }: { tree: Tree; today: DayKey; score: number | null; onClose: () => void }) {
   const [w, setW] = useState<Weather | null>(null);
   useEffect(() => { let here = true; void weather().then((x) => { if (here) setW(x); }); return () => { here = false; }; }, []);
@@ -40,19 +37,5 @@ export function Morning({ tree, today, score, onClose }: { tree: Tree; today: Da
         {next.map((n) => <span key={n.what + n.date} className="line"><span>{n.what}</span><em>{away(daysBetween(today, n.date))}</em></span>)}
       </span>
     </button>
-  );
-}
-
-/** Every time he opens it, after the calendar: today's to-dos and nothing else. */
-export function KillList({ tree, today, done, onClose }: { tree: Tree; today: DayKey; done: number; onClose: () => void }) {
-  const todos = todosOn(tree, today);
-  return (
-    <main className="page kill">
-      <header><h1>Kill list</h1></header>
-      <div className="fit" style={{ "--n": 6 } as React.CSSProperties}>
-        <div className="card" style={{ flexGrow: 1 }}>{todos.map((t) => <label key={t.slot} className={`line${t.done ? " done" : ""}`}><input type="checkbox" checked={Boolean(t.done)} onChange={(e) => { act({ do: "todo-tick", day: today, slot: t.slot, on: e.target.checked }); if (e.target.checked) chime(done + 1); }} {...{ switch: "" }} /><span>{t.text}</span><i className="k">{t.done && <Tick />}</i></label>)}</div>
-      </div>
-      <button type="button" className="btn" onClick={onClose}>Go</button>
-    </main>
   );
 }

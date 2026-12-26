@@ -26,12 +26,8 @@ export function roughScore(tree: Tree, day: DayKey, at: number): number | null {
   return Math.round(10 * f ** 1.6 * 100) / 100;
 }
 
-/** He finds an hour on a school day as much work as this many on a day off, so that is what it counts for. */
-export const SCHOOL_HOUR = 2.35;
-export function studyCounted(tree: Tree, day: DayKey): number {
-  const r = tree.ratings?.[day];
-  return (r?.study ?? 0) * ((r?.school ?? kindOf(tree, day) === "school") ? SCHOOL_HOUR : 1);
-}
+/** Claude's guess at the hours he studied, and whether he had school that day: the graph gives the two different shades. */
+export const studied = (tree: Tree, day: DayKey) => { const r = tree.ratings?.[day]; return { hours: r?.study ?? 0, school: r?.school ?? kindOf(tree, day) === "school" }; };
 
 /** The number for the morning, or null when there isn't one to show. */
 export function morningScore(tree: Tree, today: DayKey, at: number): number | null {

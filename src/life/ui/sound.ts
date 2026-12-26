@@ -30,3 +30,23 @@ export function chime(n: number, all = false) {
     if (all) [0, 2, 4, 5, 7, 9].forEach((k, i) => note(freq(k + 5), 0.16 + i * 0.09, 0.13, 1.4));
   } catch { /* no sound here */ }
 }
+/** A hit on the kill list, lower each time. The last one is the heavy one. */
+export function thud(n: number, last = false) {
+  if (isQuiet()) return;
+  try {
+    ctx ??= new AudioContext();
+    void ctx.resume();
+    const t = ctx.currentTime, o = ctx.createOscillator(), a = ctx.createGain(), long = last ? 1.1 : 0.2;
+    o.type = last ? "sawtooth" : "sine";
+    o.frequency.setValueAtTime(last ? 130 : 190 - n * 18, t);
+    o.frequency.exponentialRampToValueAtTime(last ? 28 : 55, t + long * 0.8);
+    a.gain.setValueAtTime(last ? 0.5 : 0.4, t);
+    a.gain.exponentialRampToValueAtTime(0.0001, t + long);
+    const soft = ctx.createBiquadFilter();
+    soft.type = "lowpass";
+    soft.frequency.value = last ? 420 : 900;
+    o.connect(soft).connect(a).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + long + 0.05);
+  } catch { /* no sound here */ }
+}

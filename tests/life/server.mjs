@@ -117,5 +117,18 @@ assert.ok((await tool("get_answer")).bad);
 assert.ok((await tool("mark_answer", { date: "2026-01-05", score: 5, said: "x", good: "x", better: "x" })).bad);
 assert.match((await tool("mark_answer", { date: "2026-12-21", score: 5, said: "x", good: "x", better: "x" })).text, /5 out of 10/);
 assert.match((await tool("get_answer")).text, /No answer/);
+// Ten questions: kept only when they are whole, and only when he needs them
+await db("PATCH", space("life"), { "oxford/set": null, "oxford/tara": null, "oxford/asked": null });
+const { BANK } = await import("../../src/life/rules/tara-bank.ts");
+const ten = BANK[2].map((q, i) => ({ kind: q.k, passage: q.p, question: q.q, options: q.o, answer: q.a, why: q.w, about: `thing ${i}` }));
+assert.match((await tool("get_tara")).text, /Ten new questions are needed/);
+for (const bad of [ten.slice(1), ten.map((q) => ({ ...q, kind: "select" })), ten.map((q) => ({ ...q, answer: 1 })), [{ ...ten[0], options: ["a", "a", "b", "c", "d"] }, ...ten.slice(1)], [{ ...ten[0], answer: 5 }, ...ten.slice(1)], [{ ...ten[0], kind: "constructor" }, ...ten.slice(1)]]) assert.ok((await tool("save_tara", { questions: bad })).bad);
+assert.match((await tool("save_tara", { questions: ten })).text, /Saved ten/);
+assert.match((await tool("save_tara", { questions: ten })).text, /weren't kept/);
+assert.match((await tool("get_tara")).text, /no new ones are needed[\s\S]*thing 9/);
+ok("TARA: ten whole questions are kept, broken ones are sent back, and ones he hasn't started are never replaced");
+const knock = await fetch(`${base}/api/life/nudge`);
+assert.deepEqual([knock.status, await knock.json()], [200, { ok: true }]);
+ok("the half past nine reminder answers a stranger with nothing at all");
 ok("the Claude connector: all six names work, it can't add to-dos, of the photos it sees yesterday's two and no older ones, and tiny marks for empty days are refused");
 console.log("all good");

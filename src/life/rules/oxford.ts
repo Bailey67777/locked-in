@@ -1,4 +1,4 @@
-import type { DayKey } from "./days.ts";
+import { addDays, type DayKey } from "./days.ts";
 import type { Tree } from "./types.ts";
 
 /**
@@ -81,8 +81,25 @@ type Said = NonNullable<NonNullable<Tree["oxford"]>["answers"]>[DayKey] & { day:
 const which = (a: Said) => a.q ?? Math.round(Date.parse(a.day) / 604_800_000) % 26;
 export const questionOf = (q: number) => QUESTIONS[q % QUESTIONS.length];
 export const lastAnswer = (tree: Tree): Said | undefined => Object.entries(tree.oxford?.answers ?? {}).map(([day, a]) => ({ day, ...a })).sort((a, b) => a.at - b.at).at(-1);
-/** The same question until his answer to it has been marked, and then the next one. */
-export function questionNow(tree: Tree): number { const a = lastAnswer(tree); return a ? which(a) + (a.review ? 1 : 0) : 0; }
 /** Under this it was a slip of the thumb, not an answer. */
 export const SHORT = 15;
+/** One a day. The same question all day, so he can have another go at it, and a new one the day after he answers. */
+export function questionNow(tree: Tree, today: DayKey): number { const a = lastAnswer(tree); return a ? which(a) + (a.secs >= SHORT && (a.review || a.day < today) ? 1 : 0) : 0; }
+/** The question an answer was to. */
+export const asked = (a: Said) => questionOf(which(a));
+/** Today's answer, once there is a real one. */
+export const spokeOn = (tree: Tree, day: DayKey) => (tree.oxford?.answers?.[day]?.secs ?? 0) >= SHORT;
+
+/** How much he has done for Oxford, adding up day by day: one for each answer, one for each ten questions. */
+export function growth(tree: Tree, today: DayKey): { day: DayKey; n: number }[] {
+  const by = new Map<DayKey, number>(), add = (d: DayKey) => by.set(d, (by.get(d) ?? 0) + 1);
+  for (const d of Object.keys(tree.oxford?.answers ?? {})) if (d <= today && spokeOn(tree, d)) add(d);
+  for (const [d, r] of Object.entries(tree.oxford?.tara ?? {})) if (d <= today && r.done) add(d);
+  const days = [...by.keys()].sort();
+  if (!days.length) return [];
+  let n = 0;
+  const out = [{ day: addDays(days[0], -1), n: 0 }];
+  for (let d = days[0]; d <= today; d = addDays(d, 1)) out.push({ day: d, n: (n += by.get(d) ?? 0) });
+  return out;
+}
 export const TALK_SECS = 120;

@@ -1,5 +1,6 @@
 import type { DayKey } from "./days.ts";
 import type { Signs } from "./face.ts";
+import type { Kind } from "./tara.ts";
 
 /**
  * Everything Life Right keeps, in the shape it is stored in. The server and the phone hold the same tree, and both
@@ -25,8 +26,8 @@ export type DayBody = {
   steps?: number;
   /** Resting heart rate. */
   heart?: number;
-  /** The day's average, 0 to 3. */
-  stress?: number;
+  /** WHOOP's recovery for the day, 0 to 100. */
+  recovery?: number;
   exercise?: Record<string, { what: string; mins: number; at: number }>;
 };
 
@@ -48,8 +49,8 @@ export type Day = {
 /** A mark out of 10. No score means there wasn't enough to go on. He only ever sees the number; `why` is for Claude. */
 /** `study` is Claude's guess at the hours he studied, from what he wrote. It never changes the mark. */
 export type Rating = { score?: number; why?: string; at: number; study?: number; school?: boolean };
-/** Face and posture out of 10, and the signs they were worked out from (see face.ts). */
-export type Face = { face?: number; posture?: number; signs?: Signs; at: number };
+/** Face, posture and how he holds his body, out of 10, and the signs they were worked out from (see face.ts). */
+export type Face = { face?: number; posture?: number; body?: number; signs?: Signs; at: number };
 
 /** Kilos, times, and whether he did it. Kept this small because every lift is loaded each time the app opens. */
 export type LiftSet = [number, number, (0 | 1)?];
@@ -81,7 +82,17 @@ export type Oxford = {
   now?: Record<string, { text: string; date?: DayKey; at: number }>;
   /** By the day he said it. `q` is which question it was. */
   answers?: Record<DayKey, { id: string; secs: number; at: number; q?: number; review?: Review }>;
+  /** The ten questions Claude wrote last, and what he did with each day's (see tara.ts). */
+  set?: TaraSet;
+  tara?: Record<DayKey, { set: string; picks: string; right: number; by?: Record<string, [number, number]>; done?: number }>;
+  /** What the last questions were about, so Claude doesn't repeat itself. */
+  asked?: string[];
 };
+/** One question: what kind, the passage, the question, five answers, which is right (from 0), and why. */
+export type TaraQ = { k: Kind; p: string; q: string; o: string[]; a: number; w: string };
+export type TaraSet = { id: string; at?: number; qs: TaraQ[] };
+/** Something he means to have done by the end of 2027. */
+export type Goal = { text: string; at: number; killed?: number };
 /** What Claude made of his two minutes, the morning after. */
 export type Review = { score: number; said: string; good: string; better: string; at: number };
 
@@ -111,6 +122,7 @@ export type YouTube = {
 export type Tree = {
   youtube?: YouTube;
   oxford?: Oxford;
+  goals?: Record<string, Goal>;
   faces?: Record<DayKey, Face>;
   gym?: { routines?: Record<string, Routine>; lifts?: Record<string, Lift> };
   habits?: Record<DayKey, HabitList>;

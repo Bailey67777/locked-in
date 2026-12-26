@@ -97,6 +97,11 @@ export function isOpen(day: DayKey, at: number): boolean {
   return day === today || (day === addDays(today, -1) && at < closesAt(day));
 }
 
+/** From half past nine at night until the day turns at four. */
+export const isLate = (at: number) => { const c = londonClock(at); return c.h < TURN_HOUR || c.h > 21 || (c.h === 21 && c.mi >= 30); };
+/** From when the day turns until midday: the only time the morning screen shows. */
+export const isMorning = (at: number) => { const { h } = londonClock(at); return h >= TURN_HOUR && h < 12; };
+
 /** The Monday a day's week starts on. */
 export const mondayOf = (day: DayKey) => addDays(day, -((weekdayOf(day) + 6) % 7));
 

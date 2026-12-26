@@ -3,11 +3,12 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { addDays, clock24, dateName, dayAt, inDays, isDay, isOpen, longName, type DayKey } from "../rules/days.ts";
 import { habitsOn, isTicked, kindOf, progressOn } from "../rules/habits.ts";
 import { todosOn } from "../rules/ops.ts";
-import { FACE_SIGNS, POSTURE_SIGNS, faceMark, postureMark, type Signs } from "../rules/face.ts";
+import { BODY_SIGNS, FACE_SIGNS, POSTURE_SIGNS, faceMark, holdMark, postureMark, type Signs } from "../rules/face.ts";
 import { isThin } from "../rules/rate.ts";
-import { GRADES, SUBJECTS, isSubject, subjectName, type SubjectId, type Tree, type Writes } from "../rules/types.ts";
+import { GRADES, SUBJECTS, isSubject, subjectName, type SubjectId, type TaraQ, type Tree, type Writes } from "../rules/types.ts";
 import { secret } from "./db";
-import { SHORT, lastAnswer, questionNow, questionOf } from "../rules/oxford.ts";
+import { SHORT, asked, lastAnswer } from "../rules/oxford.ts";
+import { KINDS, TEN, THINKING, setIsFresh, weakSpots, type Kind } from "../rules/tara.ts";
 import { readFile } from "./files";
 import { load, write } from "./store";
 
@@ -15,7 +16,7 @@ import { load, write } from "./store";
  * What Claude can see and do from claude.ai, through the link he already added there. The address and the names of the
  * tools are the ones the old app had, so his chats keep working. It can read his journal (he wants it in the mark for
  * the day). Of his photos it can open two, both from the day that has just finished: the face one, and the standing one for
- * his posture, because he asked for both to be marked (26 December 2026). Older ones stay out of reach, on purpose.
+ * his posture and how he holds himself, because he asked for both to be marked (26 December 2026). Older ones stay out of reach, on purpose.
  */
 export const safeEqual = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 
@@ -34,7 +35,7 @@ export const INSTRUCTIONS = [
   "What he says is dictated, so read past transcription slips.",
   "When a subject has been worked through, call save_lesson_notes once for that subject.",
   "Never write to-dos for him, anywhere: he picks his own the night before.",
-  "Never comment on his face, body or looks. The one thing he asked for is the morning numbers for his face and posture, counted from signs, and those stay numbers.",
+  "Never comment on his face, body or looks. The one thing he asked for is the morning numbers for his face, body and posture, counted from signs, and those stay numbers.",
   "Only open his photos or his recorded answer when running as his morning task, or when he asks.",
   "If he asks for something to be built or added that isn't in the app, put it on his Not now list with add_not_now.",
   "When asked to rate a day (or when running as his morning routine), read get_day for the day just gone and get_progress for your earlier marks, then call rate_day once with a number out of 10 to two decimal places.",
@@ -89,8 +90,8 @@ export const TOOLS = [
     ...signs({ eyelids: "Upper lids hanging lower over the eyes than when wide awake.", red_eyes: "Redness in the whites of the eyes.", puffy_eyes: "Swelling round the eyes.", dark_circles: "Darker skin under the eyes, not a shadow from the light.", pale: "Skin paler than its usual colour.", mouth_down: "Corners of the mouth hanging down.", redness: "Redness of the skin away from spots." }),
     spots: { type: "integer", minimum: 0, maximum: 4, description: "0 clear. 1 almost clear: a rare blackhead and at most one small red spot. 2 mild: some blackheads and a few red spots. 3 moderate: many blackheads and several red spots. 4 severe: covered in red spots." },
   }, [], { again: true }),
-  tool("get_posture_photo", "Open yesterday's posture photo", "The front-on standing photo from the day that has just finished, if he took one, for counting posture signs with rate_posture and nothing else. No older one can be opened.", {}, [], { read: true }),
-  tool("rate_posture", "Count the posture signs in yesterday's photo", "Say how strong each sign is in the photo get_posture_photo gave you, and the app works out the number. Look only at how he stands. Never judge or mention his body, build, weight or looks.", signs({ head_tilt: "Head tipped to one side.", head_forward: "Head held forward of the shoulders.", shoulders_uneven: "One shoulder higher than the other.", shoulders_rounded: "Shoulders rolled forward.", hips_uneven: "One hip higher than the other.", leaning: "Weight leaning to one side." }), [], { again: true }),
+  tool("get_posture_photo", "Open yesterday's posture photo", "The front-on standing photo from the day that has just finished, if he took one, for counting signs with rate_posture and nothing else. No older one can be opened.", {}, [], { read: true }),
+  tool("rate_posture", "Count the signs in yesterday's standing photo", "Say how strong each sign is in the photo get_posture_photo gave you, and the app works out two numbers: posture from the first six, and the photo's half of body from the last four. Look only at how he stands and holds himself. Never judge or mention muscle, fat, build, weight, size or looks. Leave out what the photo doesn't show.", signs({ head_tilt: "Head tipped to one side.", head_forward: "Head held forward of the shoulders.", shoulders_uneven: "One shoulder higher than the other.", shoulders_rounded: "Shoulders rolled forward.", hips_uneven: "One hip higher than the other.", leaning: "Weight leaning to one side.", slumped: "Upper body sunk down rather than standing tall.", shoulders_raised: "Shoulders held up towards the ears.", stiff: "Arms or hands held stiff or clenched rather than loose.", worn_out: "Standing as if worn out: heavy, sagging, hardly holding himself up." }), [], { again: true }),
   tool("get_answer", "Get his spoken answer", "His newest two-minute answer to the Oxford question that hasn't been marked yet: the question, and the recording as audio.", {}, [], { read: true }),
   tool("mark_answer", "Mark his spoken answer", "Save your mark for the answer get_answer gave you. He reads it the next morning.", {
     date: { ...DATE, description: "The date get_answer named, YYYY-MM-DD." },
@@ -99,6 +100,18 @@ export const TOOLS = [
     good: { type: "string", maxLength: 300, description: "The best thing about it, to him, in one or two short plain sentences." },
     better: { type: "string", maxLength: 300, description: "The one thing that would make it better, to him, in one or two short plain sentences." },
   }, ["date", "score", "said", "good", "better"], { again: true }),
+  tool("get_tara", "See if ten new questions are needed", "Whether he needs ten new TARA questions, how he has done on each kind lately, and what the last ones were about.", {}, [], { read: true }),
+  tool("save_tara", "Save ten TARA questions", "Save tomorrow's ten questions in the style of the TARA: five critical thinking, five problem solving, mixed up. Only when get_tara says new ones are needed. Each has one right answer out of five that you have worked out twice, needs no calculator and no knowledge of a subject, and is your own, never copied from a paper or website.", {
+    questions: { type: "array", minItems: TEN, maxItems: TEN, items: { type: "object", additionalProperties: false, required: ["kind", "passage", "question", "options", "answer", "why", "about"], properties: {
+      kind: { type: "string", enum: Object.keys(KINDS), description: `Critical thinking: ${THINKING.join(", ")}. Problem solving: select, procedure, pattern.` },
+      passage: { type: "string", maxLength: 480, description: "The argument or the facts. 75 words at most, so it fits on his phone." },
+      question: { type: "string", maxLength: 140 },
+      options: { type: "array", minItems: 5, maxItems: 5, items: { type: "string", maxLength: 110 }, description: "Numbers go in order, smallest first." },
+      answer: { type: "integer", minimum: 0, maximum: 4, description: "Which option is right, counting from 0." },
+      why: { type: "string", maxLength: 240, description: "Why it is right, in one or two short plain sentences. Never call an option by a letter or number." },
+      about: { type: "string", maxLength: 50, description: "What it is about, in a few words, so later ones don't repeat it." },
+    } } },
+  }, ["questions"], { again: true }),
   tool("add_not_now", "Add to the Not now list", "Life Right is his only app until 1 January 2028. Ideas for new features, apps or trackers go on this list instead of being built. He looks at it on the 1st of each month.", { idea: { type: "string", maxLength: 300, description: "The idea, in a short line." } }, ["idea"]),
 ];
 
@@ -193,7 +206,7 @@ async function open(name: string, { tree, today }: Ctx): Promise<Part[]> {
   }
   // Only the newest: an old one he recorded over, or a slip of the thumb, isn't worth marking.
   const next = lastAnswer(tree);
-  return next && !next.review && next.secs >= SHORT ? with_(next.id, "audio", `Date ${next.day}. ${next.secs} seconds. The question: ${questionOf(questionNow(tree))}`) : [{ type: "text", text: "No answer is waiting to be marked." }];
+  return next && !next.review && next.secs >= SHORT ? with_(next.id, "audio", `Date ${next.day}. ${next.secs} seconds. The question: ${asked(next)}`) : [{ type: "text", text: "No answer is waiting to be marked." }];
 }
 
 /** What a tool wants to say, and what it wants written. */
@@ -220,7 +233,7 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
     case "rate_posture": {
       const day = addDays(today, -1), face = name === "rate_face", found: Signs = {};
       if (!photoOf(tree, day, face ? "face" : "body")) throw new Fix(`There is no such photo from ${day}, so there is nothing to mark.`);
-      for (const k of face ? ([...FACE_SIGNS, "spots", "redness"] as const) : POSTURE_SIGNS) {
+      for (const k of face ? ([...FACE_SIGNS, "spots", "redness"] as const) : ([...POSTURE_SIGNS, ...BODY_SIGNS] as const)) {
         const v = args[k], most = k === "spots" ? 4 : 3;
         if (v === undefined || v === null) continue;
         if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > most) throw new Fix(`${k} must be a whole number from 0 to ${most}, or left out.`);
@@ -228,7 +241,8 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       }
       const mark = face ? faceMark(found) : postureMark(found), key = face ? "face" : "posture";
       if (mark === undefined) throw new Fix("Too few signs to work anything out. If the photo really doesn't show them, leave it unmarked.");
-      return { say: `Marked ${day}: ${key} ${mark} out of 10.`, writes: { [`faces/${day}/${key}`]: mark, [`faces/${day}/at`]: now, ...Object.fromEntries(Object.entries(found).map(([k, v]) => [`faces/${day}/signs/${k}`, v])) } };
+      const hold = face ? undefined : holdMark(found);
+      return { say: `Marked ${day}: ${key} ${mark} out of 10${hold === undefined ? "" : `, how he holds himself ${hold}`}.`, writes: { [`faces/${day}/${key}`]: mark, ...(hold === undefined ? {} : { [`faces/${day}/body`]: hold }), [`faces/${day}/at`]: now, ...Object.fromEntries(Object.entries(found).map(([k, v]) => [`faces/${day}/signs/${k}`, v])) } };
     }
     case "mark_answer": {
       const day = dateOf(args, ""), a = tree.oxford?.answers?.[day];
@@ -274,6 +288,29 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       if (!t || !isOpen(day, now)) throw new Fix("There is no open to-do with that id. Call list_todos for the current ones.");
       const done = args.done !== false;
       return { say: `${done ? "Ticked" : "Unticked"}: "${t.text}".`, writes: { [`todos/${day}/${slot}/done`]: done ? now : null } };
+    }
+    case "get_tara": {
+      const weak = weakSpots(tree);
+      return { say: [setIsFresh(tree, today) ? "He hasn't started the last ten you wrote, so no new ones are needed. Don't call save_tara." : "Ten new questions are needed.", "", "## How he has done lately", ...orNone(weak.map((w) => `- ${w.kind} (${KINDS[w.kind]}): ${w.right} of ${w.of} right`)), "", "## Already used, don't repeat", ...orNone((tree.oxford?.asked ?? []).slice(-60).map((x) => `- ${x}`))].join("\n") };
+    }
+    case "save_tara": {
+      if (setIsFresh(tree, today)) return { say: "He hasn't started the last ten, so these weren't kept. Nothing more to do." };
+      const given = args.questions;
+      if (!Array.isArray(given) || given.length !== TEN) throw new Fix(`questions must be a list of exactly ${TEN}.`);
+      const about: string[] = [];
+      const qs = given.map((v: Args, i): TaraQ => {
+        const at = `Question ${i + 1}: `, text = (k: string, max: number) => { const s = typeof v?.[k] === "string" ? line(v[k] as string) : ""; if (!s || s.length > max) throw new Fix(`${at}${k} must be 1 to ${max} characters.`); return s; };
+        if (!Object.hasOwn(KINDS, String(v?.kind))) throw new Fix(`${at}kind must be one of: ${Object.keys(KINDS).join(", ")}.`);
+        const o = Array.isArray(v.options) ? v.options.map((x) => (typeof x === "string" ? line(x) : "")) : [];
+        if (o.length !== 5 || o.some((x) => !x || x.length > 110) || new Set(o.map((x) => x.toLowerCase())).size !== 5) throw new Fix(`${at}options must be five different answers, 110 characters each at most.`);
+        if (!Number.isInteger(v.answer) || (v.answer as number) < 0 || (v.answer as number) > 4) throw new Fix(`${at}answer must be 0 to 4.`);
+        about.push(text("about", 50));
+        return { k: v.kind as Kind, p: text("passage", 480), q: text("question", 140), o, a: v.answer as number, w: text("why", 240) };
+      });
+      const thinking = qs.filter((q) => THINKING.includes(q.k)).length;
+      if (thinking !== TEN / 2) throw new Fix(`Half must be critical thinking and half problem solving. These have ${thinking} critical thinking.`);
+      if (Math.max(...[0, 1, 2, 3, 4].map((n) => qs.filter((q) => q.a === n).length)) > 4) throw new Fix("Too many share the same answer position. Move the right answers around.");
+      return { say: "Saved ten questions.", writes: { "oxford/set": { id: uid(), at: now, qs }, "oxford/asked": [...(tree.oxford?.asked ?? []), ...about].slice(-120) } };
     }
     case "add_not_now": {
       const text = words(args, "idea", 300, true);

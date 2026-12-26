@@ -13,7 +13,9 @@ import { Cross, Icon, Tick } from "./bits.tsx";
 import { isQuiet, setQuiet } from "./sound.ts";
 import { Picture } from "./Health.tsx";
 import { act, ask, uid } from "./store.ts";
-import { Channels } from "./YouTube.tsx";
+import { Goals } from "./Kill.tsx";
+import { Projects } from "./Oxford.tsx";
+import { Channels, Notify } from "./YouTube.tsx";
 
 export function DayPage({ tree, day, now, onClose }: { tree: Tree; day: DayKey; now: number; onClose: () => void }) {
   const d = tree.days?.[day], p = progressOn(tree, day, now), r = tree.ratings?.[day], todos = todosOn(tree, day);
@@ -75,7 +77,7 @@ export function Setup({ tree, onDone, first }: { tree: Tree; onDone: () => void;
 const LOOK_NAMES: [LookChoice, string][] = [["auto", "Follow the sun"], ["sunrise", "Sunrise"], ["day", "Day"], ["sunset", "Sunset"], ["night", "Night"]];
 type Paired = { me: string; devices: { id: string; name: string; seen?: number }[] };
 
-export function Settings({ tree, now, look, setLook, onHabits, onPhone, onClose, unsent, online }: { tree: Tree; now: number; look: LookChoice; setLook: (l: LookChoice) => void; onHabits: () => void; onPhone: () => void; onClose: () => void; unsent: number; online: boolean }) {
+export function Settings({ start, tree, now, look, setLook, onHabits, onPhone, onClose, unsent, online }: { start?: "goals"; tree: Tree; now: number; look: LookChoice; setLook: (l: LookChoice) => void; onHabits: () => void; onPhone: () => void; onClose: () => void; unsent: number; online: boolean }) {
   const [quiet, setQ] = useState(isQuiet);
   const [code, setCode] = useState("");
   const [paired, setPaired] = useState<Paired | null>(null);
@@ -84,12 +86,14 @@ export function Settings({ tree, now, look, setLook, onHabits, onPhone, onClose,
   const ideas = Object.entries(tree.notnow ?? {}).sort((a, b) => a[1].at - b[1].at);
   const idea = useRef<HTMLInputElement>(null);
   const need = () => setNote("That needs signal.");
-  const [page, setPage] = useState<"look" | "tests" | "youtube" | "notnow" | "devices" | null>(null);
+  const [page, setPage] = useState<"look" | "tests" | "youtube" | "notnow" | "devices" | "goals" | "projects" | null>(start ?? null);
   const tests = testsAhead(tree, dayAt(now));
   const say = <p className="say" role="status">{note || (unsent ? `${unsent} waiting for signal` : online ? "Everything's saved" : "No signal")}</p>;
   const sub = (title: string, inside: React.ReactNode) => <main className="page"><header><h1>{title}</h1><button type="button" className="x" aria-label="Back" onClick={() => { setPage(null); setNote(""); }}><Cross /></button></header><div className="scroll">{inside}</div>{say}</main>;
   if (page === "look") return sub("Look", <div className="card">{LOOK_NAMES.map(([id, name]) => <button key={id} type="button" className="line" onClick={() => setLook(id)}><span>{name}</span><i className={`k${look === id ? " on" : ""}`}>{look === id && <Tick />}</i></button>)}<button type="button" className="line" onClick={() => navigator.geolocation?.getCurrentPosition((p) => { act({ do: "place", place: { lat: p.coords.latitude, lon: p.coords.longitude, name: "Here" } }); setNote("The sun now follows where you are."); }, () => setNote("Your phone didn't share where you are."), { maximumAge: 6e5, timeout: 1e4 })}><span>Use the sun where I am</span><em>{tree.settings?.place?.name ?? "Bristol"}</em></button></div>);
   if (page === "tests") return sub("Tests", <Tests tree={tree} today={dayAt(now)} />);
+  if (page === "goals") return sub("Kill list", <Goals tree={tree} />);
+  if (page === "projects") return sub("Projects", <Projects tree={tree} />);
   if (page === "youtube") return sub("YouTube", <Channels tree={tree} />);
   if (page === "notnow") return sub("Not now", <>
     <div className="card">
@@ -108,9 +112,12 @@ export function Settings({ tree, now, look, setLook, onHabits, onPhone, onClose,
       <header><h1>Settings</h1><button type="button" className="x" aria-label="Close" onClick={onClose}><Cross /></button></header>
       <div className="scroll">
         <div className="card menu">
+          <button type="button" className="line" onClick={() => setPage("goals")}><span>Kill list</span><em>{Object.keys(tree.goals ?? {}).length || "Write it"}</em></button>
+          <button type="button" className="line" onClick={() => setPage("projects")}><span>Projects</span><em>{Object.keys(tree.oxford?.now ?? {}).length || "Add one"}</em></button>
           <button type="button" className="line" onClick={() => setPage("tests")}><span>Tests</span><em>{tests.length || "Add one"}</em></button>
           <button type="button" className="line" onClick={open ? onHabits : undefined} disabled={!open}><span>Change habits</span><em>{open ? "" : `from ${dateName(nextChange(now))}`}</em></button>
-          <button type="button" className="line" onClick={() => setPage("youtube")}><span>YouTube channels and alerts</span></button>
+          <button type="button" className="line" onClick={() => setPage("youtube")}><span>YouTube channels</span></button>
+          <Notify />
           <button type="button" className="line" onClick={() => setPage("look")}><span>Look</span><em>{LOOK_NAMES.find(([id]) => id === look)?.[1]}</em></button>
           <button type="button" className="line" onClick={() => { setQuiet(!quiet); setQ(!quiet); }}><span>Tick sounds</span><i className={`k${quiet ? "" : " on"}`}>{!quiet && <Tick />}</i></button>
           <button type="button" className="line" onClick={onPhone}><span>Sleep and steps from your iPhone</span></button>

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { addDays, isOpen, londonClock, longName, weekdayName, type DayKey } from "../rules/days.ts";
+import { addDays, isLate, isOpen, longName, weekdayName, type DayKey } from "../rules/days.ts";
 import { habitsOn, isTicked, latestHabits, progressOn } from "../rules/habits.ts";
 import { iconFor } from "../rules/icons.ts";
 import { todosOn } from "../rules/ops.ts";
@@ -22,9 +22,6 @@ const Row = ({ on, label, icon, change }: { on: boolean; label: string; icon?: s
     <i className="k">{on && <Tick />}</i>
   </label>
 );
-
-/** From half past nine at night until the day turns at four. */
-const isLate = (now: number) => { const c = londonClock(now); return c.h < 4 || c.h > 21 || (c.h === 21 && c.mi >= 30); };
 
 export function Habits({ tree, today, now, onDay, onSubmit }: { tree: Tree; today: DayKey; now: number; onDay: (d: DayKey) => void; onSubmit: (d: DayKey) => void }) {
   const yesterday = addDays(today, -1);
