@@ -32,11 +32,10 @@ Never against the real space. `CLAUDE_API_SECRET=test-<random> LIFE_LOCAL=1 npx 
 
 ## Not built yet
 
-Lock In's notification when the hour ends, its iPhone guide and its Chrome extension; Health, Oxford, YouTube and the video pipeline; photos (old ones are still in the old app and the backup); the morning Claude routine is off until he says the app is ready. `scripts/video-progress.mjs` still writes to the old app.
+Lock In's notification when the hour ends, its iPhone guide and its Chrome extension; Health, Oxford, YouTube and the video pipeline; photos (old ones are still in the old app and the backup); the morning Claude routine is off. `scripts/video-progress.mjs` still writes to the old app.
 
-## Going live, once he says so
+## Live
 
-1. `node scripts/life.mjs import` again, for anything new in the old app.
-2. Merge to `main`. The connector's address stays the same.
-3. Close off the old space (its key was in the old page): in Firebase rules require `$key.length >= 40`. Ask him first.
-4. Point the nightly routine at the new wording and switch it on.
+Live at the app's usual address since 26 December 2026, at Hugo's word. The app before it is tagged `before-life-right`.
+
+Still to do, each needs his yes: close off the old data space (its key was in the old page, so anyone who saved that key can still read the old copy): in the Firebase rules require `$key.length >= 40`; and switch Claude's morning mark back on.

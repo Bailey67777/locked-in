@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Looks after Life Right from this Mac. Reads the secret from .env.local and never prints it, or anything he wrote.
-//   node scripts/life.mjs pair              makes a one-time code for a new device, and copies it
+//   node scripts/life.mjs pair              makes a one-time code for a new device, and copies it (pair 24: good for 24 hours)
 //   node scripts/life.mjs passcode          sets the passcode (type it, press return)
 //   node scripts/life.mjs devices           who is paired
 //   node scripts/life.mjs unpair <id>       takes a device off
@@ -30,11 +30,12 @@ const LETTERS = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
 const [cmd, arg] = process.argv.slice(2);
 const cmds = {
   async pair() {
+    const hours = Math.min(48, Math.max(1, Number(arg) || 1));
     const code = Array.from(randomBytes(60)).filter((b) => b < 240).slice(0, 20).map((b) => LETTERS[b % 30]).join("");
-    await call("PUT", `${space("auth")}/codes/${sha(code)}`, { until: Date.now() + 60 * 60_000 });
+    await call("PUT", `${space("auth")}/codes/${sha(code)}`, { until: Date.now() + hours * 3600_000 });
     const shown = code.match(/.{5}/g).join("-");
     if (process.platform === "darwin" && process.stdout.isTTY) spawnSync("pbcopy", { input: shown });
-    console.log(`${shown}\nWorks once, for the next hour.`);
+    console.log(`${shown}\nWorks once, for the next ${hours === 1 ? "hour" : hours + " hours"}.`);
   },
   async passcode() {
     let pass = "";
