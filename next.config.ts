@@ -6,6 +6,8 @@ const csp = ["default-src 'self'", `script-src 'self' 'unsafe-inline'${dev ? " '
 const nextConfig: NextConfig = {
   devIndicators: false,
   poweredByHeader: false,
+  // On his Mac a build shares the machine with other work: two helpers, not eleven.
+  ...(process.env.VERCEL ? {} : { experimental: { cpus: 2 } }),
   async headers() {
     return [
       { source: "/(.*)", headers: [{ key: "Content-Security-Policy", value: csp }, { key: "X-Content-Type-Options", value: "nosniff" }, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(self)" }] },

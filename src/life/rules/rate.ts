@@ -1,5 +1,5 @@
 import { addDays, type DayKey } from "./days.ts";
-import { habitsOn, isLogged, isTicked, kindOf, progressOn } from "./habits.ts";
+import { habitsOn, isLogged, isTicked, progressOn } from "./habits.ts";
 import { todosOn } from "./ops.ts";
 import type { Tree } from "./types.ts";
 
@@ -22,8 +22,6 @@ export function roughScore(tree: Tree, day: DayKey, at: number): number | null {
   const parts: [number, number][] = [[6, p.total ? p.done / p.total : 0], [2, p.topDone ? 1 : 0]];
   const todos = todosOn(tree, day);
   if (todos.length) parts.push([1, todos.filter((t) => t.done).length / todos.length]);
-  const studied = Object.values(d?.study ?? {}).reduce((a, b) => a + (b ?? 0), 0);
-  if (studied) parts.push([1.5, Math.min(1, studied / (kindOf(tree, day) === "school" ? 120 : 60))]);
   if (d?.body?.slept) parts.push([1, Math.max(0, Math.min(1, (d.body.slept - 300) / 180))]);
   if (Object.keys(d?.body?.exercise ?? {}).length) parts.push([0.5, 1]);
   const weight = parts.reduce((a, [w]) => a + w, 0);

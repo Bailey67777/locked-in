@@ -76,7 +76,7 @@ assert.match((await tool("get_progress", { days: 7 })).text, /# Last 7 days/);
 assert.ok((await tool("rate_day", { score: 13 })).bad);
 assert.ok((await tool("rate_day", { date: "2030-01-01", score: 7 })).bad);
 assert.match((await tool("rate_day", { date: "2026-12-01", score: 0.05 })).text, /Too little was logged/);
-assert.match((await tool("set_exam", { title: "Test paper", date: "2027-05-01", subject: "further" })).text, /Added/);
+assert.match((await tool("set_exam", { title: "Test paper", date: "2027-05-01", subject: "maths" })).text, /Added/);
 assert.match((await tool("set_exam", { title: "test PAPER" })).text, /Removed/);
 assert.match((await tool("add_grade", { subject: "physics", grade: "A*", score: "50/50" })).text, /Recorded/);
 assert.match((await tool("save_lesson_notes", { subject: "maths", summary: "Integration by parts." })).text, /Saved/);

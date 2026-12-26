@@ -44,10 +44,6 @@ export type Day = {
   list?: Habit[];
   photos?: Record<string, PhotoMeta>;
   body?: DayBody;
-  /** Subject → minutes studied in Lock In. */
-  study?: Partial<Record<SubjectId, number>>;
-  /** Why he ended a Lock In early, by when it started. */
-  left?: Record<string, string>;
 };
 
 /** A mark out of 12. No score means there wasn't enough to go on. He only ever sees the number; `why` is for Claude. */
@@ -63,8 +59,6 @@ export type LessonNote = { summary: string; solid?: string[]; open?: string[]; a
 export type NotNow = { text: string; at: number; by: "hugo" | "claude" };
 export type Place = { lat: number; lon: number; name: string };
 
-export type LockIn = { subject: SubjectId; start: number; end: number };
-
 export type Settings = {
   place?: Place;
   /** The last day the morning rating was put away, on any device. */
@@ -72,10 +66,6 @@ export type Settings = {
   /** Weekdays inside these are rest days. */
   holidays?: Record<string, { from: DayKey; to: DayKey; name?: string }>;
   targets?: Partial<Record<SubjectId, string>>;
-  /** Subject → the Claude chat he studies it in. */
-  chats?: Partial<Record<SubjectId, string>>;
-  /** Lock In while it runs: one subject, from when, until when. */
-  lock?: LockIn;
 };
 
 /** An appointment, such as the chiropractor. */
@@ -97,9 +87,9 @@ export type Tree = {
 /** Path in the tree → what goes there. `null` takes it away. */
 export type Writes = Record<string, unknown>;
 
+/** Further Maths is left out until he starts it: put its line back here and it returns everywhere. */
 export const SUBJECTS: { id: SubjectId; name: string }[] = [
   { id: "maths", name: "Maths" },
-  { id: "further", name: "Further Maths" },
   { id: "physics", name: "Physics" },
   { id: "econ", name: "Economics" },
 ];

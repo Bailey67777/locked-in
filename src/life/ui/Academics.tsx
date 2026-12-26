@@ -1,16 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { addDays, dateName, daysBetween, isDay, weekdayOf, type DayKey } from "../rules/days.ts";
-import { isSentence } from "../rules/ops.ts";
+import { dateName, daysBetween, isDay, type DayKey } from "../rules/days.ts";
 import { GRADES, SUBJECTS, subjectName, type Grade, type SubjectId, type Tree } from "../rules/types.ts";
 import { Cross } from "./bits.tsx";
-import { chime } from "./sound.ts";
 import { act, uid } from "./store.ts";
 
-const time = (min: number) => (min < 60 ? `${min}m` : `${Math.floor(min / 60)}h${min % 60 ? ` ${min % 60}m` : ""}`);
-const monday = (day: DayKey) => addDays(day, -((weekdayOf(day) + 6) % 7));
-const studied = (tree: Tree, s: SubjectId, from: DayKey, days: number) => Array.from({ length: days }, (_, i) => tree.days?.[addDays(from, i)]?.study?.[s] ?? 0).reduce((a, b) => a + b, 0);
 /** How full a mark is. A letter on its own sits in the middle of its band. */
 function pct(g: Grade): number {
   const m = /^\s*([\d.]+)\s*\/\s*([\d.]+)/.exec(g.score ?? "");
@@ -20,18 +15,9 @@ function pct(g: Grade): number {
 const gradesOf = (tree: Tree, s: SubjectId) => Object.entries(tree.grades ?? {}).filter(([, g]) => g.subject === s).map(([id, g]) => ({ id, ...g })).sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
 const away = (n: number) => (n === 0 ? "today" : n === 1 ? "tomorrow" : `${n} days`);
 
-function begin(tree: Tree, subject: SubjectId) {
-  const link = tree.settings?.chats?.[subject];
-  // Opened by the tap itself, or the phone would block it.
-  if (link) window.open(link, "_blank", "noopener");
-  act({ do: "lock", subject });
-}
-
 export function Academics({ tree, today, onSubject }: { tree: Tree; today: DayKey; onSubject: (s: SubjectId) => void }) {
   const [adding, setAdding] = useState(false);
-  const [picking, setPicking] = useState(false);
   const exams = Object.entries(tree.exams ?? {}).filter(([, e]) => e.date >= today).sort((a, b) => a[1].date.localeCompare(b[1].date));
-  const week = monday(today);
   return (
     <section className="home">
       <div className="daypick"><h1>Academics</h1></div>
@@ -46,19 +32,14 @@ export function Academics({ tree, today, onSubject }: { tree: Tree; today: DayKe
           ))}
           {adding ? <AddTest today={today} onDone={() => setAdding(false)} /> : <button type="button" className="line add" onClick={() => setAdding(true)}><span>Add a test</span></button>}
         </div>
-        <h2>This week</h2>
+        <h2>Marks</h2>
         <div className="card">
           {SUBJECTS.map(({ id, name }) => {
-            const last = gradesOf(tree, id)[0], mins = studied(tree, id, week, 7);
-            return <button key={id} type="button" className="line test" onClick={() => onSubject(id)}><span><b>{name}</b><small>{mins ? `${time(mins)} studied` : "Nothing yet"}</small></span><em>{last?.grade || last?.score || ""}<i className="to">{tree.settings?.targets?.[id] ?? "A*"}</i></em></button>;
+            const all = gradesOf(tree, id), last = all[0];
+            return <button key={id} type="button" className="line test" onClick={() => onSubject(id)}><span><b>{name}</b><small>{last ? last.label || dateName(last.date) : "No marks yet"}</small></span><em>{last?.grade || last?.score || ""}<i className="to">{tree.settings?.targets?.[id] ?? "A*"}</i></em></button>;
           })}
         </div>
       </div>
-      {picking ? (
-        <div className="choose">{SUBJECTS.map(({ id, name }) => <button key={id} type="button" className="btn" onClick={() => begin(tree, id)}>{name}</button>)}</div>
-      ) : (
-        <button type="button" className="btn lockin" onClick={() => setPicking(true)}>Lock in</button>
-      )}
     </section>
   );
 }
@@ -84,12 +65,11 @@ function AddTest({ today, onDone }: { today: DayKey; onDone: () => void }) {
 }
 
 export function SubjectPage({ tree, subject, today, onClose }: { tree: Tree; subject: SubjectId; today: DayKey; onClose: () => void }) {
-  const grades = gradesOf(tree, subject), week = monday(today);
-  const weeks = Array.from({ length: 8 }, (_, i) => studied(tree, subject, addDays(week, (i - 7) * 7), 7)), top = Math.max(60, ...weeks);
+  const grades = gradesOf(tree, subject);
   const [adding, setAdding] = useState(false);
   const [grade, setGrade] = useState("");
   const [note, setNote] = useState("");
-  const label = useRef<HTMLInputElement>(null), score = useRef<HTMLInputElement>(null), link = useRef<HTMLInputElement>(null);
+  const label = useRef<HTMLInputElement>(null), score = useRef<HTMLInputElement>(null);
   return (
     <main className="page">
       <header><h1>{subjectName(subject)}</h1><button type="button" className="x" aria-label="Close" onClick={onClose}><Cross /></button></header>
@@ -108,42 +88,7 @@ export function SubjectPage({ tree, subject, today, onClose }: { tree: Tree; sub
             <div className="two"><button type="button" className="quiet" onClick={() => setAdding(false)}>Cancel</button><button className="btn">Add</button></div>
           </form>
         )}
-        <h2>Hours, last 8 weeks</h2>
-        <div className="card weeks" role="img" aria-label={weeks.map((m, i) => `${i === 7 ? "this week" : `${7 - i} weeks ago`} ${time(m)}`).join(", ")}>{weeks.map((m, i) => <span key={i}><small>{m ? time(m) : ""}</small><i style={{ height: `${(m / top) * 78}px` }} className={i === 7 ? "now" : ""} />{Number(addDays(week, (i - 7) * 7).slice(8))}</span>)}</div>
-        <h2>Study chat</h2>
-        <form className="card line" onSubmit={(e) => { e.preventDefault(); setNote(act({ do: "chat", subject, link: link.current?.value ?? "" }) ? "That isn't a Claude chat link." : "Saved."); link.current?.blur(); }}><input ref={link} defaultValue={tree.settings?.chats?.[subject] ?? ""} placeholder="Paste the link to your Claude chat" inputMode="url" autoCapitalize="off" autoCorrect="off" aria-label="Link to your Claude chat" onBlur={(e) => e.currentTarget.form?.requestSubmit()} /></form>
-        {!adding && <p className="say" role="status">{note}</p>}
       </div>
-      <button type="button" className="btn lockin" onClick={() => begin(tree, subject)}>Lock in</button>
-    </main>
-  );
-}
-
-/** The hour itself. Nothing else opens until it is over, or until he has said why in a whole sentence. */
-export function Locked({ tree }: { tree: Tree }) {
-  const l = tree.settings!.lock!;
-  const [now, setNow] = useState(() => Date.now());
-  const [leaving, setLeaving] = useState(false);
-  const [why, setWhy] = useState("");
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
-  const over = now >= l.end;
-  useEffect(() => { if (over) chime(8, true); }, [over]);
-  const s = Math.max(0, Math.ceil((l.end - now) / 1000)), link = tree.settings?.chats?.[l.subject];
-  return (
-    <main className="page locked">
-      <p className="what">{subjectName(l.subject)}</p>
-      <p className="count" role="timer">{over ? "Done" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`}</p>
-      {over ? <button type="button" className="btn" onClick={() => act({ do: "unlock", start: l.start })}>Add the hour</button> : leaving ? (
-        <form onSubmit={(e) => { e.preventDefault(); act({ do: "unlock", start: l.start, why }); }}>
-          <textarea className="card" autoFocus value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Why are you stopping? A full sentence." aria-label="Why you are stopping" rows={3} />
-          <div className="two"><button type="button" className="btn" onClick={() => setLeaving(false)}>Keep going</button><button className="quiet" disabled={!isSentence(why)}>End it</button></div>
-        </form>
-      ) : (
-        <>
-          {link ? <a className="btn" href={link} target="_blank" rel="noopener">Back to my chat</a> : <p className="say">Add your study chat on the {subjectName(l.subject)} page and this opens it.</p>}
-          <button type="button" className="quiet" onClick={() => setLeaving(true)}>End early</button>
-        </>
-      )}
     </main>
   );
 }

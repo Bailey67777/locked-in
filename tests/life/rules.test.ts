@@ -94,21 +94,6 @@ test("habits change only on the 1st, except before the year starts and the first
   assert.equal(run({}, noon, { do: "habits", list: [...list, { id: "x", name: "one more" }] }), "bad");
 });
 
-test("Lock In: an hour counts once, ending early needs a sentence and counts what was done", () => {
-  let t = must(run(base, noon, { do: "lock", subject: "physics" }));
-  const start = t.settings!.lock!.start;
-  assert.equal(run(t, noon + 20 * 60_000, { do: "unlock", start, why: "bored" }), "why");
-  const early = must(run(t, noon + 20 * 60_000 + 5, { do: "unlock", start, why: "Mum needs me to help with dinner" }));
-  assert.equal(early.days![D].study!.physics, 20);
-  t = must(run(t, noon + 90 * 60_000, { do: "unlock", start }));
-  t = must(run(t, noon + 91 * 60_000, { do: "unlock", start }));
-  assert.equal(t.days![D].study!.physics, 60);
-  assert.equal(t.settings?.lock, undefined);
-  const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
-  assert.equal(must(run(base, noon, { do: "chat", subject: "maths", link: ` https://claude.ai/chat/${id}?x=1 ` })).settings!.chats!.maths, `https://claude.ai/chat/${id}`);
-  assert.equal(run(base, noon, { do: "chat", subject: "maths", link: "https://evil.example/chat/" + id }), "link");
-});
-
 test("sleep from the iPhone: stages don't count twice, lying awake doesn't count", () => {
   const now = londonMs(D, "09:00");
   const w = readHealth({ sleep: "2027-01-04T23:00:00Z | 2027-01-05T07:00:00Z | In Bed\n2027-01-04T23:30:00Z | 2027-01-05T03:00:00Z | Core\n2027-01-05T02:00:00Z | 2027-01-05T06:30:00Z | REM\n2027-01-05T03:00:00Z | 2027-01-05T03:10:00Z | Awake\nrubbish", steps: "8,412 count" }, now);

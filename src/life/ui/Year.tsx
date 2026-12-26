@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { addDays, dateName, longName, monthLength, pad, type DayKey } from "../rules/days.ts";
+import { START, addDays, dateName, longName, monthLength, pad, type DayKey } from "../rules/days.ts";
 import { progressOn } from "../rules/habits.ts";
 import { RAMP } from "../rules/look.ts";
 import type { Tree } from "../rules/types.ts";
@@ -9,8 +9,8 @@ import { Crown } from "./bits.tsx";
 
 /** The whole year on one screen. A tap anywhere puts it away; holding a day opens that day. */
 export function Year({ tree, today, now, onClose, onDay }: { tree: Tree; today: DayKey; now: number; onClose: () => void; onDay: (d: DayKey) => void }) {
-  const first = Number(Object.keys(tree.days ?? {}).sort()[0]?.slice(0, 4) ?? today.slice(0, 4));
-  const last = Number(today.slice(0, 4));
+  // The first year is 2027: the days before it are only practice.
+  const first = Number(START.slice(0, 4)), last = Math.max(first, Number(today.slice(0, 4)));
   const [year, setYear] = useState(last);
   const at = useRef<{ x: number; y: number; t: number; held: boolean } | null>(null);
   const dayUnder = (e: React.PointerEvent) => (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>("[data-day]")?.dataset.day;
@@ -38,19 +38,20 @@ export function Year({ tree, today, now, onClose, onDay }: { tree: Tree; today: 
       onClick={() => { const a = at.current; at.current = null; if (!a?.held) onClose(); }}
     >
       <div className="cells" role="grid">
-        {[..."JFMAMJJASOND"].map((m, i) => <span key={i} className="mo">{m}</span>)}
-        {Array.from({ length: 31 }, (_, r) =>
-          Array.from({ length: 12 }, (_, m) => {
-            if (r >= monthLength(year, m + 1)) return <span key={m} />;
-            const day = `${year}-${pad(m + 1)}-${pad(r + 1)}`;
-            const p = progressOn(tree, day, now);
-            return (
-              <span key={m} data-day={day} role="gridcell" aria-label={`${dateName(day)}${p.look === "done" ? `, ${p.done} of ${p.total}${p.crown ? ", crown" : ""}` : ""}`} className={`cell ${p.look}${day === today ? " now" : ""}${p.look === "done" && p.step < 2 ? " pale" : ""}`} style={p.look === "done" ? { background: RAMP[p.step] } : undefined}>
-                {p.crown && <Crown />}
-              </span>
-            );
-          }),
-        )}
+        {[..."JFMAMJJASOND"].map((m, i) => (
+          <div key={i} className="month" role="row">
+            <span className="mo">{m}</span>
+            {Array.from({ length: monthLength(year, i + 1) }, (_, r) => {
+              const day = `${year}-${pad(i + 1)}-${pad(r + 1)}`;
+              const p = progressOn(tree, day, now);
+              return (
+                <span key={r} data-day={day} role="gridcell" aria-label={`${dateName(day)}${p.look === "done" ? `, ${p.done} of ${p.total}${p.crown ? ", crown" : ""}` : ""}`} className={`cell ${p.look}${day === today ? " now" : ""}${p.look === "done" && p.step < 2 ? " pale" : ""}`} style={p.look === "done" ? { background: RAMP[p.step] } : undefined}>
+                  {p.crown && <Crown />}
+                </span>
+              );
+            })}
+          </div>
+        ))}
       </div>
       {year !== last && <p className="which">{year}</p>}
     </main>

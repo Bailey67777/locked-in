@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayAt, type DayKey } from "../rules/days.ts";
 import { latestHabits } from "../rules/habits.ts";
 import { lookVars, skyAt, type LookChoice } from "../rules/look.ts";
 import { morningScore } from "../rules/rate.ts";
 import { BRISTOL, type Place, type SubjectId } from "../rules/types.ts";
-import { Academics, Locked, SubjectPage } from "./Academics.tsx";
+import { Academics, SubjectPage } from "./Academics.tsx";
 import { Habits, Submit } from "./Habits.tsx";
 import { Health } from "./Health.tsx";
 import { LockScreen, PairScreen } from "./Lock.tsx";
@@ -52,14 +52,14 @@ export default function Life() {
   return (
     <>
       <div className="strip" aria-hidden />
-      {phase === "pair" ? <PairScreen sky={sky} now={now} /> : phase === "lock" ? <LockScreen lock={lock} sky={sky} now={now} /> : <Open now={now} tree={tree} unsent={unsent} online={online} look={look} setLook={(l) => { setLook(l); keep("life:look", l); }} sky={sky.name} />}
+      {phase === "pair" ? <PairScreen sky={sky} now={now} /> : phase === "lock" ? <LockScreen lock={lock} sky={sky} now={now} /> : <Open now={now} tree={tree} unsent={unsent} online={online} look={look} setLook={(l) => { setLook(l); keep("life:look", l); }} />}
     </>
   );
 }
 
 type Over = { is: "day"; day: DayKey } | { is: "submit"; day: DayKey } | { is: "subject"; subject: SubjectId } | { is: "settings" } | { is: "habits" } | null;
 
-function Open({ now, tree, unsent, online, look, setLook, sky }: { now: number; tree: ReturnType<typeof getSnap>["tree"]; unsent: number; online: boolean; look: LookChoice; setLook: (l: LookChoice) => void; sky: string }) {
+function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree: ReturnType<typeof getSnap>["tree"]; unsent: number; online: boolean; look: LookChoice; setLook: (l: LookChoice) => void }) {
   const today = dayAt(now);
   // Each time it opens: the mark (once a day), then the year, then habits.
   const [score] = useState(() => ((tree.settings?.morningSeen ?? "") >= today ? null : morningScore(tree, today, now)));
@@ -67,8 +67,12 @@ function Open({ now, tree, unsent, online, look, setLook, sky }: { now: number; 
   const [tab, setTab] = useState<Tab>("Habits");
   const [over, setOver] = useState<Over>(null);
   const close = () => setOver(null);
-  // Lock In is running, or has just finished: that comes before everything.
-  if (tree.settings?.lock) return <Locked tree={tree} />;
+  // Settings are hidden: three quick taps on Oxford.
+  const taps = useRef<number[]>([]);
+  const go = (t: Tab, at: number) => {
+    taps.current = t === "Oxford" ? [...taps.current.filter((x) => at - x < 900), at] : [];
+    if (taps.current.length >= 3) { taps.current = []; setOver({ is: "settings" }); } else setTab(t);
+  };
   if (step === "mark" && score !== null) return <Mark score={score} onClose={() => { act({ do: "seen", day: today }); setStep("year"); }} />;
   if (over?.is === "day") return <DayPage tree={tree} now={now} day={over.day} onClose={close} />;
   if (step === "year") return <Year tree={tree} today={today} now={now} onClose={() => setStep("in")} onDay={(day) => setOver({ is: "day", day })} />;
@@ -78,9 +82,8 @@ function Open({ now, tree, unsent, online, look, setLook, sky }: { now: number; 
   if (!latestHabits(tree).length || over?.is === "habits") return <Setup tree={tree} first={!latestHabits(tree).length} onDone={close} />;
   return (
     <div className="app">
-      <button type="button" className={`orb ${sky}`} aria-label="Settings" onClick={() => setOver({ is: "settings" })}><i /></button>
       {tab === "Habits" ? <Habits tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} onSubmit={(day) => setOver({ is: "submit", day })} /> : tab === "Academics" ? <Academics tree={tree} today={today} onSubject={(subject) => setOver({ is: "subject", subject })} /> : tab === "Health" ? <Health tree={tree} today={today} /> : <section className="home soon"><h1>{tab}</h1><p>{SOON[tab]}</p></section>}
-      <nav>{TABS.map((t) => <button key={t} type="button" className={t === tab ? "on" : ""} aria-current={t === tab ? "page" : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav>
+      <nav>{TABS.map((t) => <button key={t} type="button" className={t === tab ? "on" : ""} aria-current={t === tab ? "page" : undefined} onClick={(e) => go(t, e.timeStamp)}>{t}</button>)}</nav>
     </div>
   );
 }

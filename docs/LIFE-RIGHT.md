@@ -12,6 +12,12 @@ The spec is `LIFE-RIGHT-SPEC.md`. This is what was built, and what Hugo changed 
 - To-dos: five or more a day (up to ten fit), written the night before on the submit page. This replaces the three in the spec. Nothing on Habits asks him to write one.
 - Submit day only shows after 9:30pm (and for yesterday, until midday). The page just says the day's name, with a big space to write and a button that turns talking into words.
 
+- Settings are hidden: three quick taps on Oxford. There is no button.
+- Every month on the calendar reaches the bottom. It starts at 2027; the days before are practice.
+- Habit rows are big (43px), so the to-dos are a short scroll down.
+- Lock In, study hours and study chats are **removed** (spec section School), and Further Maths is left out until he starts it (`SUBJECTS` in `types.ts`).
+- 26 December 2026: he started fresh. Everything before that is under `archive/` in the database and in `backups/`, not deleted.
+
 ## Rules
 
 - A day turns at 4am London time and stays open until midday the next day. Anything ticked counts, submitted or not.
@@ -36,7 +42,7 @@ Never against the real space. `CLAUDE_API_SECRET=test-<random> LIFE_LOCAL=1 npx 
 
 ## Not built yet
 
-Lock In's notification when the hour ends, its iPhone guide and its Chrome extension; Oxford, YouTube and the video pipeline; the morning Claude routine is off. `scripts/video-progress.mjs` still writes to the old app.
+Oxford, YouTube and the video pipeline; the morning Claude routine is off. `scripts/video-progress.mjs` still writes to the old app.
 
 ## Live
 

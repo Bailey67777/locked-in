@@ -22,23 +22,14 @@ export type Op = { id: string; t: number } & (
   | { do: "visit"; item: string; title: string; date: DayKey; time?: string }
   | { do: "photo"; day: DayKey; slot: string; photo: PhotoMeta }
   | { do: "drop"; from: "exams" | "grades" | "visits"; item: string }
-  | { do: "chat"; subject: SubjectId; link: string }
-  | { do: "lock"; subject: SubjectId }
-  | { do: "unlock"; start: number; why?: string }
   | { do: "seen"; day: DayKey }
   | { do: "place"; place: Place }
 );
 
-export type Refusal = "closed" | "no-habit" | "empty" | "not-the-first" | "why" | "link" | "bad";
+export type Refusal = "closed" | "no-habit" | "empty" | "not-the-first" | "bad";
 export type Outcome = { writes: Writes } | { refused: Refusal };
 
 export const MAX_JOURNAL = 20_000;
-export const LOCK_MS = 60 * 60_000;
-/** The one address a study chat can have. Nothing after the id, or the iPhone won't open it in the Claude app. */
-export const chatLink = (s: string) => /^https:\/\/claude\.ai\/chat\/[0-9a-f-]{36}(?=$|[?#/])/i.exec(s.trim())?.[0] ?? null;
-/** Ending early takes a real sentence. */
-export const isSentence = (s: string) => s.trim().split(/\s+/).filter((w) => /\p{L}/u.test(w)).length >= 5;
-
 /** A phone that has been off the network longer than this can't bring old notes back in. */
 const OLDEST = 30 * 86_400_000;
 
@@ -163,26 +154,6 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
     case "drop":
       if (!ID.test(op.item) || !["exams", "grades", "visits"].includes(op.from)) return no("bad");
       return tree[op.from]?.[op.item] ? { writes: { [`${op.from}/${op.item}`]: null } } : NOTHING;
-    case "chat": {
-      if (!isSubject(op.subject)) return no("bad");
-      const link = op.link ? chatLink(op.link) : null;
-      if (op.link && !link) return no("link");
-      return { writes: { [`settings/chats/${op.subject}`]: link } };
-    }
-    case "lock":
-      if (!isSubject(op.subject)) return no("bad");
-      return (tree.settings?.lock?.end ?? 0) > t ? NOTHING : { writes: { "settings/lock": { subject: op.subject, start: t, end: t + LOCK_MS } } };
-    case "unlock": {
-      const l = tree.settings?.lock;
-      if (!l || l.start !== op.start) return NOTHING; // already counted, on this device or another
-      if (t < l.end && !isSentence(op.why ?? "")) return no("why");
-      const mins = Math.floor((Math.min(t, l.end) - l.start) / 60_000);
-      const day = dayAt(l.start);
-      const writes: Writes = { "settings/lock": null };
-      if (mins > 0) writes[`days/${day}/study/${l.subject}`] = (tree.days?.[day]?.study?.[l.subject] ?? 0) + mins;
-      if (t < l.end) writes[`days/${day}/left/${l.start}`] = clean(op.why, 300);
-      return { writes };
-    }
     case "seen": {
       if (!isDay(op.day)) return no("bad");
       return (tree.settings?.morningSeen ?? "") >= op.day ? NOTHING : { writes: { "settings/morningSeen": op.day } };

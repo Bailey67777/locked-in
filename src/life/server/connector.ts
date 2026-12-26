@@ -25,7 +25,7 @@ export function connectorToken(): string | null {
 }
 
 export const INSTRUCTIONS = [
-  "This is Life Right, Hugo's own app: his fifteen habits, his day, his schoolwork. He is an A-level student: Maths, Further Maths, Physics and Economics, aiming for an A* in all four.",
+  "This is Life Right, Hugo's own app: his fifteen habits, his day, his schoolwork. He is an A-level student: Maths, Physics and Economics (Further Maths comes later), aiming for an A* in all of them.",
   "When he runs /today or starts talking about his day or what he did at school, call get_day first so he doesn't have to repeat himself.",
   "What he says is dictated, so read past transcription slips.",
   "When a subject has been worked through, call save_lesson_notes once for that subject.",
@@ -37,7 +37,7 @@ export const INSTRUCTIONS = [
 ].join(" ");
 
 const DATE = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "YYYY-MM-DD, London. Defaults to today." };
-const SUBJECT = { type: "string", enum: SUBJECTS.map((s) => s.id), description: "maths, further (Further Maths), physics or econ (Economics)." };
+const SUBJECT = { type: "string", enum: SUBJECTS.map((s) => s.id), description: "maths, physics or econ (Economics)." };
 
 const tool = (name: string, title: string, description: string, properties: Record<string, unknown> = {}, required: string[] = [], hints: { read?: boolean; again?: boolean } = {}) => ({
   name,
@@ -48,7 +48,7 @@ const tool = (name: string, title: string, description: string, properties: Reco
 });
 
 export const TOOLS = [
-  tool("get_day", "Read Hugo's day", "One day in a single read: whether it was a school day or a rest day, his habits (the first is his top habit), what he wrote in his journal, to-dos, study time, sleep and exercise if he logged any, notes you saved, your mark for the day, upcoming exams, grades and targets.", { date: DATE }, [], { read: true }),
+  tool("get_day", "Read Hugo's day", "One day in a single read: whether it was a school day or a rest day, his habits (the first is his top habit), what he wrote in his journal, to-dos, sleep and exercise if he logged any, notes you saved, your mark for the day, upcoming exams, grades and targets.", { date: DATE }, [], { read: true }),
   tool("save_lesson_notes", "Save lesson notes", "Save your notes on one subject for one day. Call once per subject after working it through with him. Saving again for the same day and subject replaces the earlier notes.", {
     date: DATE,
     subject: SUBJECT,
@@ -56,7 +56,7 @@ export const TOOLS = [
     solid: { type: "array", items: { type: "string", maxLength: 400 }, maxItems: 8, description: "Points he now has." },
     open: { type: "array", items: { type: "string", maxLength: 400 }, maxItems: 8, description: "Points still shaky or unresolved." },
   }, ["subject", "summary"], { again: true }),
-  tool("rate_day", "Rate a day", "Give one finished day a single mark out of 12, to two decimal places (for example 8.20). It is the first thing he sees the next morning, as just the number, so the number has to carry your whole judgement. Read get_day for that date first, and get_progress for your earlier marks so you stay consistent. Take everything into account: his habits, his top habit (missing it should cost a lot), the journal, to-dos done, hours studied, exercise, sleep, and whether it was a school day or a rest day, which is held to less. Something he didn't log is unknown, not bad: never mark him down for it. Be honest and exact: an ordinary day is around 6 to 7, 9.5 and above is rare and earned, and never round to a whole or half number out of politeness. If too little was logged the app keeps no mark at all, so never give a tiny one. Rating the same day again replaces the mark.", {
+  tool("rate_day", "Rate a day", "Give one finished day a single mark out of 12, to two decimal places (for example 8.20). It is the first thing he sees the next morning, as just the number, so the number has to carry your whole judgement. Read get_day for that date first, and get_progress for your earlier marks so you stay consistent. Take everything into account: his habits, his top habit (missing it should cost a lot), the journal, to-dos done, exercise, sleep, and whether it was a school day or a rest day, which is held to less. Something he didn't log is unknown, not bad: never mark him down for it. Be honest and exact: an ordinary day is around 6 to 7, 9.5 and above is rare and earned, and never round to a whole or half number out of politeness. If too little was logged the app keeps no mark at all, so never give a tiny one. Rating the same day again replaces the mark.", {
     date: { ...DATE, description: "YYYY-MM-DD, London. Defaults to yesterday. A day can only be rated once it is over." },
     score: { type: "number", minimum: 0, maximum: 12, description: "Out of 12, two decimal places." },
     why: { type: "string", maxLength: 300, description: "One line on what decided it, for your own later reference. He does not see this." },
@@ -127,8 +127,6 @@ function getDay(args: Args, { tree, now, today }: Ctx): string {
   const word = (n?: number) => (n ? ["", "low", "okay", "good"][n] : "");
   const facts = [b.slept && `slept ${hours(b.slept)}`, b.sleep && `sleep felt ${word(b.sleep)}`, b.energy && `energy ${word(b.energy)}`, b.steps && `${b.steps} steps`, b.water && `${b.water} glasses of water`, ...Object.values(b.exercise ?? {}).map((e) => `${e.what} for ${e.mins} minutes`)].filter(Boolean);
   if (facts.length) out.push("", "## Health", facts.join(", "));
-  const study = Object.entries(d.study ?? {}).filter(([, m]) => m).map(([s, m]) => `${subjectName(s as SubjectId)} ${hours(m!)}`);
-  if (study.length) out.push("", "## Studied (with Lock In)", study.join(", "), ...Object.values(d.left ?? {}).map((w) => `Ended one early: "${w}"`));
   const notes = Object.entries(tree.notes?.[day] ?? {});
   if (notes.length) out.push("", "## Notes you saved", ...notes.flatMap(([s, n]) => (n ? [`### ${subjectName(s as SubjectId)}`, n.summary, ...(n.solid?.length ? [`Solid: ${n.solid.join("; ")}`] : []), ...(n.open?.length ? [`Open: ${n.open.join("; ")}`] : [])] : [])));
   const r = tree.ratings?.[day];

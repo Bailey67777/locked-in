@@ -6,6 +6,7 @@
 //   node scripts/life.mjs unpair <id>       takes a device off
 //   node scripts/life.mjs import            brings over the old app's days, marks, grades, targets and exams (safe to run again)
 //   node scripts/life.mjs import-photos     moves the old app's day photos over, locked (safe to run again)
+//   node scripts/life.mjs fresh             puts everything so far away (kept under archive/), leaving the habits list
 //   node scripts/life.mjs backup            saves everything in Life Right to backups/
 //   node scripts/life.mjs not-now "idea"    puts an idea on the Not now list
 import { createCipheriv, createHash, createHmac, randomBytes } from "node:crypto";
@@ -99,6 +100,17 @@ const cmds = {
       moved++;
     }
     console.log(`Moved ${moved} photos, ${had} were already there${odd.length ? `, ${odd.length} weren't JPEGs: ${odd.join(", ")}` : ""}.`);
+  },
+  async fresh() {
+    await cmds.backup();
+    const life = space("life"), when = new Date().toISOString().slice(0, 16).replace(":", ""), parts = ["days", "ratings", "grades", "exams", "notes", "todos", "visits"], have = {};
+    for (const p of parts) { const v = await call("GET", `${life}/${p}`); if (v) have[p] = v; }
+    if (!Object.keys(have).length) return console.log("Already fresh.");
+    await call("PUT", `${life}/archive/${when}`, have);
+    const back = await call("GET", `${life}/archive/${when}`), flat = (v) => (v && typeof v === "object" ? Object.keys(v).sort().map((k) => k + flat(v[k])).join() : String(v));
+    if (flat(back) !== flat(have)) { console.error("The copy doesn't match, so nothing was taken away."); process.exit(1); }
+    await call("PATCH", life, { ...Object.fromEntries(Object.keys(have).map((p) => [p, null])), "settings/morningSeen": null, "settings/lock": null });
+    console.log(`Put away: ${Object.entries(have).map(([p, v]) => `${Object.keys(v).length} ${p}`).join(", ")}. Kept under archive/${when}.`);
   },
   async backup() {
     const dir = join(root, "backups"), to = join(dir, `life-right-${new Date().toISOString().slice(0, 16).replace(":", "")}.json`);
