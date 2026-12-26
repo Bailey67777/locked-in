@@ -22,7 +22,7 @@ The spec is `LIFE-RIGHT-SPEC.md`. This is what was built, and what Hugo changed 
 
 - A day turns at 4am London time and stays open until midday the next day. Anything ticked counts, submitted or not.
 - Habits can change freely before 1 January 2027, then only on the 1st of a month. Each list has a start day, so old days keep theirs.
-- The mark comes from Claude (`rate_day`). With none, or if he submitted after it, the app works out its own. Too little logged means no mark at all.
+- The mark comes from Claude (`rate_day`), from a cloud task that runs daily at 04:10 UTC. It has to be after 4am in London, when the day turns: before that the app refuses the mark. With none, or if he submitted after it, the app works out its own. Too little logged means no mark at all.
 - All of this is in `src/life/rules/`, used by the phone and the server alike. Test with `npm test`.
 
 ## How it is kept private
@@ -49,10 +49,10 @@ Never against the real space. `CLAUDE_API_SECRET=test-<random> LIFE_LOCAL=1 npx 
 
 ## Not built yet
 
-The video pipeline itself (making videos without being asked); the morning Claude routine is off.
+The video pipeline itself (making videos without being asked).
 
 ## Live
 
 Live at the app's usual address since 26 December 2026, at Hugo's word. The app before it is tagged `before-life-right`.
 
-Still to do, each needs his yes: close off the old data space (its key was in the old page, so anyone who saved that key can still read the old copy): in the Firebase rules require `$key.length >= 40`; and switch Claude's morning mark back on.
+Still to do, needs his yes: close off the old data space (its key was in the old page, so anyone who saved that key can still read the old copy): in the Firebase rules require `$key.length >= 40`.
