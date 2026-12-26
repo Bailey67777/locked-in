@@ -9,6 +9,7 @@ import { morningScore } from "../../src/life/rules/rate.ts";
 import { iconFor } from "../../src/life/rules/icons.ts";
 import { readHealth } from "../../src/life/rules/apple.ts";
 import { weeklyPattern } from "../../src/life/rules/pattern.ts";
+import { DATES, questionFor } from "../../src/life/rules/oxford.ts";
 import type { Tree } from "../../src/life/rules/types.ts";
 
 const list = Array.from({ length: 15 }, (_, i) => ({ id: `h${i}`, name: `Habit ${i}` }));
@@ -92,6 +93,13 @@ test("habits change only on the 1st, except before the year starts and the first
   assert.equal(canChangeHabits({}, noon), true);
   assert.equal(canChangeHabits(base, londonMs("2026-12-30", "12:00")), true);
   assert.equal(run({}, noon, { do: "habits", list: [...list, { id: "x", name: "one more" }] }), "bad");
+});
+
+test("Oxford: only dates that are out are counted, and every one has its page", () => {
+  for (const d of DATES) { assert.match(d.link, /^https:\/\/([\w-]+\.)*(ox\.ac\.uk|ucas\.com|esat-tmua\.ac\.uk)\//); assert.ok(d.date ? !d.last : d.last); }
+  assert.notEqual(questionFor("2027-01-04"), questionFor("2027-01-11"));
+  assert.equal(run(base, noon, { do: "project", week: D, text: "x", done: false }), "bad");
+  assert.equal(must(run(base, noon, { do: "project", week: "2027-01-04", text: "Read chapter 1", done: false })).oxford!.projects!["2027-01-04"].text, "Read chapter 1");
 });
 
 test("sleep from the iPhone: stages don't count twice, lying awake doesn't count", () => {

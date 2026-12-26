@@ -1,5 +1,6 @@
-import { addDays, dayAt, isDay, isOpen, type DayKey } from "./days.ts";
+import { addDays, dayAt, isDay, isOpen, mondayOf, type DayKey } from "./days.ts";
 import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn } from "./habits.ts";
+import { PROOF } from "./oxford.ts";
 import { GRADES, SLOTS, isSubject, type DayKind, type Habit, type PhotoMeta, type Place, type Slot, type SubjectId, type Todo, type Tree, type Writes } from "./types.ts";
 
 /**
@@ -22,6 +23,10 @@ export type Op = { id: string; t: number } & (
   | { do: "visit"; item: string; title: string; date: DayKey; time?: string }
   | { do: "photo"; day: DayKey; slot: string; photo: PhotoMeta }
   | { do: "drop"; from: "exams" | "grades" | "visits"; item: string }
+  | { do: "project"; week: DayKey; text: string; done: boolean }
+  | { do: "read"; item: string; title: string; argued: string; disagree: string }
+  | { do: "proof"; item: string; kind: string; text: string; date: DayKey }
+  | { do: "answer"; week: DayKey; file: string; secs: number }
   | { do: "seen"; day: DayKey }
   | { do: "place"; place: Place }
 );
@@ -154,6 +159,25 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
     case "drop":
       if (!ID.test(op.item) || !["exams", "grades", "visits"].includes(op.from)) return no("bad");
       return tree[op.from]?.[op.item] ? { writes: { [`${op.from}/${op.item}`]: null } } : NOTHING;
+    case "project": {
+      const text = clean(op.text, 200);
+      if (!isDay(op.week) || mondayOf(op.week) !== op.week) return no("bad");
+      return { writes: { [`oxford/projects/${op.week}`]: text ? { text, ...(op.done ? { done: t } : {}) } : null } };
+    }
+    case "read": {
+      const title = clean(op.title, 200), long = (s: unknown) => (typeof s === "string" ? s.trim().slice(0, 4000) : "");
+      if (!ID.test(op.item)) return no("bad");
+      const argued = long(op.argued), disagree = long(op.disagree);
+      return { writes: { [`oxford/reads/${op.item}`]: title ? { title, ...(argued ? { argued } : {}), ...(disagree ? { disagree } : {}), at: tree.oxford?.reads?.[op.item]?.at ?? t } : null } };
+    }
+    case "proof": {
+      const text = clean(op.text, 300);
+      if (!ID.test(op.item) || !isDay(op.date) || !(PROOF as readonly string[]).includes(op.kind)) return no("bad");
+      return { writes: { [`oxford/proof/${op.item}`]: text ? { kind: op.kind, text, date: op.date } : null } };
+    }
+    case "answer":
+      if (!isDay(op.week) || mondayOf(op.week) !== op.week || !/^[a-f0-9]{24}$/.test(op.file) || !(op.secs > 0 && op.secs <= 130)) return no("bad");
+      return { writes: { [`oxford/answers/${op.week}`]: { id: op.file, secs: Math.round(op.secs), at: t } } };
     case "seen": {
       if (!isDay(op.day)) return no("bad");
       return (tree.settings?.morningSeen ?? "") >= op.day ? NOTHING : { writes: { "settings/morningSeen": op.day } };

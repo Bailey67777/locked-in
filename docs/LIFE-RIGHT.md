@@ -42,7 +42,7 @@ Never against the real space. `CLAUDE_API_SECRET=test-<random> LIFE_LOCAL=1 npx 
 
 ## Not built yet
 
-Oxford, YouTube and the video pipeline; the morning Claude routine is off. `scripts/video-progress.mjs` still writes to the old app.
+YouTube and the video pipeline; the morning Claude routine is off. `scripts/video-progress.mjs` still writes to the old app.
 
 ## Live
 

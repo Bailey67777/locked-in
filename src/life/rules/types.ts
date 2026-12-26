@@ -71,7 +71,18 @@ export type Settings = {
 /** An appointment, such as the chiropractor. */
 export type Visit = { title: string; date: DayKey; time?: string };
 
+/** The Oxford tab. Weeks are named by their Monday. */
+export type Read = { title: string; argued?: string; disagree?: string; at: number };
+export type Proof = { kind: string; text: string; date: DayKey };
+export type Oxford = {
+  projects?: Record<DayKey, { text: string; done?: number }>;
+  reads?: Record<string, Read>;
+  proof?: Record<string, Proof>;
+  answers?: Record<DayKey, { id: string; secs: number; at: number }>;
+};
+
 export type Tree = {
+  oxford?: Oxford;
   visits?: Record<string, Visit>;
   habits?: Record<DayKey, HabitList>;
   days?: Record<DayKey, Day>;

@@ -97,6 +97,9 @@ export function isOpen(day: DayKey, at: number): boolean {
   return day === today || (day === addDays(today, -1) && at < closesAt(day));
 }
 
+/** The Monday a day's week starts on. */
+export const mondayOf = (day: DayKey) => addDays(day, -((weekdayOf(day) + 6) % 7));
+
 export function yearDays(year: number): DayKey[] {
   const out: DayKey[] = [];
   for (let d = `${year}-01-01`; d.startsWith(String(year)); d = addDays(d, 1)) out.push(d);
