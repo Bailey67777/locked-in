@@ -158,7 +158,7 @@ function Aloud({ week, answer, last }: { week: DayKey; answer?: Answer; last?: A
       <p>{questionFor(week)}</p>
       {secs !== null ? <button type="button" className="btn rec" onClick={() => rec.current?.stop()}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} left, tap to stop</button> : url ? <audio src={url} controls autoPlay /> : answer ? <div className="two"><button type="button" className="quiet" onClick={start}>Record again</button><button type="button" className="btn" onClick={play}>Listen back</button></div> : <button type="button" className="btn" onClick={start}><Mic />Answer in 2 minutes</button>}
       {note && <small role="status">{note}</small>}
-      {answer && secs === null && (answer.review ? <Verdict r={answer.review} /> : <small>Claude marks it tonight. Look here in the morning.</small>)}
+      {answer && secs === null && (answer.review ? <Verdict r={answer.review} /> : <small>{answer.secs < 15 ? "That one's too short to mark. Record it again." : "Claude marks it tonight. Look here in the morning."}</small>)}
       {!answer && last?.review && <><small>Last week&apos;s answer: {questionFor(addDays(week, -7))}</small><Verdict r={last.review} /></>}
     </div>
   );
