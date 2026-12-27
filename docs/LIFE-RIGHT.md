@@ -101,6 +101,9 @@ He asked for research on how to improve the app (`reports/Making Life Right bett
 - **Four photos a day** (`SHOTS` in `tonight.ts`): front face, side face, front posture, side posture. The red block waits for all four. Claude still opens only last week's newest front face and front standing photo.
 - **Subject colours**, everywhere: maths red, economics yellow, physics blue (`SUBJECTS` in `types.ts`, `--maths` and the others in `life.css`). The study graph is stacked by subject: `rate_day` takes `maths_hours`, `physics_hours` and `economics_hours`. Hours Claude can't place are grey, "Other". The school day shades are gone.
 - **No phone reminder at 9:30.** He only meant the red block in the app. The knock (`/api/life/nudge`) and Vercel's schedules are gone. Phone alerts are only for a video that is ready for him, and off until he turns them on.
+- **The whole test** (`tara-tests.ts`, the end of `tara.ts`, `Whole` in `Tara.tsx`): 22 critical thinking then 22 problem solving, 40 minutes each, no hints, no going back to a part, handed in by itself when the time is up. Then the two scores, each kind of question with the weakest on top, and every wrong one explained. The real test's writing task is left out. One is built in. Claude keeps the next one ready, eleven questions a night (`save_test`, `testNeeds`): `get_night` tells it which sort. A whole test counts as that day's TARA.
+- **Health shows last night** (`lastNight`): hours slept and the sleep score, never an average or an older night. The score and recovery both come from WHOOP (`sleepScore`, `recovery`), which isn't connected, so they are blank until it is.
+- The study graph has no key: he knows the colours.
 - The ten kill list looks were "tacky and ai, 0/10". Don't go near costumes and props again (posters, bullets, neon, graves).
 
 ## YouTube

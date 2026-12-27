@@ -71,7 +71,7 @@ function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree:
   // In the middle of a lift he goes straight back to it.
   const [gym, setGym] = useState<GymView>(() => { const l = liveLift(tree, now); return l ? { is: "lift", id: l.id } : null; });
   // Half way through his ten questions, coming back goes straight to where he was.
-  const [over, setOver] = useState<Over>(() => { const r = tree.oxford?.tara?.[today]; return r && !r.done && now - (r.at ?? 0) < 3600_000 ? { is: "tara" } : null; });
+  const [over, setOver] = useState<Over>(() => { const r = tree.oxford?.tara?.[today]; const half = [r, ...Object.values(tree.oxford?.tests ?? {})].some((x) => x && !x.done && now - (x.at ?? 0) < 3600_000); return half ? { is: "tara" } : null; });
   const [step, setStep] = useState<"morning" | "year" | "list" | "in">(gym || over?.is === "tara" ? "in" : isMorning(now) && (tree.settings?.morningSeen ?? "") < today && latestHabits(tree).length ? "morning" : "year");
   const tab = useRef(TABS.indexOf("Habits"));
   const close = () => setOver(null);

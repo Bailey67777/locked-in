@@ -25,8 +25,6 @@ export function Academics({ tree, today, onSubject }: { tree: Tree; today: DayKe
   const tests = testsAhead(tree, today).slice(0, 3);
   const hours = Array.from({ length: 14 }, (_, i) => addDays(today, i - 14)).map((day) => ({ day, by: studied(tree, day) }));
   const week = hours.slice(-7).reduce((n, d) => n + d.by.reduce((a, b) => a + b, 0), 0);
-  // Hours that weren't for one of the three only get a colour in the key when there are some.
-  const other = hours.some((d) => d.by[SUBJECTS.length] > 0);
   return (
     <section className="home">
       <div className="daypick"><h1>Academics</h1></div>
@@ -39,7 +37,7 @@ export function Academics({ tree, today, onSubject }: { tree: Tree; today: DayKe
           })}
         </div>
         <MarksGraph tree={tree} today={today} />
-        <Bars days={hours} colours={[...SUBJECTS.map((s) => s.colour), "var(--ring)"]} names={[...SUBJECTS.map((s) => s.name), ...(other ? ["Other"] : [])]} small total={week.toLocaleString("en-GB", { maximumFractionDigits: 1 })} unit="study hours this week" label="Claude's guess at hours studied on each of the last 14 days, by subject" />
+        <Bars days={hours} colours={[...SUBJECTS.map((s) => s.colour), "var(--ring)"]} small total={week.toLocaleString("en-GB", { maximumFractionDigits: 1 })} unit="study hours this week" label="Claude's guess at hours studied on each of the last 14 days, by subject" />
       </div>
     </section>
   );

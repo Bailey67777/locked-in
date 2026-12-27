@@ -11,9 +11,10 @@ import { readHealth } from "../../src/life/rules/apple.ts";
 import { weeklyPattern } from "../../src/life/rules/pattern.ts";
 import { DATES, asked, datesNow, growth, questionNow, questionOf, taraNext, toMark } from "../../src/life/rules/oxford.ts";
 import { inPlace } from "../../src/life/rules/youtube.ts";
-import { faceMark, holdMark, postureMark, sleepNow, weekPhoto, weekWords } from "../../src/life/rules/face.ts";
+import { faceMark, holdMark, lastNight, postureMark, weekPhoto, weekWords } from "../../src/life/rules/face.ts";
 import { BANK } from "../../src/life/rules/tara-bank.ts";
-import { NO_HINTS, SOLVING, THINKING, dueAgain, hintFor, picksOn, setFor, setIsFresh, weakSpots, wrongIn } from "../../src/life/rules/tara.ts";
+import { TESTS } from "../../src/life/rules/tara-tests.ts";
+import { EMPTY_TEST, NO_HINTS, SOLVING, THINKING, dueAgain, hintFor, picksOn, setFor, setIsFresh, lastTest, testFor, testNeeds, weakSpots, wrongIn } from "../../src/life/rules/tara.ts";
 import { stillToDo } from "../../src/life/rules/tonight.ts";
 import { doneLifts, forgotten, lastSets, liveLift, newBests, volume } from "../../src/life/rules/gym.ts";
 import type { Tree } from "../../src/life/rules/types.ts";
@@ -163,10 +164,10 @@ test("coming back after missing the top habit gets its own mark", () => {
   assert.deepEqual([back(["2027-01-04"], "2027-01-04"), back(["2027-01-03", "2027-01-04"], "2027-01-04"), back(["2027-01-01"], "2027-01-01"), back([], "2027-01-04")], [true, false, false, false]);
 });
 
-test("this week's sleep and his usual bedtime", () => {
-  const n = (k: number, slept: number, bed: number) => [addDays(D, -k), { body: { slept, bed } }];
-  assert.deepEqual(sleepNow({ ...base, days: Object.fromEntries([n(0, 480, -30), n(1, 420, 0), n(2, 450, -60), n(9, 300, 90)]) }, D), { slept: 450, bed: 0, moves: 45 });
-  assert.deepEqual(sleepNow(base, D), {});
+test("sleep is last night's, never an older one", () => {
+  const t: Tree = { ...base, days: { [addDays(D, -1)]: { body: { slept: 420, sleepScore: 70 } } } };
+  assert.deepEqual(lastNight(t, D), { slept: undefined, score: undefined });
+  assert.deepEqual(lastNight({ ...base, days: { [D]: { body: { slept: 480, sleepScore: 88 } } } }, D), { slept: 480, score: 88 });
 });
 
 test("to-dos count towards the day as much as habits", () => {
@@ -334,6 +335,35 @@ test("TARA: a set is never used on two days, and an offline phone's answers stil
   for (const id of ["b1", "claude0", "claude1"]) assert.equal(picksOn(must(run(t, later, ten(next, id, "0---------", false))), next, id), "0---------", id);
   t = must(run(t, later, ten(next, "claude1", "0---------", false)));
   assert.equal(setIsFresh(t, addDays(D, 2)), false, "started and left is used");
+});
+
+test("the whole test: two parts of 22, nothing marked until both are in, and a part handed in stays put", () => {
+  const set = testFor(base)!, right = set.qs.map((q) => q.a).join(""), half = right.slice(0, 22) + "-".repeat(22);
+  const go = (t: Tree, picks: string, part: 0 | 1 | 2, secs: [number, number] = [60, 0], at = noon) => run(t, at, { do: "test", set: set.id, picks, secs, part });
+  assert.deepEqual([set.qs.length, set.qs.slice(0, 22).every((q) => THINKING.includes(q.k)), set.qs.slice(22).every((q) => SOLVING.includes(q.k))], [44, true, true]);
+  let t = must(go(base, half, 0));
+  assert.deepEqual([t.oxford!.tests![set.id].right, testFor(t)!.id, stillToDo(t, D).some((x) => x.is === "tara")], [undefined, set.id, true]);
+  t = must(go(t, half, 1, [2400, 0]));
+  assert.deepEqual(must(go(t, EMPTY_TEST, 0)), t, "no going back to part one");
+  t = must(go(t, "-".repeat(22) + right.slice(22, 40) + "----", 2, [2400, 1500]));
+  const r = t.oxford!.tests![set.id];
+  assert.deepEqual([r.right, r.done, Object.keys(t.oxford!.missed!).length, Object.values(t.oxford!.missed!)[0].mine], [[22, 18], noon, 4, -1]);
+  assert.deepEqual([stillToDo(t, D).some((x) => x.is === "tara"), growth(t, D).at(-1)!.n, lastTest(t).id], [false, 1, set.id], "it counts as the day's TARA");
+  assert.deepEqual(must(go(t, right, 2)), t, "marked once");
+  for (const bad of [go(base, "x", 0), go(base, half, 0, [2401, 0])]) assert.equal(bad, "bad");
+  assert.deepEqual([testFor(t), testNeeds(t), testNeeds(base)], [null, "thinking", "thinking"], "Claude keeps one ready");
+  const made = { ...t, oxford: { ...t.oxford, test: { id: "n1", qs: set.qs } } };
+  assert.deepEqual([testFor(made)!.id, testNeeds(made), testNeeds({ ...t, oxford: { ...t.oxford, draft: { id: "n1", qs: set.qs.slice(0, 22) } } })], ["n1", null, "solving"]);
+});
+
+test("the whole test's questions: whole, spread out, and the right one never stands out", () => {
+  for (const { qs } of TESTS) for (const h of [qs.slice(0, 22), qs.slice(22)]) {
+    assert.ok([0, 1, 2, 3, 4].every((n) => h.filter((q) => q.a === n).length <= 5));
+    for (const q of h) {
+      assert.ok(q.o.length === 5 && new Set(q.o).size === 5 && q.o[q.a] && q.w.length <= 240 && q.o.every((o) => o.length <= 110), q.q);
+      if (THINKING.includes(q.k)) assert.ok(q.o.some((o, i) => i !== q.a && o.length >= q.o[q.a].length) && q.p.split(" ").length >= 70 && q.p.split(" ").length <= 95, q.p);
+    }
+  }
 });
 
 test("study hours split into his three subjects, and the rest", () => {

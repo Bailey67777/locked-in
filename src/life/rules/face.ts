@@ -56,12 +56,8 @@ export function weekWords(tree: Tree, today: DayKey): Words[] {
   });
 }
 
-/** This week's sleep, and when he usually falls asleep: the middle of the last four weeks, and how far a normal night is from it. */
-export function sleepNow(tree: Tree, today: DayKey): { slept?: number; bed?: number; moves?: number } {
-  const last = (n: number, k: "slept" | "bed") => Array.from({ length: n }, (_, i) => tree.days?.[addDays(today, -i)]?.body?.[k]).filter((v): v is number => typeof v === "number");
-  const slept = last(7, "slept"), beds = last(28, "bed").sort((a, b) => a - b), bed = beds.length ? beds[Math.floor(beds.length / 2)] : undefined;
-  return { ...(slept.length ? { slept: mean(slept) } : {}), ...(bed !== undefined && beds.length > 2 ? { bed, moves: Math.round(mean(beds.map((b) => Math.abs(b - bed))) / 5) * 5 } : {}) };
-}
+/** Last night, kept under the day he woke up: the minutes he slept, and the score his WHOOP gave it. Never an older night. */
+export const lastNight = (tree: Tree, today: DayKey): { slept?: number; score?: number } => { const b = tree.days?.[today]?.body; return { slept: b?.slept, score: b?.sleepScore }; };
 
 /** The average of every day that has it. */
 export function average(tree: Tree, key: "recovery" | "steps", today: DayKey): number | undefined {

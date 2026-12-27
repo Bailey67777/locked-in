@@ -8,7 +8,7 @@ import { isThin } from "../rules/rate.ts";
 import { GRADES, SUBJECTS, isSubject, subjectName, type SubjectId, type TaraQ, type Tree, type Writes } from "../rules/types.ts";
 import { secret } from "./db";
 import { asked, toMark } from "../rules/oxford.ts";
-import { KINDS, SOLVING, TEN, THINKING, setIsFresh, weakSpots, type Kind } from "../rules/tara.ts";
+import { KINDS, SOLVING, TEN, THINKING, BATCH, PART, setIsFresh, testNeeds, weakSpots, type Kind } from "../rules/tara.ts";
 import { readFile } from "./files";
 import { load, write } from "./store";
 
@@ -105,7 +105,7 @@ export const TOOLS = [
     better: { type: "string", maxLength: 300, description: "The one thing that would make it better, to him, in one or two short plain sentences." },
     next: { type: "string", maxLength: 160, description: "The follow-up a tutor would ask next: one short question that presses on the weakest point of what he really said. He answers it out loud the next day. Leave it out if the question he answered was itself a follow-up." },
   }, ["date", "score", "said", "good", "better"], { again: true }),
-  tool("get_night", "See what tonight needs", "The list of what is still to do for him tonight, including anything missed in the last three days: days to rate, last week's photos, answers to mark, whether to write ten new TARA questions, and whether to look up this year's TARA dates. Start the nightly task here.", {}, [], { read: true }),
+  tool("get_night", "See what tonight needs", "The list of what is still to do for him tonight, including anything missed in the last three days: days to rate, last week's photos, answers to mark, whether to write TARA questions, and whether to look up this year's TARA dates. Start the nightly task here.", {}, [], { read: true }),
   tool("finish_night", "Say the night's jobs are done", "Call once at the very end of the nightly task, when every job has been done or tried. The app tells him if this hasn't happened.", {}, [], { again: true }),
   tool("set_tara_dates", "Save this year's TARA dates", "The 2027 dates for the TARA, read from https://esat-tmua.ac.uk/deadlines/ today. Only dates that are on that page for tests taken in autumn 2027. Never guess, and never use last year's.", {
     booking_opens: { ...DATE, description: "The day test booking opens." }, booking_closes: { ...DATE, description: "The last day to book." }, test_from: { ...DATE, description: "The first day of the October test window." }, test_to: { ...DATE, description: "The last day of it." },
@@ -125,11 +125,47 @@ export const TOOLS = [
       about: { type: "string", maxLength: 50, description: "What it is about, in a few words, so later ones don't repeat it." },
     } } },
   }, ["questions"], { again: true }),
+  tool("save_test", "Save questions for a whole TARA test", `Save ${BATCH} questions towards his next whole test: all critical thinking or all problem solving, whichever get_night says. Only when get_night says they are needed, and once a night. The same rules and checks as save_tara, without hints.`, {
+    questions: { type: "array", minItems: BATCH, maxItems: BATCH, items: { type: "object", additionalProperties: false, required: ["kind", "passage", "question", "options", "answer", "why", "about"], properties: {
+      kind: { type: "string", enum: [...THINKING, ...SOLVING], description: `Critical thinking: ${THINKING.join(", ")}. Problem solving: ${SOLVING.join(", ")}. similar means matching information given in two forms.` },
+      passage: { type: "string", maxLength: 620, description: "The argument or the facts. For critical thinking 70 to 95 words, like the real test, with something in it that isn't needed. For problem solving up to 70." },
+      table: { type: "array", maxItems: 7, items: { type: "array", minItems: 2, maxItems: 5, items: { type: "string", maxLength: 24 } }, description: "A small table, first row the headings. At least two of the problem solving questions need a table or a chart." },
+      chart: { type: "array", minItems: 2, maxItems: 7, items: { type: "object", additionalProperties: false, required: ["label", "value"], properties: { label: { type: "string", maxLength: 8 }, value: { type: "number", minimum: 0 } } }, description: "A bar chart, drawn with each bar's value on top." },
+      question: { type: "string", maxLength: 140 },
+      options: { type: "array", minItems: 5, maxItems: 5, items: { type: "string", maxLength: 110 }, description: "Numbers go in order, smallest first. In words, keep all five about as long as each other: the right one must not stand out as the longest." },
+      answer: { type: "integer", minimum: 0, maximum: 4, description: "Which option is right, counting from 0." },
+      why: { type: "string", maxLength: 240, description: "Why it is right, in one or two short plain sentences. Never call an option by a letter or number." },
+      about: { type: "string", maxLength: 50, description: "What it is about, in a few words, so later ones don't repeat it." },
+    } } },
+  }, ["questions"], { again: true }),
   tool("add_not_now", "Add to the Not now list", "Life Right is his only app until 1 January 2028. Ideas for new features, apps or trackers go on this list instead of being built. He looks at it on the 1st of each month.", { idea: { type: "string", maxLength: 300, description: "The idea, in a short line." } }, ["idea"]),
 ];
 
 /** A problem Claude can fix by calling again: its words are sent back as they are. */
 class Fix extends Error {}
+
+/** Reads questions Claude wrote, and sends back the first thing wrong with them. */
+function readQuestions(given: unknown[], hints: boolean): { qs: TaraQ[]; about: string[] } {
+  const about: string[] = [];
+  const qs = (given as Args[]).map((v, i): TaraQ => {
+    const at = `Question ${i + 1}: `, text = (k: string, max: number) => { const s = typeof v?.[k] === "string" ? line(v[k] as string) : ""; if (!s || s.length > max) throw new Fix(`${at}${k} must be 1 to ${max} characters.`); return s; };
+    if (![...THINKING, ...SOLVING].includes(v?.kind as Kind)) throw new Fix(`${at}kind must be one of: ${[...THINKING, ...SOLVING].join(", ")}.`);
+    const o = Array.isArray(v.options) ? v.options.map((x) => (typeof x === "string" ? line(x) : "")) : [];
+    if (o.length !== 5 || o.some((x) => !x || x.length > 110) || new Set(o.map((x) => x.toLowerCase())).size !== 5) throw new Fix(`${at}options must be five different answers, 110 characters each at most.`);
+    if (!Number.isInteger(v.answer) || (v.answer as number) < 0 || (v.answer as number) > 4) throw new Fix(`${at}answer must be 0 to 4.`);
+    about.push(text("about", 50));
+    const p = text("passage", 620), size = p.split(" ").length;
+    if (THINKING.includes(v.kind as Kind) ? size < 60 || size > 105 : size > 80) throw new Fix(`${at}the passage is ${size} words. Critical thinking needs 70 to 95, problem solving at most 70.`);
+    const rows = v.table as unknown, bars = v.chart as unknown;
+    if (rows !== undefined && !(Array.isArray(rows) && rows.length >= 2 && rows.length <= 7 && rows.every((r) => Array.isArray(r) && r.length === rows[0].length && r.length >= 2 && r.length <= 5 && r.every((x) => typeof x === "string" && x.length <= 24)))) throw new Fix(`${at}table must be 2 to 7 rows of the same 2 to 5 short texts.`);
+    if (bars !== undefined && !(Array.isArray(bars) && bars.length >= 2 && bars.length <= 7 && bars.every((b) => typeof b?.label === "string" && b.label.length <= 8 && typeof b.value === "number" && b.value >= 0 && Number.isFinite(b.value)))) throw new Fix(`${at}chart must be 2 to 7 bars, each with a short label and a value.`);
+    const h = hints ? text("hint", 110) : "", right = o[v.answer as number].toLowerCase();
+    if (right.length > 2 && h.toLowerCase().includes(right)) throw new Fix(`${at}the hint gives the answer away.`);
+    return { k: v.kind as Kind, p, q: text("question", 140), o, a: v.answer as number, w: text("why", 240), ...(h ? { h } : {}), ...(rows ? { t: rows as string[][] } : {}), ...(bars ? { c: { bars: (bars as { label: string; value: number }[]).map((b): [string, number] => [b.label, b.value]) } } : {}) };
+  });
+  return { qs, about };
+}
+
 type Args = Record<string, unknown>;
 type Ctx = { tree: Tree; now: number; today: DayKey };
 
@@ -318,6 +354,8 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       const ans = toMark(tree, today);
       out.push("", "## Spoken answer", ans ? `- One from ${ans.day} is waiting. ${ans.follow ? "It was a follow-up, so give no `next`." : "Give a `next` with it."}` : "None.");
       out.push("", "## Ten TARA questions for the app", setIsFresh(tree, today) ? "Not needed: he hasn't started the last ten." : "Needed. Call get_tara first.");
+      const next = testNeeds(tree), left = tree.oxford?.draft?.qs.length ?? 0;
+      out.push("", `## ${BATCH} questions for his next whole test`, next ? `Needed. He has ${left} of ${PART * 2} so far. Write ${BATCH} ${next === "thinking" ? "critical thinking" : "problem solving"} questions, all of that sort, and save them with save_test. Same rules, same checks and same fields as the ten TARA questions, but no hints. Use ${next === "thinking" ? "at least five kinds" : "all three kinds, and give at least four of them a table or a chart"}. Do this after the ten.` : "Not needed: a whole test is waiting for him.");
       const d = tree.oxford?.dates, look = today >= "2027-05-01" && today <= "2027-09-30" && (!d || now - d.at > 7 * 86_400_000);
       out.push("", "## This year's TARA dates", look ? `Look at https://esat-tmua.ac.uk/deadlines/ and ${d ? "check the saved ones are still right" : "save them with set_tara_dates if the dates for autumn 2027 are out"}.` : "Nothing to do.");
       return { say: out.join("\n") };
@@ -337,23 +375,7 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       if (setIsFresh(tree, today)) return { say: "He hasn't started the last ten, so these weren't kept. Nothing more to do." };
       const given = args.questions;
       if (!Array.isArray(given) || given.length !== TEN) throw new Fix(`questions must be a list of exactly ${TEN}.`);
-      const about: string[] = [];
-      const qs = given.map((v: Args, i): TaraQ => {
-        const at = `Question ${i + 1}: `, text = (k: string, max: number) => { const s = typeof v?.[k] === "string" ? line(v[k] as string) : ""; if (!s || s.length > max) throw new Fix(`${at}${k} must be 1 to ${max} characters.`); return s; };
-        if (![...THINKING, ...SOLVING].includes(v?.kind as Kind)) throw new Fix(`${at}kind must be one of: ${[...THINKING, ...SOLVING].join(", ")}.`);
-        const o = Array.isArray(v.options) ? v.options.map((x) => (typeof x === "string" ? line(x) : "")) : [];
-        if (o.length !== 5 || o.some((x) => !x || x.length > 110) || new Set(o.map((x) => x.toLowerCase())).size !== 5) throw new Fix(`${at}options must be five different answers, 110 characters each at most.`);
-        if (!Number.isInteger(v.answer) || (v.answer as number) < 0 || (v.answer as number) > 4) throw new Fix(`${at}answer must be 0 to 4.`);
-        about.push(text("about", 50));
-        const p = text("passage", 620), size = p.split(" ").length;
-        if (THINKING.includes(v.kind as Kind) ? size < 60 || size > 105 : size > 80) throw new Fix(`${at}the passage is ${size} words. Critical thinking needs 70 to 95, problem solving at most 70.`);
-        const rows = v.table as unknown, bars = v.chart as unknown;
-        if (rows !== undefined && !(Array.isArray(rows) && rows.length >= 2 && rows.length <= 7 && rows.every((r) => Array.isArray(r) && r.length === rows[0].length && r.length >= 2 && r.length <= 5 && r.every((x) => typeof x === "string" && x.length <= 24)))) throw new Fix(`${at}table must be 2 to 7 rows of the same 2 to 5 short texts.`);
-        if (bars !== undefined && !(Array.isArray(bars) && bars.length >= 2 && bars.length <= 7 && bars.every((b) => typeof b?.label === "string" && b.label.length <= 8 && typeof b.value === "number" && b.value >= 0 && Number.isFinite(b.value)))) throw new Fix(`${at}chart must be 2 to 7 bars, each with a short label and a value.`);
-        const h = text("hint", 110), right = o[v.answer as number].toLowerCase();
-        if (right.length > 2 && h.toLowerCase().includes(right)) throw new Fix(`${at}the hint gives the answer away.`);
-        return { k: v.kind as Kind, p, q: text("question", 140), o, a: v.answer as number, w: text("why", 240), h, ...(rows ? { t: rows as string[][] } : {}), ...(bars ? { c: { bars: (bars as { label: string; value: number }[]).map((b): [string, number] => [b.label, b.value]) } } : {}) };
-      });
+      const { qs, about } = readQuestions(given, true);
       const thinking = qs.filter((q) => THINKING.includes(q.k)).length;
       if (thinking !== TEN / 2) throw new Fix(`Half must be critical thinking and half problem solving. These have ${thinking} critical thinking.`);
       if (Math.max(...[0, 1, 2, 3, 4].map((n) => qs.filter((q) => q.a === n).length)) > 4) throw new Fix("Too many share the same answer position. Move the right answers around.");
@@ -361,6 +383,18 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       if (long > 1) throw new Fix(`In ${long} of the critical thinking questions the right answer is the longest, which gives it away. Even the lengths out.`);
       if (qs.filter((q) => q.t || q.c).length < 2) throw new Fix("At least two of the problem solving questions need a table or a chart.");
       return { say: "Saved ten questions.", writes: { "oxford/set": { id: uid(), at: now, qs }, ...(tree.oxford?.set ? { "oxford/prev": tree.oxford.set } : {}), "oxford/asked": [...(tree.oxford?.asked ?? []), ...about].slice(-120) } };
+    }
+    case "save_test": {
+      const next = testNeeds(tree), given = args.questions, had = tree.oxford?.draft;
+      if (!next) return { say: "A whole test is already waiting for him, so these weren't kept. Nothing more to do." };
+      if (!Array.isArray(given) || given.length !== BATCH) throw new Fix(`questions must be a list of exactly ${BATCH}.`);
+      const { qs, about } = readQuestions(given, false), want = next === "thinking" ? THINKING : SOLVING;
+      if (!qs.every((q) => want.includes(q.k))) throw new Fix(`All ${BATCH} must be ${next === "thinking" ? "critical thinking" : "problem solving"} this time: ${want.join(", ")}.`);
+      if (Math.max(...[0, 1, 2, 3, 4].map((n) => qs.filter((q) => q.a === n).length)) > 4) throw new Fix("Too many share the same answer position. Move the right answers around.");
+      if (next === "thinking" && qs.filter((q) => q.o.every((o, i) => i === q.a || o.length < q.o[q.a].length)).length > 1) throw new Fix("In more than one the right answer is the longest, which gives it away. Even the lengths out.");
+      if (next === "solving" && qs.filter((q) => q.t || q.c).length < 4) throw new Fix("At least four need a table or a chart.");
+      const all = [...(had?.qs ?? []), ...qs], id = had?.id ?? uid(), whole = all.length >= PART * 2;
+      return { say: whole ? "Saved. That is a whole test, and it is ready for him." : `Saved. ${all.length} of ${PART * 2} so far. The rest are for the next nights: don't call this again tonight.`, writes: { ...(whole ? { "oxford/test": { id, at: now, qs: all }, "oxford/draft": null } : { "oxford/draft": { id, qs: all } }), "oxford/asked": [...(tree.oxford?.asked ?? []), ...about].slice(-120) } };
     }
     case "add_not_now": {
       const text = words(args, "idea", 300, true);

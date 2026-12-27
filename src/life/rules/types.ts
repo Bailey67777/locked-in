@@ -23,6 +23,8 @@ export type PhotoMeta = { id: string; w: number; h: number; at: number; cap?: st
 export type DayBody = {
   /** Minutes asleep the night before. */
   slept?: number;
+  /** WHOOP's score for that sleep, 0 to 100. */
+  sleepScore?: number;
   /** When he fell asleep the night before, in minutes from midnight: -30 is half past eleven. */
   bed?: number;
   steps?: number;
@@ -94,6 +96,11 @@ export type Oxford = {
   prev?: TaraSet;
   /** `hints` has a 1 for each question he opened the hint on. `secs` is how long he has had them open. `right` counts only once it is done. */
   tara?: Record<DayKey, { set: string; picks: string; right: number; hints?: string; secs?: number; by?: Record<string, [number, number]>; at?: number; done?: number }>;
+  /** Whole tests he has done, by the set they were (see tara.ts). `part` is where he is: 0, 1, or 2 when both are handed in. */
+  tests?: Record<string, { picks: string; secs: [number, number]; part: 0 | 1 | 2; at: number; right?: [number, number]; by?: Record<string, [number, number]>; done?: number }>;
+  /** The next whole test, once Claude has written all of it, and the one it is part way through. */
+  test?: TaraSet;
+  draft?: { id: string; qs: TaraQ[] };
   /** Questions he got wrong, until he has got each one right twice. */
   missed?: Record<string, Missed>;
   /** This year's TARA dates, once they are out, and when he said he had booked. */
@@ -104,7 +111,7 @@ export type Oxford = {
 };
 /** One question: what kind, the passage, the question, five answers, which is right (from 0), why, and a hint for when he is stuck. */
 export type TaraQ = { k: Kind; p: string; q: string; o: string[]; a: number; w: string; h?: string; t?: string[][]; c?: { bars: [string, number][] } };
-/** One he got wrong: `a` is the right answer, `mine` is his. */
+/** One he got wrong: `a` is the right answer, `mine` is his, or -1 if he left it. */
 export type Missed = { day: DayKey; due: DayKey; step: 0 | 1; a: number; mine: number; q: TaraQ };
 export type TaraSet = { id: string; at?: number; qs: TaraQ[] };
 /** Something he means to have done by the end of 2027. */

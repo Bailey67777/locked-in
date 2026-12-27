@@ -1,7 +1,7 @@
 import { addDays, dayAt, isDay, isOpen, type DayKey } from "./days.ts";
 import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn } from "./habits.ts";
 import { MAX_MOVES, MAX_SETS, minutes, setsDone } from "./gym.ts";
-import { EMPTY, NO_HINTS, TEN, afterAgain, answered, misses, setOf, tally, wrongIn } from "./tara.ts";
+import { EMPTY, EMPTY_TEST, NO_HINTS, PART, PART_CLOCK, TEN, afterAgain, answered, misses, setOf, tally, testOf, wrongIn } from "./tara.ts";
 import { GRADES, SLOTS, isSubject, type DayKind, type Habit, type Lift, type PhotoMeta, type Place, type Slot, type SubjectId, type Todo, type Tree, type Writes } from "./types.ts";
 
 /**
@@ -26,6 +26,7 @@ export type Op = { id: string; t: number } & (
   | { do: "goal"; item: string; text: string }
   | { do: "kill"; item: string; on: boolean }
   | { do: "tara"; day: DayKey; set: string; picks: string; hints: string; secs: number; mark: boolean }
+  | { do: "test"; set: string; picks: string; secs: [number, number]; part: 0 | 1 | 2 }
   | { do: "again"; item: string; pick: number }
   | { do: "booked"; on: boolean }
   | { do: "answer"; day: DayKey; q: number; follow?: string; file: string; secs: number }
@@ -194,6 +195,17 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
       if (!op.mark) return !now && op.picks === EMPTY && op.hints === NO_HINTS && !op.secs ? NOTHING : { writes: { [`oxford/tara/${op.day}`]: rec } };
       if (answered(op.picks) < TEN) return no("empty");
       return { writes: { [`oxford/tara/${op.day}`]: { ...rec, right: TEN - wrongIn(set.qs, op.picks).length, by: tally(set.qs, op.picks), done: t }, ...misses(tree, set, op.picks, op.day) } };
+    }
+    case "test": {
+      const set = testOf(tree, op.set), was = tree.oxford?.tests?.[op.set];
+      if (!set || !/^[0-4-]{44}$/.test(op.picks) || ![0, 1, 2].includes(op.part) || !Array.isArray(op.secs) || op.secs.length !== 2 || op.secs.some((n) => !Number.isInteger(n) || n < 0 || n > PART_CLOCK)) return no("bad");
+      if (was?.done || (was && op.part < was.part)) return NOTHING;
+      // A part he has handed in stays as it was.
+      const picks = was?.part ? was.picks.slice(0, PART) + op.picks.slice(PART) : op.picks, at = `oxford/tests/${set.id}`, rec = { picks, secs: op.secs, part: op.part, at: t };
+      if (!was && picks === EMPTY_TEST && !op.part && !op.secs[0]) return NOTHING;
+      if (op.part < 2) return { writes: { [at]: rec } };
+      const right = [0, PART].map((from) => PART - wrongIn(set.qs.slice(from, from + PART), picks.slice(from, from + PART)).length);
+      return { writes: { [at]: { ...rec, right, by: tally(set.qs, picks), done: t }, ...misses(tree, set, picks, dayAt(t)) } };
     }
     case "again": {
       const m = tree.oxford?.missed?.[op.item];
