@@ -143,18 +143,6 @@ assert.deepEqual((await db("GET", `${space("life")}/oxford/set/qs/3/t`))[0], ["S
 assert.match((await tool("save_tara", { questions: ten })).text, /weren't kept/);
 assert.match((await tool("get_tara")).text, /no new ones are needed[\s\S]*thing 9/);
 ok("TARA: ten whole questions are kept, broken ones and giveaways are sent back, and ones he hasn't started are never replaced");
-// The next whole test, eleven a night: the right sort, whole, and never over one that is waiting
-const { TESTS } = await import("../../src/life/rules/tara-tests.ts");
-const eleven = (n) => TESTS[0].qs.slice(n * 11, n * 11 + 11).map((q, i) => ({ kind: q.k, passage: q.p, question: q.q, options: q.o, answer: q.a, why: q.w, about: `t ${n} ${i}`, ...(q.t ? { table: q.t } : {}), ...(q.c ? { chart: q.c.bars.map(([label, value]) => ({ label, value })) } : {}) }));
-assert.match((await tool("get_night")).text, /He has 0 of 44 so far. Write 11 critical thinking/);
-assert.ok((await tool("save_test", { questions: eleven(2) })).bad);
-assert.ok((await tool("save_test", { questions: eleven(0).slice(1) })).bad);
-for (const n of [0, 1, 2]) assert.match((await tool("save_test", { questions: eleven(n) })).text, new RegExp(`${(n + 1) * 11} of 44`));
-assert.match((await tool("get_night")).text, /He has 33 of 44 so far. Write 11 problem solving/);
-assert.match((await tool("save_test", { questions: eleven(3) })).text, /ready for him/);
-assert.deepEqual([(await db("GET", `${space("life")}/oxford/test/qs`)).length, await db("GET", `${space("life")}/oxford/draft`)], [44, null]);
-assert.match((await tool("save_test", { questions: eleven(0) })).text, /weren't kept/);
-ok("a whole test is written a few questions a night, and never over one he hasn't done");
 const dates = { booking_opens: "2027-07-19", booking_closes: "2027-09-27", test_from: "2027-10-11", test_to: "2027-10-15" };
 for (const bad of [{ ...dates, booking_opens: "2026-07-20", booking_closes: "2026-09-28", test_from: "2026-10-12", test_to: "2026-10-16" }, { ...dates, booking_closes: "2027-07-01" }]) assert.ok((await tool("set_tara_dates", bad)).bad);
 assert.match((await tool("set_tara_dates", dates)).text, /Saved/);

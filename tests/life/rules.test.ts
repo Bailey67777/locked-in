@@ -13,8 +13,7 @@ import { DATES, asked, datesNow, growth, questionNow, questionOf, taraNext, toMa
 import { inPlace } from "../../src/life/rules/youtube.ts";
 import { faceMark, holdMark, lastNight, postureMark, weekPhoto, weekWords } from "../../src/life/rules/face.ts";
 import { BANK } from "../../src/life/rules/tara-bank.ts";
-import { TESTS } from "../../src/life/rules/tara-tests.ts";
-import { EMPTY_TEST, NO_HINTS, SOLVING, THINKING, dueAgain, hintFor, picksOn, setFor, setIsFresh, lastTest, testFor, testNeeds, weakSpots, wrongIn } from "../../src/life/rules/tara.ts";
+import { SOLVING, THINKING, dueAgain, hintFor, picksOn, setFor, setIsFresh, weakSpots, wrongIn } from "../../src/life/rules/tara.ts";
 import { stillToDo } from "../../src/life/rules/tonight.ts";
 import { doneLifts, forgotten, lastSets, liveLift, newBests, volume } from "../../src/life/rules/gym.ts";
 import type { Tree } from "../../src/life/rules/types.ts";
@@ -293,18 +292,18 @@ test("TARA: every question in the app is whole, half and half, and nothing gives
 
 /** Does today's ten: right on the first `good`, wrong on the rest. */
 const picksFor = (qs: { a: number }[], good: number) => qs.map((q, i) => (i < good ? q.a : (q.a + 1) % 5)).join("");
-const ten = (day: string, set: string, picks: string, mark = true, secs = 60, hints = NO_HINTS) => ({ do: "tara" as const, day, set, picks, hints, secs, mark });
+const ten = (day: string, set: string, picks: string, mark = true, secs = 60) => ({ do: "tara" as const, day, set, picks, secs, mark });
 
 test("TARA: nothing is marked until he finishes, he can change his mind, and then it stays", () => {
   const set = setFor(base, D), half = `${set.qs[0].a}---------`;
-  let t = must(run(base, noon, ten(D, set.id, half, false, 40, "0100000000")));
-  assert.deepEqual([t.oxford!.tara![D].right, t.oxford!.tara![D].by, t.oxford!.tara![D].done, t.oxford!.missed, t.oxford!.tara![D].hints], [0, undefined, undefined, undefined, "0100000000"]);
+  let t = must(run(base, noon, ten(D, set.id, half, false, 40)));
+  assert.deepEqual([t.oxford!.tara![D].right, t.oxford!.tara![D].by, t.oxford!.tara![D].done, t.oxford!.missed], [0, undefined, undefined, undefined]);
   assert.equal(run(t, noon, ten(D, set.id, half)), "empty", "all ten first");
   t = must(run(t, noon, ten(D, set.id, picksFor(set.qs, 0), false, 300)));
   t = must(run(t, noon, ten(D, set.id, picksFor(set.qs, 7), true, 1100)));
   assert.deepEqual([t.oxford!.tara![D].right, t.oxford!.tara![D].secs, t.oxford!.tara![D].done, Object.keys(t.oxford!.missed!).length, wrongIn(set.qs, t.oxford!.tara![D].picks)], [7, 1100, noon, 3, [7, 8, 9]]);
   assert.deepEqual(must(run(t, noon, ten(D, set.id, picksFor(set.qs, 10)))), t, "marked once");
-  for (const bad of [ten(D, "gone", half, false), ten(D, set.id, "9---------", false), ten(D, set.id, half, false, -1), ten(D, set.id, half, false, 1, "x"), ten(addDays(D, 1), set.id, half, false)]) assert.equal(run(base, noon, bad), "bad");
+  for (const bad of [ten(D, "gone", half, false), ten(D, set.id, "9---------", false), ten(D, set.id, half, false, -1), ten(addDays(D, 1), set.id, half, false)]) assert.equal(run(base, noon, bad), "bad");
   assert.ok([...THINKING, ...SOLVING].every((k) => hintFor({ ...set.qs[0], k, h: undefined }).length > 10), "one written before hints still has one");
 });
 
@@ -335,35 +334,6 @@ test("TARA: a set is never used on two days, and an offline phone's answers stil
   for (const id of ["b1", "claude0", "claude1"]) assert.equal(picksOn(must(run(t, later, ten(next, id, "0---------", false))), next, id), "0---------", id);
   t = must(run(t, later, ten(next, "claude1", "0---------", false)));
   assert.equal(setIsFresh(t, addDays(D, 2)), false, "started and left is used");
-});
-
-test("the whole test: two parts of 22, nothing marked until both are in, and a part handed in stays put", () => {
-  const set = testFor(base)!, right = set.qs.map((q) => q.a).join(""), half = right.slice(0, 22) + "-".repeat(22);
-  const go = (t: Tree, picks: string, part: 0 | 1 | 2, secs: [number, number] = [60, 0], at = noon) => run(t, at, { do: "test", set: set.id, picks, secs, part });
-  assert.deepEqual([set.qs.length, set.qs.slice(0, 22).every((q) => THINKING.includes(q.k)), set.qs.slice(22).every((q) => SOLVING.includes(q.k))], [44, true, true]);
-  let t = must(go(base, half, 0));
-  assert.deepEqual([t.oxford!.tests![set.id].right, testFor(t)!.id, stillToDo(t, D).some((x) => x.is === "tara")], [undefined, set.id, true]);
-  t = must(go(t, half, 1, [2400, 0]));
-  assert.deepEqual(must(go(t, EMPTY_TEST, 0)), t, "no going back to part one");
-  t = must(go(t, "-".repeat(22) + right.slice(22, 40) + "----", 2, [2400, 1500]));
-  const r = t.oxford!.tests![set.id];
-  assert.deepEqual([r.right, r.done, Object.keys(t.oxford!.missed!).length, Object.values(t.oxford!.missed!)[0].mine], [[22, 18], noon, 4, -1]);
-  assert.deepEqual([stillToDo(t, D).some((x) => x.is === "tara"), growth(t, D).at(-1)!.n, lastTest(t).id], [false, 1, set.id], "it counts as the day's TARA");
-  assert.deepEqual(must(go(t, right, 2)), t, "marked once");
-  for (const bad of [go(base, "x", 0), go(base, half, 0, [2401, 0])]) assert.equal(bad, "bad");
-  assert.deepEqual([testFor(t), testNeeds(t), testNeeds(base)], [null, "thinking", "thinking"], "Claude keeps one ready");
-  const made = { ...t, oxford: { ...t.oxford, test: { id: "n1", qs: set.qs } } };
-  assert.deepEqual([testFor(made)!.id, testNeeds(made), testNeeds({ ...t, oxford: { ...t.oxford, draft: { id: "n1", qs: set.qs.slice(0, 22) } } })], ["n1", null, "solving"]);
-});
-
-test("the whole test's questions: whole, spread out, and the right one never stands out", () => {
-  for (const { qs } of TESTS) for (const h of [qs.slice(0, 22), qs.slice(22)]) {
-    assert.ok([0, 1, 2, 3, 4].every((n) => h.filter((q) => q.a === n).length <= 5));
-    for (const q of h) {
-      assert.ok(q.o.length === 5 && new Set(q.o).size === 5 && q.o[q.a] && q.w.length <= 240 && q.o.every((o) => o.length <= 110), q.q);
-      if (THINKING.includes(q.k)) assert.ok(q.o.some((o, i) => i !== q.a && o.length >= q.o[q.a].length) && q.p.split(" ").length >= 70 && q.p.split(" ").length <= 95, q.p);
-    }
-  }
 });
 
 test("study hours split into his three subjects, and the rest", () => {

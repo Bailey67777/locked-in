@@ -1,4 +1,4 @@
-import { addDays, dateName, dayAt, type DayKey } from "./days.ts";
+import { addDays, dateName, type DayKey } from "./days.ts";
 import { PUZZLES } from "./puzzles.ts";
 import type { Tree } from "./types.ts";
 
@@ -121,12 +121,11 @@ export const datesNow = (tree: Tree): OxDate[] => DATES.map((d) => { const t = t
 /** Today's answer, once there is a real one. */
 export const spokeOn = (tree: Tree, day: DayKey) => (tree.oxford?.answers?.[day]?.secs ?? 0) >= SHORT;
 
-/** How much he has done for Oxford, adding up day by day: one for each answer, each ten questions and each whole test. */
+/** How much he has done for Oxford, adding up day by day: one for each answer, one for each ten questions. */
 export function growth(tree: Tree, today: DayKey): { day: DayKey; n: number }[] {
   const by = new Map<DayKey, number>(), add = (d: DayKey) => by.set(d, (by.get(d) ?? 0) + 1);
   for (const d of Object.keys(tree.oxford?.answers ?? {})) if (d <= today && spokeOn(tree, d)) add(d);
   for (const [d, r] of Object.entries(tree.oxford?.tara ?? {})) if (d <= today && r.done) add(d);
-  for (const t of Object.values(tree.oxford?.tests ?? {})) if (t.done && dayAt(t.done) <= today) add(dayAt(t.done));
   const days = [...by.keys()].sort();
   if (!days.length) return [];
   let n = 0;
