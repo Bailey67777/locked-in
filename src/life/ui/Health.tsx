@@ -31,16 +31,15 @@ export function Picture({ id, className, alt }: { id?: string; className?: strin
 }
 
 /** Comparing two days has no button: three quick taps on the word Health. */
-export function Health({ tree, today, now, go }: { tree: Tree; today: DayKey; now: number; go: (v: GymView) => void }) {
-  const [view, setView] = useState<Shot | "compare" | null>(null);
-  const three = useTriple(() => setView("compare"));
+export function Health({ tree, today, now, go, onCompare }: { tree: Tree; today: DayKey; now: number; go: (v: GymView) => void; onCompare: () => void }) {
+  const [view, setView] = useState<Shot | null>(null);
+  const three = useTriple(onCompare);
   const { slept, score } = lastNight(tree, today), recovery = average(tree, "recovery", today), steps = average(tree, "steps", today);
-  if (view === "compare") return <Compare tree={tree} onClose={() => setView(null)} />;
   if (view) return <Camera tree={tree} today={today} first={view} onClose={() => setView(null)} />;
   return (
     <section className="home">
       <div className="daypick"><h1 onClick={three}>Health</h1></div>
-      <div className="flow roomy">
+      <div className="flow roomy lhe">
         <div className="shots tall">
           {SHOTS.map((id) => { const p = shot(tree, today, id), name = NAMES[id]; return <button key={id} type="button" className="card shot" onClick={() => setView(id)} aria-label={p ? `${name}, taken today` : `Take today's ${name.toLowerCase()} photo`}>{p ? <Picture id={p.id} alt={`${name} today`} /> : <Outline slot={id} />}<b>{name}</b></button>; })}
         </div>
@@ -124,7 +123,7 @@ export function Camera({ tree, today, first, onClose }: { tree: Tree; today: Day
   );
 }
 
-function Compare({ tree, onClose }: { tree: Tree; onClose: () => void }) {
+export function Compare({ tree, onClose }: { tree: Tree; onClose: () => void }) {
   const [slot, setSlot] = useState<Shot>(daysWith(tree, "body").length > 1 ? "body" : "face");
   const days = daysWith(tree, slot);
   const [pick, setPick] = useState<[DayKey | null, DayKey | null]>([null, null]);

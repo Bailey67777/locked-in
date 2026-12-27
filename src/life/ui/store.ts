@@ -246,6 +246,9 @@ export function act(what: NoId<Op>): string | null {
   return null;
 }
 
+/** Asks for the newest now, for a tab where something may be changing. */
+export const fresher = () => { if (snap.phase === "open") void (pass ? sync() : renew()); };
+
 async function sync() {
   if (sending || !pass) return;
   sending = true;

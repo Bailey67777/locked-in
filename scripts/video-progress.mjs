@@ -36,6 +36,8 @@ if (hit?.state === "script" && !script) stop("Hugo hasn't read that script yet. 
 if (opt.script && (script.length < 200 || script.length > 20_000)) stop("The script has to be the whole thing, up to 20,000 letters.");
 if (opt.script && (!facts.length || facts.length > 40 || facts.some((f) => !/^.{3,300}\|\s*https:\/\/\S+$/.test(f)))) stop("Every fact in the script needs a line in --facts: the fact | https://where-it-is-from");
 if (!script && pct > 30 && !hit?.scriptOk && (hit?.pct ?? 0) <= 30 && hit?.state !== "review") stop("Hugo reads the script before any voice or picture is made. Send it with --script and --facts, and wait for his yes.");
+// "Script ready to read" with no script leaves him staring at a bar with nothing to open.
+if (!script && !hit?.scriptOk && /script/i.test(doing ?? "") && /ready|done|finished|to read/i.test(doing)) stop("Send the script itself, so Hugo can read it: --script script.txt --facts facts.txt");
 if (hit?.state !== "review" && hit?.state !== "script" && !active.some((v) => v.id === hit?.id) && active.length >= room) stop(`All ${PLACES} of Hugo's places for videos are taken. Stop this one. In them now: ${[...his, ...active].map((v) => v.title).join("; ")}.`);
 const list = Object.entries(yt.channels ?? {}).sort((a, b) => a[1].at - b[1].at).map(([id]) => id), channel = list[(Number(opt.channel) || 1) - 1] ?? list[0] ?? "c1";
 const id = hit?.id ?? randomBytes(6).toString("hex"), done = pct >= 100;

@@ -28,7 +28,7 @@ export function Academics({ tree, today, onSubject }: { tree: Tree; today: DayKe
   return (
     <section className="home">
       <div className="daypick"><h1>Academics</h1></div>
-      <div className="flow roomy">
+      <div className={`flow roomy lac${tests.length ? "" : " few"}`}>
         {tests.length > 0 && <div className="card gap">{tests.map((e) => <div key={e.id} className="line test"><span><b>{e.title}</b><small>{[e.subject && subjectName(e.subject), dateName(e.date)].filter(Boolean).join(", ")}</small></span><em>{away(daysBetween(today, e.date))}</em></div>)}</div>}
         <div className="card">
           {SUBJECTS.map(({ id, name, colour }) => {

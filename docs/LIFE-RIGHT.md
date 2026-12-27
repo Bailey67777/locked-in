@@ -103,7 +103,9 @@ He asked for research on how to improve the app (`reports/Making Life Right bett
 - **No phone reminder at 9:30.** He only meant the red block in the app. The knock (`/api/life/nudge`) and Vercel's schedules are gone. Phone alerts are only for a video that is ready for him, and off until he turns them on.
 - **Health shows last night** (`lastNight`): hours slept and the sleep score, never an average or an older night. The score and recovery both come from WHOOP (`sleepScore`, `recovery`), which isn't connected, so they are blank until it is.
 - The study graph has no key: he knows the colours.
-- The ten kill list looks were "tacky and ai, 0/10". Don't go near costumes and props again (posters, bullets, neon, graves).
+- **The kill list is Daylight** (`ui/Kill.tsx`), his pick from ten moving ideas: black shutters with the sun behind them. Five quick taps on a goal's **own name** split its shutter and the light stays in. A tap anywhere else goes straight on (it used to be the whole row, and he killed one by accident that way). No waiting: one tap on a name goes on after a third of a second. No costumes or props in any look (he gave those 0/10).
+- **On a laptop** (900px and wider, the last block of `life.css`) every tab uses the whole width, with the five names along the top; three clicks on Oxford or Health do what they do on the phone. `.side` and `.col` are only real boxes there. The phone is unchanged.
+- **Videos** refresh every 8 seconds while the YouTube tab is open (`fresher`). `video-progress.mjs` refuses "script ready" without the script itself.
 
 ## YouTube
 

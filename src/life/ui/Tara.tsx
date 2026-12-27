@@ -41,7 +41,7 @@ function useFit(...on: unknown[]) {
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const fit = () => { let px = 19; do el.style.fontSize = `${px}px`; while (el.scrollHeight > el.clientHeight + 1 && (px -= 0.5) >= 11); };
+    const fit = () => { let px = innerWidth < 900 ? 19 : 23; do el.style.fontSize = `${px}px`; while (el.scrollHeight > el.clientHeight + 1 && (px -= 0.5) >= 11); };
     fit();
     const size = new ResizeObserver(fit);
     size.observe(el);
@@ -56,13 +56,17 @@ function Question({ q, mine, marked, onPick }: { q: TaraQ; mine: number | null; 
   const box = useFit(q, marked), top = Math.max(1, ...(q.c?.bars ?? []).map((b) => b[1]));
   return (
     <div className="ask10" ref={box}>
+      <div className="col">
       <p>{q.p}</p>
       {q.t && <table className="card">{q.t.map((r, i) => i ? <tbody key={i}><tr>{r.map((c, j) => <td key={j}>{c}</td>)}</tr></tbody> : <thead key={i}><tr>{r.map((c, j) => <th key={j}>{c}</th>)}</tr></thead>)}</table>}
       {q.c && <div className="card chart" role="img" aria-label={q.c.bars.map(([l, v]) => `${l} ${v}`).join(", ")}>{q.c.bars.map(([l, v]) => <span key={l}><b>{v.toLocaleString("en-GB")}</b><i style={{ height: `${((v / top) * 5.4).toFixed(2)}em` }} /><em>{l}</em></span>)}</div>}
+      </div>
+      <div className="col">
       <p className="q">{q.q}</p>
       <div className="card" role="radiogroup" aria-label="Answers">{q.o.map((o, i) => <button key={i} type="button" role="radio" aria-checked={mine === i} className={`opt${marked ? (i === q.a ? " yes" : mine === i ? " nope" : "") : mine === i ? " mine" : ""}`} disabled={marked} onClick={() => onPick?.(i)}><b>{LETTERS[i]}</b><span>{o}</span></button>)}</div>
       {marked && mine !== q.a && <p className="why hint">{hintFor(q)}</p>}
       {marked && <p className="why" role="status">{q.w}</p>}
+      </div>
     </div>
   );
 }

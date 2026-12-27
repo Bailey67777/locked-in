@@ -21,7 +21,7 @@ export function YouTube({ tree, today }: { tree: Tree; today: DayKey }) {
   return (
     <section className="home">
       <div className="daypick"><h1>YouTube</h1></div>
-      <div className="flow roomy">
+      <div className="flow roomy lyt">
         <Bars days={dailyViews(tree, today)} colours={list.map((c) => c.colour)} names={list.map((c) => c.name)} total={totalViews(tree).toLocaleString("en-GB")} unit="views" also={`${posted(tree)} posted`} label="New views on each of the last 28 days" />
         {places.length > 0 && <div className="card after">{places.map((v) => v.state !== "making" ? <button key={v.id} type="button" className="vid" onClick={() => setOpen(v.id)}><Thumb v={v} /><span><b>{v.title}</b><em>{v.state === "review" ? "Review it" : v.state === "script" ? "Read the script" : "Ready to upload"}</em></span></button> : <div key={v.id} className="vid"><Thumb v={v} /><span><b>{v.title}</b><i><i style={{ width: `${v.pct ?? 0}%` }} /></i><small>{v.pct ?? 0}%, {(v.doing ?? "making it").replace(/^./, (c) => c.toLowerCase())}</small></span></div>)}</div>}
       </div>

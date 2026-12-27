@@ -11,13 +11,13 @@ import { BRISTOL, type Place, type SubjectId } from "../rules/types.ts";
 import { Academics, SubjectPage } from "./Academics.tsx";
 import { Habits, Submit } from "./Habits.tsx";
 import { Gym, type GymView } from "./Gym.tsx";
-import { Camera, FromPhone, Health } from "./Health.tsx";
+import { Camera, Compare, FromPhone, Health } from "./Health.tsx";
 import { LockScreen, PairScreen } from "./Lock.tsx";
 import { KillList } from "./Kill.tsx";
 import { Oxford, Speak } from "./Oxford.tsx";
 import { Morning } from "./Morning.tsx";
 import { DayPage, Settings, Setup } from "./Pages.tsx";
-import { act, begin, getSnap, serverSnap, subscribe } from "./store.ts";
+import { act, begin, fresher, getSnap, serverSnap, subscribe } from "./store.ts";
 import { Tara } from "./Tara.tsx";
 import { YouTube } from "./YouTube.tsx";
 import { Year } from "./Year.tsx";
@@ -63,7 +63,7 @@ export default function Life() {
   );
 }
 
-type Over = { is: "day"; day: DayKey } | { is: "submit"; day: DayKey } | { is: "subject"; subject: SubjectId } | { is: "settings"; page?: "goals" } | { is: Due } | { is: "phone" } | { is: "habits" } | null;
+type Over = { is: "day"; day: DayKey } | { is: "submit"; day: DayKey } | { is: "subject"; subject: SubjectId } | { is: "settings"; page?: "goals" } | { is: Due } | { is: "phone" } | { is: "compare" } | { is: "habits" } | null;
 
 function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree: ReturnType<typeof getSnap>["tree"]; unsent: number; online: boolean; look: LookChoice; setLook: (l: LookChoice) => void }) {
   const today = dayAt(now);
@@ -82,10 +82,11 @@ function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree:
   if (step === "morning") return <Morning tree={tree} today={today} now={now} score={morningScore(tree, today, now)} onClose={() => { act({ do: "seen", day: today }); setStep("year"); }} />;
   if (over?.is === "day") return <DayPage tree={tree} now={now} day={over.day} onClose={close} />;
   if (step === "year") return <Year tree={tree} today={today} now={now} onClose={() => setStep("list")} onDay={(day) => setOver({ is: "day", day })} />;
-  if (step === "list") return <KillList tree={tree} today={today} onClose={() => setStep("in")} onWrite={() => { setStep("in"); setOver({ is: "settings", page: "goals" }); }} />;
+  if (step === "list") return <KillList tree={tree} onClose={() => setStep("in")} onWrite={() => { setStep("in"); setOver({ is: "settings", page: "goals" }); }} />;
   if (over?.is === "speak") return <Speak tree={tree} today={today} onClose={close} />;
   if (over?.is === "tara") return <Tara tree={tree} today={today} onClose={close} />;
   if (over?.is === "photos") return <Camera tree={tree} today={today} onClose={close} />;
+  if (over?.is === "compare") return <Compare tree={tree} onClose={close} />;
   if (over?.is === "submit") return <Submit tree={tree} day={over.day} onClose={close} />;
   if (over?.is === "subject") return <SubjectPage tree={tree} subject={over.subject} today={today} onClose={close} />;
   if (over?.is === "phone") return <FromPhone onClose={() => setOver({ is: "settings" })} />;
@@ -94,9 +95,9 @@ function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree:
   return (
     <div className="deck">
     {left.length > 0 && <section className="due" role="alert"><h2>Not done yet</h2><div>{left.map((d) => <button key={d.is} type="button" onClick={() => setOver({ is: d.is })}>{d.name}</button>)}</div></section>}
-    <Tabs first={() => tab.current} onTab={(i) => { tab.current = i; }}>
+    <Tabs first={() => tab.current} onTab={(i) => { tab.current = i; }} onName={(i) => { if (TABS[i] === "Oxford") setOver({ is: "settings" }); if (TABS[i] === "Health") setOver({ is: "compare" }); }}>
       <YouTube tree={tree} today={today} />
-      <Health tree={tree} today={today} now={now} go={setGym} />
+      <Health tree={tree} today={today} now={now} go={setGym} onCompare={() => setOver({ is: "compare" })} />
       <Habits tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} onSubmit={(day) => setOver({ is: "submit", day })} />
       <Academics tree={tree} today={today} onSubject={(subject) => setOver({ is: "subject", subject })} />
       <Oxford tree={tree} today={today} onSettings={() => setOver({ is: "settings" })} onSpeak={() => setOver({ is: "speak" })} onTara={() => setOver({ is: "tara" })} />
@@ -105,9 +106,13 @@ function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree:
   );
 }
 
-/** He swipes between them. On the Mac the arrow keys do the same. */
-function Tabs({ first, onTab, children }: { first: () => number; onTab: (i: number) => void; children: React.ReactNode[] }) {
-  const box = useRef<HTMLDivElement>(null), at = useRef(0);
+/** He swipes between them. On a laptop their names are along the top, and the arrow keys work too. `onName` is three quick clicks on a name. */
+function Tabs({ first, onTab, onName, children }: { first: () => number; onTab: (i: number) => void; onName: (i: number) => void; children: React.ReactNode[] }) {
+  const box = useRef<HTMLDivElement>(null), at = useRef(0), taps = useRef({ i: -1, n: 0, t: 0 }), [here, setHere] = useState(first);
+  const click = (i: number, t: number) => { const q = taps.current; taps.current = { i, n: q.i === i && t - q.t < 500 ? q.n + 1 : 1, t }; to(i); if (taps.current.n === 3) onName(i); };
+  // Videos move along while he watches, so that tab asks for the newest far more often.
+  useEffect(() => { if (TABS[here] !== "YouTube") return; fresher(); const t = setInterval(() => { if (!document.hidden) fresher(); }, 8000); return () => clearInterval(t); }, [here]);
+  const to = (i: number) => { const el = box.current; if (el && i !== at.current) { at.current = i; setHere(i); onTab(i); el.scrollTo({ left: i * el.clientWidth }); } };
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -126,5 +131,8 @@ function Tabs({ first, onTab, children }: { first: () => number; onTab: (i: numb
     return () => { size.disconnect(); document.removeEventListener("keydown", keys); };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- where it starts is only asked once
   }, []);
-  return <div className="tabs" ref={box} onScroll={(e) => { const el = e.currentTarget; if (!el.clientWidth) return; at.current = Math.round(el.scrollLeft / el.clientWidth); onTab(at.current); }}>{children.map((c, i) => <div key={TABS[i]} className="tab" role="group" aria-label={TABS[i]}>{c}</div>)}</div>;
+  return <>
+    <nav className="names">{TABS.map((n, i) => <button key={n} type="button" aria-current={i === here || undefined} onClick={(e) => click(i, e.timeStamp)}>{n}</button>)}</nav>
+    <div className="tabs" ref={box} onScroll={(e) => { const el = e.currentTarget; if (!el.clientWidth) return; at.current = Math.round(el.scrollLeft / el.clientWidth); setHere(at.current); onTab(at.current); }}>{children.map((c, i) => <div key={TABS[i]} className="tab" role="group" aria-label={TABS[i]}>{c}</div>)}</div>
+  </>;
 }

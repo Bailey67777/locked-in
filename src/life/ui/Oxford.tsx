@@ -19,12 +19,14 @@ export function Oxford({ tree, today, onSettings, onSpeak, onTara }: { tree: Tre
   return (
     <section className="home">
       <div className="daypick"><h1 onClick={three}>Oxford</h1></div>
-      <div className="flow roomy">
+      <div className="flow roomy lox">
         <button type="button" className="count" onClick={() => setDates(true)}>{Math.max(0, daysBetween(today, deadline.date!))} days</button>
         <Growth tree={tree} today={today} />
+        <div className="side">
         {now.length > 0 && <div className="card gap">{now.map(([id, p]) => <div key={id} className="line test"><span><b>{p.text}</b></span>{p.date && p.date >= today && <em>{away(daysBetween(today, p.date))}</em>}</div>)}</div>}
         <button type="button" className={`banner speak${said ? " done" : ""}`} onClick={onSpeak}><Mic /><b>Speak for 2 minutes</b>{said && <Tick />}</button>
         <button type="button" className={`banner tara${done ? " done" : ""}`} onClick={onTara}><b>10 TARA questions</b><em>{done ? `${ten?.right ?? 0}/${TEN}` : n ? `${n} of ${TEN}` : ""}</em>{done && <Tick />}</button>
+        </div>
       </div>
     </section>
   );
