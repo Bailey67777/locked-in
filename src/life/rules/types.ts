@@ -49,8 +49,8 @@ export type Day = {
 };
 
 /** A mark out of 10. No score means there wasn't enough to go on. He only ever sees the number; `why` is for Claude. */
-/** `study` is Claude's guess at the hours he studied, from what he wrote. It never changes the mark. */
-export type Rating = { score?: number; why?: string; at: number; study?: number; school?: boolean };
+/** `study` is Claude's guess at the hours he studied, from what he wrote, and `by` how they split between subjects. It never changes the mark. */
+export type Rating = { score?: number; why?: string; at: number; study?: number; by?: Partial<Record<SubjectId, number>>; school?: boolean };
 /** Face, posture and how he holds his body, out of 10, and the signs they were worked out from (see face.ts). */
 export type Face = { face?: number; posture?: number; body?: number; signs?: Signs; at: number };
 
@@ -92,7 +92,8 @@ export type Oxford = {
   set?: TaraSet;
   /** The ten before those, so a phone that was offline when new ones came can still send its answers. */
   prev?: TaraSet;
-  tara?: Record<DayKey, { set: string; picks: string; right: number; by?: Record<string, [number, number]>; at?: number; done?: number }>;
+  /** `hints` has a 1 for each question he opened the hint on. `secs` is how long he has had them open. `right` counts only once it is done. */
+  tara?: Record<DayKey, { set: string; picks: string; right: number; hints?: string; secs?: number; by?: Record<string, [number, number]>; at?: number; done?: number }>;
   /** Questions he got wrong, until he has got each one right twice. */
   missed?: Record<string, Missed>;
   /** This year's TARA dates, once they are out, and when he said he had booked. */
@@ -101,10 +102,10 @@ export type Oxford = {
   /** What the last questions were about, so Claude doesn't repeat itself. */
   asked?: string[];
 };
-/** One question: what kind, the passage, the question, five answers, which is right (from 0), and why. */
-export type TaraQ = { k: Kind; p: string; q: string; o: string[]; a: number; w: string; t?: string[][]; c?: { bars: [string, number][] } };
-/** `a` is the right answer. A question from a real paper is only named: the words stay on the test's own site. */
-export type Missed = { day: DayKey; due: DayKey; step: 0 | 1; a: number; mine: number; q?: TaraQ; ten?: string; n?: number; why?: string; read?: number };
+/** One question: what kind, the passage, the question, five answers, which is right (from 0), why, and a hint for when he is stuck. */
+export type TaraQ = { k: Kind; p: string; q: string; o: string[]; a: number; w: string; h?: string; t?: string[][]; c?: { bars: [string, number][] } };
+/** One he got wrong: `a` is the right answer, `mine` is his. */
+export type Missed = { day: DayKey; due: DayKey; step: 0 | 1; a: number; mine: number; q: TaraQ };
 export type TaraSet = { id: string; at?: number; qs: TaraQ[] };
 /** Something he means to have done by the end of 2027. */
 export type Goal = { text: string; at: number; killed?: number };
@@ -160,10 +161,11 @@ export type Tree = {
 export type Writes = Record<string, unknown>;
 
 /** Further Maths is left out until he starts it: put its line back here and it returns everywhere. */
-export const SUBJECTS: { id: SubjectId; name: string }[] = [
-  { id: "maths", name: "Maths" },
-  { id: "physics", name: "Physics" },
-  { id: "econ", name: "Economics" },
+/** The colours are his: maths red, physics blue, economics yellow, everywhere a subject is drawn. */
+export const SUBJECTS: { id: SubjectId; name: string; colour: string }[] = [
+  { id: "maths", name: "Maths", colour: "var(--maths)" },
+  { id: "physics", name: "Physics", colour: "var(--physics)" },
+  { id: "econ", name: "Economics", colour: "var(--econ)" },
 ];
 export const subjectName = (id: SubjectId) => SUBJECTS.find((s) => s.id === id)?.name ?? id;
 export const isSubject = (v: unknown): v is SubjectId => SUBJECTS.some((s) => s.id === v);

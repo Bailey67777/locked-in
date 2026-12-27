@@ -1,15 +1,16 @@
 import { addDays, type DayKey } from "./days.ts";
-import { tenOf } from "./papers.ts";
 import { BANK } from "./tara-bank.ts";
 import type { Missed, TaraQ, TaraSet, Tree, Writes } from "./types.ts";
 
 /**
  * Ten questions a day for the TARA, the test Oxford asks for: critical thinking and problem solving, one right answer,
- * no calculator. First choice is a real past ten (papers.ts). When he'd rather stay in the app there are ten in the same
- * style: Claude writes the next ones overnight (`save_tara`) once the last have been used, and tara-bank.ts stands in.
- * What he gets wrong comes back a week later, and again a month after that.
+ * no calculator. They are made up in the same style: Claude writes the next ones overnight (`save_tara`) once the last
+ * have been used, and tara-bank.ts stands in. He does them like the real thing: against the clock, going back and
+ * forth as he likes, with nothing marked until he finishes. What he gets wrong comes back a week later, and again a month after that.
  */
 export const TEN = 10;
+/** The real test gives 40 minutes for 22 questions, so ten get 18. When it runs out he can still finish: it counts what he went over. */
+export const CLOCK = 18 * 60;
 export const KINDS = {
   conclusion: "main conclusion", infer: "what follows", assumption: "assumption", evidence: "new evidence", flaw: "flaw", parallel: "same reasoning", principle: "principle",
   select: "picking out what matters", procedure: "finding the method", similar: "spotting what matches", pattern: "order or pattern (no longer used)",
@@ -37,7 +38,18 @@ export const EMPTY = "-".repeat(TEN);
 /** What he picked today from one set, a digit for each question, or "-" for not yet. */
 export const picksOn = (tree: Tree, today: DayKey, set: string): string => { const r = tree.oxford?.tara?.[today]; return r?.set === set ? r.picks : EMPTY; };
 export const answered = (picks: string) => [...picks].filter((c) => c !== "-").length;
-export const rightIn = (key: number[], picks: string) => key.filter((a, i) => picks[i] === String(a)).length;
+export const wrongIn = (qs: TaraQ[], picks: string) => qs.flatMap((q, i) => (picks[i] === String(q.a) ? [] : [i]));
+export const NO_HINTS = "0".repeat(TEN);
+
+/** For a question that came without its own. */
+const HINTS: Record<Kind, string> = {
+  conclusion: "Find the one sentence that all the others are there to support.", infer: "Only pick what has to be true. Cross out anything that just might be.",
+  assumption: "What has to be true, but is never said, for the last step to work?", evidence: "Look for something else that could explain the same facts.",
+  flaw: "Accept every fact. Then ask why the conclusion still might not follow.", parallel: "Swap the subject for letters, like: if A then B. Then match the shape.",
+  principle: "Put the reason into one general rule, then see which answer follows it.", select: "Cross out what you don't need before you work anything out.",
+  procedure: "Work out what happens in one hour, one lap or one item first.", similar: "Turn one of them into the other's form, then compare.", pattern: "Look at what changes from each one to the next.",
+};
+export const hintFor = (q: TaraQ) => q.h ?? HINTS[q.k];
 
 /** His last questions by kind, for Claude to aim the next ones. */
 export function weakSpots(tree: Tree, last = 14): { kind: Kind; right: number; of: number }[] {
@@ -57,15 +69,12 @@ export function tally(qs: TaraQ[], picks: string): Record<string, [number, numbe
 /** Enough to keep him going without the list taking over. */
 export const MOST_MISSED = 60, AGAIN_A_DAY = 3;
 const WEEK = 7, MONTH = 30;
-/** What to write down when one goes wrong. It comes back in a week. */
-export function miss(tree: Tree, id: string, today: DayKey, m: Pick<Missed, "a" | "mine" | "q" | "ten" | "n">): Writes {
-  return Object.keys(tree.oxford?.missed ?? {}).length >= MOST_MISSED || tree.oxford?.missed?.[id] ? {} : { [`oxford/missed/${id}`]: { ...m, day: today, due: addDays(today, WEEK), step: 0 } };
+/** What to write down for the ones that went wrong. They come back in a week. */
+export function misses(tree: Tree, set: TaraSet, picks: string, today: DayKey): Writes {
+  const room = MOST_MISSED - Object.keys(tree.oxford?.missed ?? {}).length;
+  return Object.fromEntries(wrongIn(set.qs, picks).filter((i) => !tree.oxford?.missed?.[`${set.id}-${i}`]).slice(0, Math.max(0, room)).map((i) => [`oxford/missed/${set.id}-${i}`, { a: set.qs[i].a, mine: Number(picks[i]), q: set.qs[i], day: today, due: addDays(today, WEEK), step: 0 }]));
 }
 /** Right once, it waits a month. Right twice, it is gone. Wrong again, back to a week. */
 export const afterAgain = (m: Missed, pick: number, today: DayKey): Partial<Missed> | null => (pick !== m.a ? { step: 0, due: addDays(today, WEEK), mine: pick } : m.step ? null : { step: 1, due: addDays(today, MONTH) });
 const list = (tree: Tree) => Object.entries(tree.oxford?.missed ?? {}).map(([id, m]) => ({ id, ...m }));
 export const dueAgain = (tree: Tree, today: DayKey) => list(tree).filter((m) => m.due <= today).sort((a, b) => a.due.localeCompare(b.due) || a.id.localeCompare(b.id)).slice(0, AGAIN_A_DAY);
-/** Ones from a real paper that Claude has explained and he hasn't read. */
-export const toRead = (tree: Tree) => list(tree).filter((m) => m.ten && m.why && !m.read).sort((a, b) => a.day.localeCompare(b.day) || (a.n ?? 0) - (b.n ?? 0));
-/** Ones from a real paper still waiting for Claude's explanation. */
-export const toExplain = (tree: Tree) => list(tree).flatMap((m) => { const t = m.ten ? tenOf(m.ten) : undefined; return t && !m.why && m.n ? [{ id: m.id, paper: t.paper, link: t.link, n: m.n, a: "ABCDEFGH"[m.a], mine: "ABCDEFGH"[m.mine] }] : []; });

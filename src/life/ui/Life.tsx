@@ -3,7 +3,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayAt, isLate, isMorning, type DayKey } from "../rules/days.ts";
 import { forgotten, liveLift } from "../rules/gym.ts";
-import { tenOf } from "../rules/papers.ts";
 import { latestHabits } from "../rules/habits.ts";
 import { lookVars, skyAt, type LookChoice } from "../rules/look.ts";
 import { morningScore } from "../rules/rate.ts";
@@ -71,8 +70,8 @@ function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree:
   // Each time it opens: the morning (once a day, before midday), then the year, then the kill list, then the tabs.
   // In the middle of a lift he goes straight back to it.
   const [gym, setGym] = useState<GymView>(() => { const l = liveLift(tree, now); return l ? { is: "lift", id: l.id } : null; });
-  // Half way through a real paper he has to leave the app to read it, so coming back goes straight to where he was.
-  const [over, setOver] = useState<Over>(() => { const r = tree.oxford?.tara?.[today]; return r && !r.done && tenOf(r.set) && now - (r.at ?? 0) < 3600_000 ? { is: "tara" } : null; });
+  // Half way through his ten questions, coming back goes straight to where he was.
+  const [over, setOver] = useState<Over>(() => { const r = tree.oxford?.tara?.[today]; return r && !r.done && now - (r.at ?? 0) < 3600_000 ? { is: "tara" } : null; });
   const [step, setStep] = useState<"morning" | "year" | "list" | "in">(gym || over?.is === "tara" ? "in" : isMorning(now) && (tree.settings?.morningSeen ?? "") < today && latestHabits(tree).length ? "morning" : "year");
   const tab = useRef(TABS.indexOf("Habits"));
   const close = () => setOver(null);

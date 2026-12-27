@@ -1,6 +1,6 @@
 import { allowed, devices, forget, healthKey, keepPush, newCode, pushKeys } from "@/life/server/auth";
 import { connectorToken } from "@/life/server/connector";
-import { tellOne } from "@/life/server/nudge";
+import { tellOne } from "@/life/server/tell";
 import { guard, json, read } from "@/life/server/http";
 
 export const dynamic = "force-dynamic";

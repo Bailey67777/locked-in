@@ -13,8 +13,7 @@ import { DATES, asked, datesNow, growth, questionNow, questionOf, taraNext, toMa
 import { inPlace } from "../../src/life/rules/youtube.ts";
 import { faceMark, holdMark, postureMark, sleepNow, weekPhoto, weekWords } from "../../src/life/rules/face.ts";
 import { BANK } from "../../src/life/rules/tara-bank.ts";
-import { TENS, paperFor } from "../../src/life/rules/papers.ts";
-import { SOLVING, THINKING, dueAgain, picksOn, setFor, setIsFresh, toExplain, toRead, weakSpots } from "../../src/life/rules/tara.ts";
+import { NO_HINTS, SOLVING, THINKING, dueAgain, hintFor, picksOn, setFor, setIsFresh, weakSpots, wrongIn } from "../../src/life/rules/tara.ts";
 import { stillToDo } from "../../src/life/rules/tonight.ts";
 import { doneLifts, forgotten, lastSets, liveLift, newBests, volume } from "../../src/life/rules/gym.ts";
 import type { Tree } from "../../src/life/rules/types.ts";
@@ -191,9 +190,9 @@ test("lifting: starts from last time, keeps only sets he did, and knows a new be
   assert.equal(run(base, noon, { do: "lift", item: "x", lift: { name: "Push", day: D, from: noon - 1000, moves: [{ name: "a", sets: [[-1, 5, 1]] }] } }), "bad");
 });
 
-test("the study graph knows a school day from a day off, and shows the real hours", () => {
+test("hours with no subject go under the rest", () => {
   const t = { ...base, ratings: { "2027-01-05": { at: 1, study: 2, school: true }, "2027-01-06": { at: 1, study: 2, school: false } } };
-  assert.deepEqual([studied(t, "2027-01-05"), studied(t, "2027-01-06")], [{ hours: 2, school: true }, { hours: 2, school: false }]);
+  assert.deepEqual([studied(t, "2027-01-05"), studied(t, "2027-01-06")], [[0, 0, 0, 2], [0, 0, 0, 2]]);
 });
 
 test("a lift he forgot to finish is finished for him, and an empty one goes", () => {
@@ -287,36 +286,31 @@ test("TARA: every question in the app is whole, half and half, and nothing gives
     assert.ok(ct.every((q) => q.o.some((o) => o.length > q.o[q.a].length)), "the right one is never the longest");
     assert.ok(ct.every((q) => q.p.split(" ").length >= 70 && q.p.split(" ").length <= 95));
     assert.ok(qs.filter((q) => q.t || q.c).length >= 2);
-    for (const q of qs) assert.ok([...THINKING, ...SOLVING].includes(q.k) && q.o.length === 5 && new Set(q.o).size === 5 && q.o[q.a] && q.w, q.q);
+    for (const q of qs) assert.ok([...THINKING, ...SOLVING].includes(q.k) && q.o.length === 5 && new Set(q.o).size === 5 && q.o[q.a] && q.w && q.h && (q.o[q.a].length < 3 || !q.h.includes(q.o[q.a])), q.q);
   }
 });
 
-test("TARA: real papers in order, the newest kept for the autumn, marked against the official answers", () => {
-  assert.equal(TENS.length, 113);
-  assert.ok(TENS.every((t) => t.key.length === 10 && t.key.every((k) => k >= 0 && k < t.letters.length) && /^https:\/\/uat-wp\.s3\.eu-west-2\.amazonaws\.com\//.test(t.link)));
-  // TSA 2012, questions 11 to 20, from the answer sheet: A B A B C B C A D B
-  assert.deepEqual(TENS.find((t) => t.id === "TSA-2012-11")!.key, [0, 1, 0, 1, 2, 1, 2, 0, 3, 1]);
-  const ten = paperFor(base, D)!;
-  assert.equal(ten.id, "TSA-2008-1");
-  let t = must(run(base, noon, { do: "paper", day: D, set: ten.id, picks: "2---------", mark: false }));
-  assert.deepEqual([picksOn(t, D, ten.id), t.oxford!.tara![D].done, run(t, noon, { do: "paper", day: D, set: ten.id, picks: "2---------", mark: true })], ["2---------", undefined, "empty"]);
-  const picks = ten.key.map((k, i) => (i < 8 ? k : (k + 1) % 5)).join("");
-  t = must(run(t, noon, { do: "paper", day: D, set: ten.id, picks, mark: true }));
-  assert.deepEqual([t.oxford!.tara![D].right, Object.keys(t.oxford!.missed!)], [8, ["TSA-2008-9", "TSA-2008-10"]]);
-  assert.equal(must(run(t, noon, { do: "paper", day: D, set: ten.id, picks: "0000000000", mark: true })).oxford!.tara![D].right, 8, "marked once");
-  assert.equal(paperFor(t, D)!.id, ten.id);
-  assert.equal(paperFor(t, addDays(D, 1))!.id, "TSA-2008-11");
-  assert.deepEqual(toExplain(t).map((m) => [m.paper, m.n]), [["TSA 2008", 9], ["TSA 2008", 10]]);
-  const all = (n: number) => ({ ...base, oxford: { tara: Object.fromEntries(TENS.slice(0, n).map((x, i) => [addDays("2027-01-01", i), { set: x.id, picks: "0000000000", right: 1, done: 1 }])) } });
-  assert.deepEqual([paperFor(all(103), "2027-08-31")?.id, paperFor(all(103), "2027-09-01")?.id, paperFor(all(113), "2027-10-01")?.id], [undefined, "TSA-2022-1", undefined]);
-  t = { ...t, oxford: { ...t.oxford, missed: { ...t.oxford!.missed, "TSA-2008-9": { ...t.oxford!.missed!["TSA-2008-9"], why: "Because." } } } };
-  assert.deepEqual([toRead(t).length, toRead(must(run(t, noon, { do: "read", item: "TSA-2008-9" }))).length], [1, 0]);
+/** Does today's ten: right on the first `good`, wrong on the rest. */
+const picksFor = (qs: { a: number }[], good: number) => qs.map((q, i) => (i < good ? q.a : (q.a + 1) % 5)).join("");
+const ten = (day: string, set: string, picks: string, mark = true, secs = 60, hints = NO_HINTS) => ({ do: "tara" as const, day, set, picks, hints, secs, mark });
+
+test("TARA: nothing is marked until he finishes, he can change his mind, and then it stays", () => {
+  const set = setFor(base, D), half = `${set.qs[0].a}---------`;
+  let t = must(run(base, noon, ten(D, set.id, half, false, 40, "0100000000")));
+  assert.deepEqual([t.oxford!.tara![D].right, t.oxford!.tara![D].by, t.oxford!.tara![D].done, t.oxford!.missed, t.oxford!.tara![D].hints], [0, undefined, undefined, undefined, "0100000000"]);
+  assert.equal(run(t, noon, ten(D, set.id, half)), "empty", "all ten first");
+  t = must(run(t, noon, ten(D, set.id, picksFor(set.qs, 0), false, 300)));
+  t = must(run(t, noon, ten(D, set.id, picksFor(set.qs, 7), true, 1100)));
+  assert.deepEqual([t.oxford!.tara![D].right, t.oxford!.tara![D].secs, t.oxford!.tara![D].done, Object.keys(t.oxford!.missed!).length, wrongIn(set.qs, t.oxford!.tara![D].picks)], [7, 1100, noon, 3, [7, 8, 9]]);
+  assert.deepEqual(must(run(t, noon, ten(D, set.id, picksFor(set.qs, 10)))), t, "marked once");
+  for (const bad of [ten(D, "gone", half, false), ten(D, set.id, "9---------", false), ten(D, set.id, half, false, -1), ten(D, set.id, half, false, 1, "x"), ten(addDays(D, 1), set.id, half, false)]) assert.equal(run(base, noon, bad), "bad");
+  assert.ok([...THINKING, ...SOLVING].every((k) => hintFor({ ...set.qs[0], k, h: undefined }).length > 10), "one written before hints still has one");
 });
 
 test("TARA: wrong ones come back in a week, then in a month, then go", () => {
-  const set = setFor(base, D), q = set.qs[0], at = (d: string) => londonMs(d, "12:30");
-  let t = must(run(base, noon, { do: "tara", day: D, set: set.id, n: 0, pick: (q.a + 1) % 5 }));
-  const id = `${set.id}-0`, week = addDays(D, 7);
+  const set = setFor(base, D), q = set.qs[9], at = (d: string) => londonMs(d, "12:30");
+  let t = must(run(base, noon, ten(D, set.id, picksFor(set.qs, 9))));
+  const id = `${set.id}-9`, week = addDays(D, 7);
   assert.deepEqual([dueAgain(t, addDays(D, 6)).length, dueAgain(t, week).map((m) => m.id)], [0, [id]]);
   assert.deepEqual(must(run(t, noon, { do: "again", item: id, pick: q.a })), t, "not before its day");
   t = must(run(t, at(week), { do: "again", item: id, pick: q.a }));
@@ -327,24 +321,24 @@ test("TARA: wrong ones come back in a week, then in a month, then go", () => {
   assert.equal(must(run(t, at(month), { do: "again", item: id, pick: q.a })).oxford?.missed, undefined);
 });
 
-test("TARA in the app: the first pick stands, a set is never used on two days, and an offline phone's answers still count", () => {
+test("TARA: a set is never used on two days, and an offline phone's answers still count", () => {
   const set = setFor(base, D);
   assert.equal(set.id, "b0");
-  let t: Tree = base;
-  set.qs.forEach((q, i) => { t = must(run(t, noon, { do: "tara", day: D, set: "b0", n: i, pick: i < 7 ? q.a : (q.a + 1) % 5 })); });
-  assert.deepEqual([t.oxford!.tara![D].right, t.oxford!.tara![D].done, Object.keys(t.oxford!.missed!).length], [7, noon, 3]);
-  assert.equal(must(run(t, noon, { do: "tara", day: D, set: "b0", n: 9, pick: set.qs[9].a })).oxford!.tara![D].right, 7);
-  assert.equal(run(t, noon, { do: "tara", day: addDays(D, 1), set: "b0", n: 0, pick: 0 }), "bad");
+  let t = must(run(base, noon, ten(D, "b0", picksFor(set.qs, 7))));
   assert.equal(setFor(t, addDays(D, 1)).id, "b1");
   assert.ok(weakSpots(t).every((w) => w.right <= w.of) && weakSpots(t)[0].right < weakSpots(t)[0].of);
   t = { ...t, oxford: { ...t.oxford, set: { id: "claude1", qs: BANK[1] }, prev: { id: "claude0", qs: BANK[0] } } };
   assert.equal(setFor(t, D).id, "b0", "today's stay put when new ones arrive");
   const next = addDays(D, 1), later = noon + 864e5;
   assert.equal(setFor(t, next).id, "claude1");
-  for (const id of ["b1", "claude0", "claude1"]) assert.equal(picksOn(must(run(t, later, { do: "tara", day: next, set: id, n: 0, pick: 0 })), next, id), "0---------", id);
-  assert.equal(run(t, later, { do: "tara", day: next, set: "gone", n: 0, pick: 0 }), "bad");
-  t = must(run(t, later, { do: "tara", day: next, set: "claude1", n: 0, pick: 0 }));
+  for (const id of ["b1", "claude0", "claude1"]) assert.equal(picksOn(must(run(t, later, ten(next, id, "0---------", false))), next, id), "0---------", id);
+  t = must(run(t, later, ten(next, "claude1", "0---------", false)));
   assert.equal(setIsFresh(t, addDays(D, 2)), false, "started and left is used");
+});
+
+test("study hours split into his three subjects, and the rest", () => {
+  const r = (x: object) => studied({ ...base, ratings: { [D]: { at: 1, ...x } } }, D);
+  assert.deepEqual([r({}), r({ study: 3 }), r({ study: 5, by: { maths: 2, econ: 1.5 } })], [[0, 0, 0, 0], [0, 0, 0, 3], [2, 0, 1.5, 1.5]]);
 });
 
 test("TARA booking counts down once the dates are known, and stops when he has booked", () => {
@@ -368,7 +362,8 @@ test("the morning is before midday, and half past nine brings what is left", () 
   assert.deepEqual([at("21:29"), at("21:30"), at("23:59"), at("03:59"), at("04:00"), at("21:30", "2027-07-01")].map(isLate), [false, true, true, true, false, true]);
   assert.deepEqual(stillToDo(base, D).map((x) => x.is), ["speak", "tara", "photos"]);
   const photo = { id: "a".repeat(24), w: 3, h: 4, at: 1 };
-  const t: Tree = { ...base, days: { [D]: { photos: { face: photo, body: photo } } }, oxford: { answers: { [D]: { id: "a".repeat(24), secs: 90, at: 1 } }, tara: { [D]: { set: "b0", picks: "0123401234", right: 3, done: 1 } } } };
+  const t: Tree = { ...base, days: { [D]: { photos: { face: photo, body: photo, "face-side": photo, "body-side": photo } } }, oxford: { answers: { [D]: { id: "a".repeat(24), secs: 90, at: 1 } }, tara: { [D]: { set: "b0", picks: "0123401234", right: 3, done: 1 } } } };
   assert.deepEqual(stillToDo(t, D), []);
+  assert.deepEqual(stillToDo({ ...t, days: { [D]: { photos: { face: photo, body: photo, "face-side": photo } } } }, D).map((x) => x.is), ["photos"], "all four");
   assert.deepEqual(stillToDo({ ...t, days: { [D]: { photos: { face: photo } } } }, D).map((x) => x.is), ["photos"]);
 });

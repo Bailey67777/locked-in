@@ -3,17 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import { dateName, longName, type DayKey } from "../rules/days.ts";
 import { average, sleepNow } from "../rules/face.ts";
+import { SHOTS, type Shot } from "../rules/tonight.ts";
 import type { PhotoMeta, Tree } from "../rules/types.ts";
 import { Cross, useTriple } from "./bits.tsx";
 import { GymCard, type GymView } from "./Gym.tsx";
 import { bringOld } from "./old.ts";
 import { act, ask, forgetLink, links, upload } from "./store.ts";
 
-const SLOTS = [["face", "Face"], ["body", "Body"]] as const;
-type SlotId = (typeof SLOTS)[number][0];
-/** The old app took five a day; its front ones line up with these two. */
-const shot = (tree: Tree, day: DayKey, slot: SlotId): PhotoMeta | undefined => { const p = tree.days?.[day]?.photos; return p?.[slot] ?? p?.[`${slot}-front`]; };
-const daysWith = (tree: Tree, slot: SlotId) => Object.keys(tree.days ?? {}).filter((d) => shot(tree, d, slot)).sort();
+const NAMES: Record<Shot, string> = { face: "Front face", "face-side": "Side face", body: "Front posture", "body-side": "Side posture" };
+/** The old app's photos line up with these. It called its front ones by another name. */
+const shot = (tree: Tree, day: DayKey, slot: Shot): PhotoMeta | undefined => { const p = tree.days?.[day]?.photos; return p?.[slot] ?? p?.[`${slot}-front`]; };
+const daysWith = (tree: Tree, slot: Shot) => Object.keys(tree.days ?? {}).filter((d) => shot(tree, d, slot)).sort();
 
 export function Picture({ id, className, alt }: { id?: string; className?: string; alt: string }) {
   const [got, setGot] = useState<{ id: string; url: string } | null>(null);
@@ -32,17 +32,17 @@ export function Picture({ id, className, alt }: { id?: string; className?: strin
 
 /** Comparing two days has no button: three quick taps on the word Health. */
 export function Health({ tree, today, now, go }: { tree: Tree; today: DayKey; now: number; go: (v: GymView) => void }) {
-  const [view, setView] = useState<"camera" | "compare" | null>(null);
+  const [view, setView] = useState<Shot | "compare" | null>(null);
   const three = useTriple(() => setView("compare"));
   const { slept, bed, moves } = sleepNow(tree, today), recovery = average(tree, "recovery", today), steps = average(tree, "steps", today);
-  if (view === "camera") return <Camera tree={tree} today={today} onClose={() => setView(null)} />;
   if (view === "compare") return <Compare tree={tree} onClose={() => setView(null)} />;
+  if (view) return <Camera tree={tree} today={today} first={view} onClose={() => setView(null)} />;
   return (
     <section className="home">
       <div className="daypick"><h1 onClick={three}>Health</h1></div>
       <div className="flow roomy">
         <div className="shots tall">
-          {SLOTS.map(([id, name]) => { const p = shot(tree, today, id); return <button key={id} type="button" className="card shot" onClick={() => setView("camera")} aria-label={p ? `${name}, taken today` : `Take today's ${name.toLowerCase()} photo`}>{p ? <Picture id={p.id} alt={`${name} today`} /> : <Outline slot={id} />}<b>{name}</b></button>; })}
+          {SHOTS.map((id) => { const p = shot(tree, today, id), name = NAMES[id]; return <button key={id} type="button" className="card shot" onClick={() => setView(id)} aria-label={p ? `${name}, taken today` : `Take today's ${name.toLowerCase()} photo`}>{p ? <Picture id={p.id} alt={`${name} today`} /> : <Outline slot={id} />}<b>{name}</b></button>; })}
         </div>
         <div className="card nums four after">
           <div><b>{slept ? <>{Math.floor(Math.round(slept) / 60)}<small>h </small>{Math.round(slept) % 60}<small>m</small></> : "–"}</b><span>Sleep this week</span></div>
@@ -57,12 +57,18 @@ export function Health({ tree, today, now, go }: { tree: Tree; today: DayKey; no
 }
 
 
-const Outline = ({ slot }: { slot: SlotId }) => <svg viewBox="0 0 90 120" className="outline" aria-hidden>{slot === "face" ? <path d="M45 22c-15 0-23 11-23 27 0 19 11 33 23 33s23-14 23-33c0-16-8-27-23-27zM34 79v9c0 6-15 7-24 14v18M56 79v9c0 6 15 7 24 14v18" /> : <path d="M45 8c-5 0-8 4-8 9s3 10 8 10 8-5 8-10-3-9-8-9zM40 27c0 5-15 4-17 11l-5 32M50 27c0 5 15 4 17 11l5 32M31 45l2 25-3 46M59 45l-2 25 3 46M45 74l-3 42M45 74l3 42" />}</svg>;
+/** What to line up with. The side ones face left, and are drawn on a bigger sheet. */
+const LINES: Record<Shot, [string, string]> = {
+  face: ["0 0 90 120", "M45 22c-15 0-23 11-23 27 0 19 11 33 23 33s23-14 23-33c0-16-8-27-23-27zM34 79v9c0 6-15 7-24 14v18M56 79v9c0 6 15 7 24 14v18"],
+  "face-side": ["0 0 300 400", "M112 400C128 368 136 334 132 296C120 294 104 292 96 280C88 268 90 258 92 250C86 246 84 240 88 234C82 230 80 222 86 214C76 212 64 206 62 198C68 184 84 166 90 150C88 138 90 128 94 118C102 84 134 60 172 60C222 60 258 100 258 156C258 204 240 236 226 258C222 290 232 320 252 336C272 346 290 356 300 372"],
+  body: ["0 0 90 120", "M45 8c-5 0-8 4-8 9s3 10 8 10 8-5 8-10-3-9-8-9zM40 27c0 5-15 4-17 11l-5 32M50 27c0 5 15 4 17 11l5 32M31 45l2 25-3 46M59 45l-2 25 3 46M45 74l-3 42M45 74l3 42"],
+  "body-side": ["0 0 300 400", "M146 22C160 22 168 33 168 46C168 60 160 70 148 70C136 70 128 60 128 47C128 33 134 22 146 22ZM138 68C137 78 122 86 116 102C110 118 116 140 121 160C125 176 120 190 118 208C114 236 118 268 124 296C124 322 129 348 131 372C124 379 108 382 106 390H162M158 68C160 78 176 86 181 104C186 126 170 146 167 166C166 184 186 192 186 214C186 244 167 272 163 298C162 312 172 322 170 338C168 352 158 362 154 372C156 380 164 384 162 390"],
+};
+const Outline = ({ slot }: { slot: Shot }) => <svg viewBox={LINES[slot][0]} className={`outline${slot.endsWith("side") ? " big" : ""}`} aria-hidden><path d={LINES[slot][1]} /></svg>;
 
-/** Face, then body, without leaving the camera. The last one shows faintly on top so they line up. */
-export function Camera({ tree, today, onClose }: { tree: Tree; today: DayKey; onClose: () => void }) {
-  const [i, setI] = useState(() => Math.max(0, SLOTS.findIndex(([s]) => !shot(tree, today, s))));
-  const [slot, name] = SLOTS[i];
+/** All four, one after another, without leaving the camera. The last one of each shows faintly on top so they line up. */
+export function Camera({ tree, today, first, onClose }: { tree: Tree; today: DayKey; first?: Shot; onClose: () => void }) {
+  const [slot, setSlot] = useState<Shot>(() => first ?? SHOTS.find((s) => !shot(tree, today, s)) ?? SHOTS[0]), name = NAMES[slot];
   const [count, setCount] = useState(0);
   const [taken, setTaken] = useState<{ blob: Blob; url: string; w: number; h: number } | null>(null);
   const [note, setNote] = useState("");
@@ -100,7 +106,8 @@ export function Camera({ tree, today, onClose }: { tree: Tree; today: DayKey; on
     if (!id) return setNote("No signal, so it isn't saved yet. Try again in a moment.");
     act({ do: "photo", day: today, slot, photo: { id, w: taken.w, h: taken.h, at: 0 } });
     again();
-    if (i + 1 < SLOTS.length) setI(i + 1); else onClose();
+    const next = SHOTS.find((s) => s !== slot && !shot(tree, today, s));
+    if (next) setSlot(next); else onClose();
   };
   return (
     <div className="cover camera">
@@ -118,7 +125,7 @@ export function Camera({ tree, today, onClose }: { tree: Tree; today: DayKey; on
 }
 
 function Compare({ tree, onClose }: { tree: Tree; onClose: () => void }) {
-  const [slot, setSlot] = useState<SlotId>(daysWith(tree, "body").length > 1 ? "body" : "face");
+  const [slot, setSlot] = useState<Shot>(daysWith(tree, "body").length > 1 ? "body" : "face");
   const days = daysWith(tree, slot);
   const [pick, setPick] = useState<[DayKey | null, DayKey | null]>([null, null]);
   const two = [pick[0] && days.includes(pick[0]) ? pick[0] : days[0], pick[1] && days.includes(pick[1]) ? pick[1] : days.at(-1)];
@@ -126,8 +133,8 @@ function Compare({ tree, onClose }: { tree: Tree; onClose: () => void }) {
     <div className="cover">
       <header><h1>Compare</h1><button type="button" className="x" aria-label="Close" onClick={onClose}><Cross /></button></header>
       {days.length < 2 && <p className="big">{days.length ? "One day so far. Take another photo tomorrow." : "No photos here yet."}</p>}
-      <div className="chips">{SLOTS.map(([id, n]) => <button key={id} type="button" className={slot === id ? "on" : ""} onClick={() => setSlot(id)}>{n}</button>)}</div>
-      <div className="pair">{two.map((d, i) => <label key={i}>{d && <Picture id={shot(tree, d, slot)?.id} alt={`${slot} on ${longName(d)}`} />}<select value={d ?? ""} onChange={(e) => setPick(i ? [pick[0], e.target.value] : [e.target.value, pick[1]])} aria-label={i ? "Second day" : "First day"}>{days.map((x) => <option key={x} value={x}>{dateName(x)} {x.slice(0, 4)}</option>)}</select></label>)}</div>
+      <div className="chips">{SHOTS.map((id) => <button key={id} type="button" className={slot === id ? "on" : ""} onClick={() => setSlot(id)}>{NAMES[id]}</button>)}</div>
+      <div className="pair">{two.map((d, i) => <label key={i}>{d && <Picture id={shot(tree, d, slot)?.id} alt={`${NAMES[slot]} on ${longName(d)}`} />}<select value={d ?? ""} onChange={(e) => setPick(i ? [pick[0], e.target.value] : [e.target.value, pick[1]])} aria-label={i ? "Second day" : "First day"}>{days.map((x) => <option key={x} value={x}>{dateName(x)} {x.slice(0, 4)}</option>)}</select></label>)}</div>
     </div>
   );
 }

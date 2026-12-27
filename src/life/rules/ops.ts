@@ -1,8 +1,7 @@
 import { addDays, dayAt, isDay, isOpen, type DayKey } from "./days.ts";
 import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn } from "./habits.ts";
 import { MAX_MOVES, MAX_SETS, minutes, setsDone } from "./gym.ts";
-import { tenOf } from "./papers.ts";
-import { EMPTY, TEN, afterAgain, answered, miss, picksOn, rightIn, setOf, tally } from "./tara.ts";
+import { EMPTY, NO_HINTS, TEN, afterAgain, answered, misses, setOf, tally, wrongIn } from "./tara.ts";
 import { GRADES, SLOTS, isSubject, type DayKind, type Habit, type Lift, type PhotoMeta, type Place, type Slot, type SubjectId, type Todo, type Tree, type Writes } from "./types.ts";
 
 /**
@@ -26,10 +25,8 @@ export type Op = { id: string; t: number } & (
   | { do: "now"; item: string; text: string; date?: DayKey }
   | { do: "goal"; item: string; text: string }
   | { do: "kill"; item: string; on: boolean }
-  | { do: "tara"; day: DayKey; set: string; n: number; pick: number }
-  | { do: "paper"; day: DayKey; set: string; picks: string; mark: boolean }
+  | { do: "tara"; day: DayKey; set: string; picks: string; hints: string; secs: number; mark: boolean }
   | { do: "again"; item: string; pick: number }
-  | { do: "read"; item: string }
   | { do: "booked"; on: boolean }
   | { do: "answer"; day: DayKey; q: number; follow?: string; file: string; secs: number }
   | { do: "channel"; item: string; name: string }
@@ -188,23 +185,15 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
       if (!ID.test(op.item) || !tree.goals?.[op.item]) return no("bad");
       return Boolean(tree.goals[op.item].killed) === op.on ? NOTHING : { writes: { [`goals/${op.item}/killed`]: op.on ? t : null } };
     case "tara": {
-      if (!isDay(op.day) || op.day !== dayAt(t) || !Number.isInteger(op.n) || !Number.isInteger(op.pick)) return no("bad");
       // Whichever set the phone was showing: it may have been offline when Claude's new ones came.
-      const set = setOf(tree, op.set), q = set?.qs[op.n], was = picksOn(tree, op.day, op.set), now = tree.oxford?.tara?.[op.day];
-      if (!set || !q || op.pick < 0 || op.pick >= q.o.length) return no("bad");
-      // The first pick stands: he has seen the answer by then. And a day that is done stays done.
-      if (was[op.n] !== "-" || (now?.done && now.set !== set.id)) return NOTHING;
-      const picks = was.slice(0, op.n) + op.pick + was.slice(op.n + 1), key = set.qs.map((x) => x.a);
-      return { writes: { [`oxford/tara/${op.day}`]: { set: set.id, picks, right: rightIn(key, picks), by: tally(set.qs, picks), at: t, ...(answered(picks) >= set.qs.length ? { done: t } : {}) }, ...(op.pick === q.a ? {} : miss(tree, `${set.id}-${op.n}`, op.day, { a: q.a, mine: op.pick, q })) } };
-    }
-    case "paper": {
-      const ten = tenOf(op.set), now = tree.oxford?.tara?.[op.day];
-      if (!isDay(op.day) || op.day !== dayAt(t) || !ten || typeof op.picks !== "string" || !/^[0-7-]{10}$/.test(op.picks)) return no("bad");
+      const set = setOf(tree, op.set), now = tree.oxford?.tara?.[op.day];
+      if (!isDay(op.day) || op.day !== dayAt(t) || !set || typeof op.picks !== "string" || !/^[0-4-]{10}$/.test(op.picks) || !/^[01]{10}$/.test(op.hints) || !Number.isInteger(op.secs) || op.secs < 0 || op.secs > 86_400) return no("bad");
+      // Once it is marked he has seen the answers, so it stays as it is.
       if (now?.done) return NOTHING;
-      if (!op.mark) return op.picks === EMPTY || op.picks === picksOn(tree, op.day, op.set) ? NOTHING : { writes: { [`oxford/tara/${op.day}`]: { set: ten.id, picks: op.picks, right: 0, at: t } } };
+      const rec = { set: set.id, picks: op.picks, ...(op.hints === NO_HINTS ? {} : { hints: op.hints }), secs: op.secs, right: 0, at: t };
+      if (!op.mark) return !now && op.picks === EMPTY && op.hints === NO_HINTS && !op.secs ? NOTHING : { writes: { [`oxford/tara/${op.day}`]: rec } };
       if (answered(op.picks) < TEN) return no("empty");
-      const wrong = ten.key.flatMap((a, i) => (op.picks[i] === String(a) ? [] : [i]));
-      return { writes: { [`oxford/tara/${op.day}`]: { set: ten.id, picks: op.picks, right: TEN - wrong.length, at: t, done: t }, ...Object.assign({}, ...wrong.map((i) => miss(tree, `${ten.paper.replace(" ", "-")}-${ten.from + i}`, op.day, { a: ten.key[i], mine: Number(op.picks[i]), ten: ten.id, n: ten.from + i }))) } };
+      return { writes: { [`oxford/tara/${op.day}`]: { ...rec, right: TEN - wrongIn(set.qs, op.picks).length, by: tally(set.qs, op.picks), done: t }, ...misses(tree, set, op.picks, op.day) } };
     }
     case "again": {
       const m = tree.oxford?.missed?.[op.item];
@@ -213,8 +202,6 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
       const next = afterAgain(m, op.pick, dayAt(t));
       return { writes: { [`oxford/missed/${op.item}`]: next && { ...m, ...next } } };
     }
-    case "read":
-      return !ID.test(op.item) ? no("bad") : tree.oxford?.missed?.[op.item] ? { writes: { [`oxford/missed/${op.item}/read`]: t } } : NOTHING;
     case "booked":
       return { writes: { "oxford/booked": op.on ? t : null } };
     case "answer":

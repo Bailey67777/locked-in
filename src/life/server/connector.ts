@@ -8,7 +8,7 @@ import { isThin } from "../rules/rate.ts";
 import { GRADES, SUBJECTS, isSubject, subjectName, type SubjectId, type TaraQ, type Tree, type Writes } from "../rules/types.ts";
 import { secret } from "./db";
 import { asked, toMark } from "../rules/oxford.ts";
-import { KINDS, SOLVING, TEN, THINKING, setIsFresh, toExplain, weakSpots, type Kind } from "../rules/tara.ts";
+import { KINDS, SOLVING, TEN, THINKING, setIsFresh, weakSpots, type Kind } from "../rules/tara.ts";
 import { readFile } from "./files";
 import { load, write } from "./store";
 
@@ -67,8 +67,11 @@ export const TOOLS = [
     date: { ...DATE, description: "YYYY-MM-DD, London. Defaults to yesterday. A day can only be rated once it is over." },
     score: { type: "number", minimum: 0, maximum: 10, description: "Out of 10, two decimal places." },
     why: { type: "string", maxLength: 300, description: "One line on what decided it, for your own later reference. He does not see this." },
-    study_hours: { type: "number", minimum: 0, maximum: 16, description: "Your guess at the hours he studied that day, to the nearest half, from his journal, habits and to-dos. Leave it out if nothing says. It must not change the score." },
-    school: { type: "boolean", description: "true if he had school that day, false on a weekend, in the holidays or any day off. An hour of study on a school day counts for more in his graph." },
+    study_hours: { type: "number", minimum: 0, maximum: 16, description: "Your guess at the hours he studied that day, to the nearest half, from his journal, habits and to-dos. All of it, whatever it was for. Leave it out if nothing says. It must not change the score." },
+    maths_hours: { type: "number", minimum: 0, maximum: 16, description: "How many of those hours were Maths, to the nearest half. The graph on his Academics tab colours each subject, so split them whenever his words say what he worked on. If they don't, leave these three out: never guess the split." },
+    physics_hours: { type: "number", minimum: 0, maximum: 16, description: "The same for Physics." },
+    economics_hours: { type: "number", minimum: 0, maximum: 16, description: "The same for Economics." },
+    school: { type: "boolean", description: "true if he had school that day, false on a weekend, in the holidays or any day off." },
   }, ["score"], { again: true }),
   tool("get_progress", "Read Hugo's progress", "The last N days ending today: habits done, top habit kept, your marks, every grade against its target, and exams.", { days: { type: "integer", minimum: 1, maximum: 120, description: "How many days back, counting today. Defaults to 14." } }, [], { read: true }),
   tool("add_grade", "Add a grade", "Record a grade Hugo got on a test, mock or piece of work. Adds a new entry each time.", {
@@ -102,17 +105,14 @@ export const TOOLS = [
     better: { type: "string", maxLength: 300, description: "The one thing that would make it better, to him, in one or two short plain sentences." },
     next: { type: "string", maxLength: 160, description: "The follow-up a tutor would ask next: one short question that presses on the weakest point of what he really said. He answers it out loud the next day. Leave it out if the question he answered was itself a follow-up." },
   }, ["date", "score", "said", "good", "better"], { again: true }),
-  tool("get_night", "See what tonight needs", "The list of what is still to do for him tonight, including anything missed in the last three days: days to rate, last week's photos, answers to mark, TARA questions to write or explain, and whether to look up this year's TARA dates. Start the nightly task here.", {}, [], { read: true }),
+  tool("get_night", "See what tonight needs", "The list of what is still to do for him tonight, including anything missed in the last three days: days to rate, last week's photos, answers to mark, whether to write ten new TARA questions, and whether to look up this year's TARA dates. Start the nightly task here.", {}, [], { read: true }),
   tool("finish_night", "Say the night's jobs are done", "Call once at the very end of the nightly task, when every job has been done or tried. The app tells him if this hasn't happened.", {}, [], { again: true }),
-  tool("save_why", "Explain answers from real papers", "For questions he got wrong in a real past paper (get_night lists them with the paper's address): why the official answer is right and why his is tempting, in one to three short plain sentences to him. Read the question in the paper first. Never copy the question's words. Leave one out if you can't read it.", {
-    items: { type: "array", minItems: 1, maxItems: 10, items: { type: "object", additionalProperties: false, required: ["id", "why"], properties: { id: { type: "string" }, why: { type: "string", maxLength: 400 } } } },
-  }, ["items"], { again: true }),
   tool("set_tara_dates", "Save this year's TARA dates", "The 2027 dates for the TARA, read from https://esat-tmua.ac.uk/deadlines/ today. Only dates that are on that page for tests taken in autumn 2027. Never guess, and never use last year's.", {
     booking_opens: { ...DATE, description: "The day test booking opens." }, booking_closes: { ...DATE, description: "The last day to book." }, test_from: { ...DATE, description: "The first day of the October test window." }, test_to: { ...DATE, description: "The last day of it." },
   }, ["booking_opens", "booking_closes", "test_from", "test_to"], { again: true }),
   tool("get_tara", "See if ten new questions are needed", "Whether he needs ten new TARA questions, how he has done on each kind lately, and what the last ones were about.", {}, [], { read: true }),
   tool("save_tara", "Save ten TARA questions", "Save tomorrow's ten questions in the style of the TARA: five critical thinking, five problem solving, mixed up. Only when get_tara says new ones are needed. Each has one right answer out of five that you have worked out twice, needs no calculator and no knowledge of a subject, and is your own, never copied from a paper or website.", {
-    questions: { type: "array", minItems: TEN, maxItems: TEN, items: { type: "object", additionalProperties: false, required: ["kind", "passage", "question", "options", "answer", "why", "about"], properties: {
+    questions: { type: "array", minItems: TEN, maxItems: TEN, items: { type: "object", additionalProperties: false, required: ["kind", "passage", "question", "options", "answer", "why", "hint", "about"], properties: {
       kind: { type: "string", enum: [...THINKING, ...SOLVING], description: `Critical thinking: ${THINKING.join(", ")}. Problem solving: ${SOLVING.join(", ")}. similar means matching information given in two forms.` },
       passage: { type: "string", maxLength: 620, description: "The argument or the facts. For critical thinking 70 to 95 words, like the real test, with something in it that isn't needed. For problem solving up to 70." },
       table: { type: "array", maxItems: 7, items: { type: "array", minItems: 2, maxItems: 5, items: { type: "string", maxLength: 24 } }, description: "A small table, first row the headings. At least two of the problem solving questions need a table or a chart." },
@@ -121,6 +121,7 @@ export const TOOLS = [
       options: { type: "array", minItems: 5, maxItems: 5, items: { type: "string", maxLength: 110 }, description: "Numbers go in order, smallest first. In words, keep all five about as long as each other: the right one must not stand out as the longest." },
       answer: { type: "integer", minimum: 0, maximum: 4, description: "Which option is right, counting from 0." },
       why: { type: "string", maxLength: 240, description: "Why it is right, in one or two short plain sentences. Never call an option by a letter or number." },
+      hint: { type: "string", maxLength: 110, description: "What he sees if he presses Hint: one short nudge towards the method or the thing to look at, best as a question. It must not give the answer away or rule out an option by name." },
       about: { type: "string", maxLength: 50, description: "What it is about, in a few words, so later ones don't repeat it." },
     } } },
   }, ["questions"], { again: true }),
@@ -236,8 +237,17 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       const score = Math.round(args.score * 100) / 100;
       const h = args.study_hours;
       if (h !== undefined && !(typeof h === "number" && h >= 0 && h <= 16)) throw new Fix("study_hours must be a number from 0 to 16, or left out.");
-      const study = typeof h === "number" ? Math.round(h * 2) / 2 : undefined;
-      return { say: `Rated ${day}: ${score.toFixed(2)} out of 10.`, writes: { [`ratings/${day}`]: { score, at: now, ...(why ? { why } : {}), ...(study !== undefined ? { study } : {}), ...(typeof args.school === "boolean" ? { school: args.school } : {}) } } };
+      const by: Partial<Record<SubjectId, number>> = {};
+      for (const [k, id] of [["maths_hours", "maths"], ["physics_hours", "physics"], ["economics_hours", "econ"]] as const) {
+        const n = args[k];
+        if (n === undefined) continue;
+        if (!(typeof n === "number" && n >= 0 && n <= 16)) throw new Fix(`${k} must be a number from 0 to 16, or left out.`);
+        if (n) by[id] = Math.round(n * 2) / 2;
+      }
+      const split = Object.values(by).reduce((a, b) => a + b, 0), total = typeof h === "number" ? Math.max(split, Math.round(h * 2) / 2) : split;
+      if (total > 16) throw new Fix("That is more than 16 hours in one day. Check the subjects.");
+      const study = typeof h === "number" || split ? total : undefined;
+      return { say: `Rated ${day}: ${score.toFixed(2)} out of 10.`, writes: { [`ratings/${day}`]: { score, at: now, ...(why ? { why } : {}), ...(study !== undefined ? { study } : {}), ...(split ? { by } : {}), ...(typeof args.school === "boolean" ? { school: args.school } : {}) } } };
     }
     case "rate_face":
     case "rate_posture": {
@@ -308,19 +318,12 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       const ans = toMark(tree, today);
       out.push("", "## Spoken answer", ans ? `- One from ${ans.day} is waiting. ${ans.follow ? "It was a follow-up, so give no `next`." : "Give a `next` with it."}` : "None.");
       out.push("", "## Ten TARA questions for the app", setIsFresh(tree, today) ? "Not needed: he hasn't started the last ten." : "Needed. Call get_tara first.");
-      out.push("", "## Real paper questions to explain", ...orNone(toExplain(tree).slice(0, 10).map((m) => `- id ${m.id}: ${m.paper} question ${m.n}. The answer is ${m.a}, he said ${m.mine}. Paper: ${m.link}`)));
       const d = tree.oxford?.dates, look = today >= "2027-05-01" && today <= "2027-09-30" && (!d || now - d.at > 7 * 86_400_000);
       out.push("", "## This year's TARA dates", look ? `Look at https://esat-tmua.ac.uk/deadlines/ and ${d ? "check the saved ones are still right" : "save them with set_tara_dates if the dates for autumn 2027 are out"}.` : "Nothing to do.");
       return { say: out.join("\n") };
     }
     case "finish_night":
       return { say: "Noted. Good night.", writes: { "settings/night": today } };
-    case "save_why": {
-      const items = args.items, open = new Set(toExplain(tree).map((m) => m.id));
-      if (!Array.isArray(items) || !items.length || items.length > 10) throw new Fix("items must be a list of 1 to 10.");
-      const all = items.map((v: Args) => { const id = String(v?.id ?? ""), why = typeof v?.why === "string" ? line(v.why) : ""; if (!open.has(id)) throw new Fix(`${id || "One"} isn't waiting for an explanation. Use the ids from get_night.`); if (!why || why.length > 400) throw new Fix(`${id}: why must be 1 to 400 characters.`); return [`oxford/missed/${id}/why`, why] as const; });
-      return { say: `Saved ${all.length}.`, writes: Object.fromEntries(all) };
-    }
     case "set_tara_dates": {
       const [opens, closes, from, to] = ["booking_opens", "booking_closes", "test_from", "test_to"].map((k) => { const v = args[k]; if (!isDay(v)) throw new Fix(`${k} must be a real date written YYYY-MM-DD.`); return v; });
       if (!(opens < closes && closes < from && from <= to) || opens < "2027-05-01" || to > "2027-11-30") throw new Fix("Those don't look like the dates for autumn 2027. Booking has to open, then close, before the test. Check the page again.");
@@ -347,7 +350,9 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
         const rows = v.table as unknown, bars = v.chart as unknown;
         if (rows !== undefined && !(Array.isArray(rows) && rows.length >= 2 && rows.length <= 7 && rows.every((r) => Array.isArray(r) && r.length === rows[0].length && r.length >= 2 && r.length <= 5 && r.every((x) => typeof x === "string" && x.length <= 24)))) throw new Fix(`${at}table must be 2 to 7 rows of the same 2 to 5 short texts.`);
         if (bars !== undefined && !(Array.isArray(bars) && bars.length >= 2 && bars.length <= 7 && bars.every((b) => typeof b?.label === "string" && b.label.length <= 8 && typeof b.value === "number" && b.value >= 0 && Number.isFinite(b.value)))) throw new Fix(`${at}chart must be 2 to 7 bars, each with a short label and a value.`);
-        return { k: v.kind as Kind, p, q: text("question", 140), o, a: v.answer as number, w: text("why", 240), ...(rows ? { t: rows as string[][] } : {}), ...(bars ? { c: { bars: (bars as { label: string; value: number }[]).map((b): [string, number] => [b.label, b.value]) } } : {}) };
+        const h = text("hint", 110), right = o[v.answer as number].toLowerCase();
+        if (right.length > 2 && h.toLowerCase().includes(right)) throw new Fix(`${at}the hint gives the answer away.`);
+        return { k: v.kind as Kind, p, q: text("question", 140), o, a: v.answer as number, w: text("why", 240), h, ...(rows ? { t: rows as string[][] } : {}), ...(bars ? { c: { bars: (bars as { label: string; value: number }[]).map((b): [string, number] => [b.label, b.value]) } } : {}) };
       });
       const thinking = qs.filter((q) => THINKING.includes(q.k)).length;
       if (thinking !== TEN / 2) throw new Fix(`Half must be critical thinking and half problem solving. These have ${thinking} critical thinking.`);

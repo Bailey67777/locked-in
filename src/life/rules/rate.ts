@@ -1,6 +1,6 @@
 import { addDays, type DayKey } from "./days.ts";
-import { habitsOn, isLogged, isTicked, kindOf, progressOn } from "./habits.ts";
-import type { Tree } from "./types.ts";
+import { habitsOn, isLogged, isTicked, progressOn } from "./habits.ts";
+import { SUBJECTS, type Tree } from "./types.ts";
 
 /** Too little was put in to say anything fair about the day. */
 export function isThin(tree: Tree, day: DayKey): boolean {
@@ -26,8 +26,11 @@ export function roughScore(tree: Tree, day: DayKey, at: number): number | null {
   return Math.round(10 * f ** 1.6 * 100) / 100;
 }
 
-/** Claude's guess at the hours he studied, and whether he had school that day: the graph gives the two different shades. */
-export const studied = (tree: Tree, day: DayKey) => { const r = tree.ratings?.[day]; return { hours: r?.study ?? 0, school: r?.school ?? kindOf(tree, day) === "school" }; };
+/** Claude's guess at the hours he studied, one number for each subject, then whatever wasn't for any of them. */
+export function studied(tree: Tree, day: DayKey): number[] {
+  const r = tree.ratings?.[day], by = SUBJECTS.map((s) => r?.by?.[s.id] ?? 0);
+  return [...by, Math.max(0, (r?.study ?? 0) - by.reduce((a, b) => a + b, 0))];
+}
 
 /** The number for the morning, or null when there isn't one to show. */
 export function morningScore(tree: Tree, today: DayKey, at: number): number | null {

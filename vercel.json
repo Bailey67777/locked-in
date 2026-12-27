@@ -1,8 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["lhr1"],
-  "schedules": {
-    "half-past-nine": { "schedule": "30 21 * * *", "timezone": "Europe/London", "path": "/api/life/nudge", "requestMethod": "GET" },
-    "quarter-past-ten": { "schedule": "15 22 * * *", "timezone": "Europe/London", "path": "/api/life/nudge", "requestMethod": "GET" }
-  }
+  "regions": ["lhr1"]
 }

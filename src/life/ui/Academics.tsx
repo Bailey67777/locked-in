@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { addDays, dateName, daysBetween, isDay, type DayKey } from "../rules/days.ts";
 import { studied } from "../rules/rate.ts";
 import { GRADES, SUBJECTS, subjectName, type Grade, type SubjectId, type Tree } from "../rules/types.ts";
-import { COLOURS } from "../rules/youtube.ts";
 import { Bars } from "./Bars.tsx";
 import { Cross } from "./bits.tsx";
 import { act, uid } from "./store.ts";
@@ -24,21 +23,23 @@ export const testsAhead = (tree: Tree, today: DayKey) => Object.entries(tree.exa
 
 export function Academics({ tree, today, onSubject }: { tree: Tree; today: DayKey; onSubject: (s: SubjectId) => void }) {
   const tests = testsAhead(tree, today).slice(0, 3);
-  const hours = Array.from({ length: 14 }, (_, i) => addDays(today, i - 14)).map((day) => { const s = studied(tree, day); return { day, by: s.school ? [s.hours, 0] : [0, s.hours] }; });
-  const week = hours.slice(-7).reduce((n, d) => n + d.by[0] + d.by[1], 0);
+  const hours = Array.from({ length: 14 }, (_, i) => addDays(today, i - 14)).map((day) => ({ day, by: studied(tree, day) }));
+  const week = hours.slice(-7).reduce((n, d) => n + d.by.reduce((a, b) => a + b, 0), 0);
+  // Hours that weren't for one of the three only get a colour in the key when there are some.
+  const other = hours.some((d) => d.by[SUBJECTS.length] > 0);
   return (
     <section className="home">
       <div className="daypick"><h1>Academics</h1></div>
       <div className="flow roomy">
         {tests.length > 0 && <div className="card gap">{tests.map((e) => <div key={e.id} className="line test"><span><b>{e.title}</b><small>{[e.subject && subjectName(e.subject), dateName(e.date)].filter(Boolean).join(", ")}</small></span><em>{away(daysBetween(today, e.date))}</em></div>)}</div>}
         <div className="card">
-          {SUBJECTS.map(({ id, name }) => {
+          {SUBJECTS.map(({ id, name, colour }) => {
             const all = gradesOf(tree, id), last = all[0], timed = timedAverage(tree, id);
-            return <button key={id} type="button" className="line test" onClick={() => onSubject(id)}><span><b>{name}</b><small>{timed !== null ? "Last three timed papers" : last ? last.label || dateName(last.date) : "No marks yet"}</small></span><em>{timed !== null ? `${timed}%` : last?.grade || last?.score || ""}<i className="to">{tree.settings?.targets?.[id] ?? "A*"}</i></em></button>;
+            return <button key={id} type="button" className="line test" onClick={() => onSubject(id)}><i className="spot" style={{ background: colour }} /><span><b>{name}</b><small>{timed !== null ? "Last three timed papers" : last ? last.label || dateName(last.date) : "No marks yet"}</small></span><em>{timed !== null ? `${timed}%` : last?.grade || last?.score || ""}<i className="to">{tree.settings?.targets?.[id] ?? "A*"}</i></em></button>;
           })}
         </div>
         <MarksGraph tree={tree} today={today} />
-        <Bars days={hours} colours={["var(--deep)", "var(--pale)"]} names={["School day", "Day off"]} plain small total={week.toLocaleString("en-GB", { maximumFractionDigits: 1 })} unit="study hours this week" label="Claude's guess at hours studied on each of the last 14 days, school days in a darker green" />
+        <Bars days={hours} colours={[...SUBJECTS.map((s) => s.colour), "var(--ring)"]} names={[...SUBJECTS.map((s) => s.name), ...(other ? ["Other"] : [])]} small total={week.toLocaleString("en-GB", { maximumFractionDigits: 1 })} unit="study hours this week" label="Claude's guess at hours studied on each of the last 14 days, by subject" />
       </div>
     </section>
   );
@@ -46,7 +47,7 @@ export function Academics({ tree, today, onSubject }: { tree: Tree; today: DayKe
 
 /** Every mark as a percentage, a line for each subject. */
 function MarksGraph({ tree, today }: { tree: Tree; today: DayKey }) {
-  const lines = SUBJECTS.map(({ id, name }, i) => ({ id, name, colour: COLOURS[i], points: gradesOf(tree, id).reverse().map((g) => ({ day: g.date, pct: pct(g) })) }));
+  const lines = SUBJECTS.map(({ id, name, colour }) => ({ id, name, colour, points: gradesOf(tree, id).reverse().map((g) => ({ day: g.date, pct: pct(g) })) }));
   const from = lines.flatMap((l) => l.points.map((p) => p.day)).sort()[0] ?? addDays(today, -28), span = Math.max(7, daysBetween(from, today));
   // As tall as the space that is left, so nothing on the page is empty.
   const box = useRef<HTMLDivElement>(null), [h, setH] = useState(132);

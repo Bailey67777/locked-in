@@ -94,7 +94,14 @@ He asked for research on how to improve the app (`reports/Making Life Right bett
 - **Academics:** the average of his last three timed papers beside the target, and small study bars.
 - **YouTube:** he reads and approves the **script**, with a link for each fact, before any voice or picture is made (`state: "script"`; `video-progress.mjs` refuses to go past 30% without it). Views are the channel's full total from its About page. Posted videos are counted beside them.
 - **The nightly task** starts with `get_night`, which lists everything owed from the last three days, and ends with `finish_night`. If it hasn't run by seven, the morning screen says so.
-- Ten looks for the kill list were drawn (`prototypes/life-right/kill-list-*.png`). He hasn't picked yet.
+
+## His changes on 27 December 2026 (these win over anything above)
+
+- **TARA** (`rules/tara.ts`, `ui/Tara.tsx`): ten made-up questions a day and nothing else. The real past papers are gone, and so are Claude's explanations of them. He does the ten like the test: a clock from 18 minutes (the real one gives 40 for 22), any order, answers can be changed, and **nothing is marked until he presses Finish**. Then he sees the ones he got wrong. A Hint button gives one nudge (`h` on each question; `HINTS` stands in for older ones). The clock stops while the app is shut, and past zero it counts what he went over. This is the only timer he wants: study itself is never timed.
+- **Four photos a day** (`SHOTS` in `tonight.ts`): front face, side face, front posture, side posture. The red block waits for all four. Claude still opens only last week's newest front face and front standing photo.
+- **Subject colours**, everywhere: maths red, economics yellow, physics blue (`SUBJECTS` in `types.ts`, `--maths` and the others in `life.css`). The study graph is stacked by subject: `rate_day` takes `maths_hours`, `physics_hours` and `economics_hours`. Hours Claude can't place are grey, "Other". The school day shades are gone.
+- **No phone reminder at 9:30.** He only meant the red block in the app. The knock (`/api/life/nudge`) and Vercel's schedules are gone. Phone alerts are only for a video that is ready for him, and off until he turns them on.
+- The ten kill list looks were "tacky and ai, 0/10". Don't go near costumes and props again (posters, bullets, neon, graves).
 
 ## YouTube
 

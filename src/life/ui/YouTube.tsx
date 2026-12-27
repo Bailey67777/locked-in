@@ -99,7 +99,7 @@ function VideoCard({ v }: { v: ReturnType<typeof videos>[number] }) {
   );
 }
 
-/** Asks the phone once. After that it tells him when a video is waiting, and at half past nine what he hasn't done. It says On only when a real check has just passed. */
+/** Asks the phone once. After that it tells him when a video is waiting for him, and nothing else: the evening reminder is only in the app. It says On only when a real check has just passed. */
 export function Notify() {
   const [state, setState] = useState<"checking" | Awaited<ReturnType<typeof mendAlerts>>>("checking");
   const [note, setNote] = useState("");
@@ -112,7 +112,7 @@ export function Notify() {
     setNote(s === "on" ? "" : "That didn't work. Try again with signal.");
   };
   const test = async () => { setNote("Sending"); setNote((await ask<{ sent: boolean }>({ want: "push-test" }))?.sent ? "Sent. It should be here now." : "It didn't go. Try again with signal."); };
-  if (state === "checking") return <div className="line still"><span>Alerts</span><em>Checking</em></div>;
-  if (state === "missing") return <div className="line still"><span>Add this to your Home Screen for alerts</span></div>;
-  return state === "on" ? <button type="button" className="line" onClick={test}><span>{note || "Alerts are on"}</span><em>{note ? "" : "Send a test"}</em></button> : <button type="button" className="line add" onClick={go}><span>{note || (state === "broken" ? "Alerts have stopped. Fix them" : "Turn on alerts")}</span></button>;
+  if (state === "checking") return <div className="line still"><span>Video alerts</span><em>Checking</em></div>;
+  if (state === "missing") return <div className="line still"><span>Add this to your Home Screen for video alerts</span></div>;
+  return state === "on" ? <button type="button" className="line" onClick={test}><span>{note || "Video alerts are on"}</span><em>{note ? "" : "Send a test"}</em></button> : <button type="button" className="line add" onClick={go}><span>{note || (state === "broken" ? "Video alerts have stopped. Fix them" : "Tell me when a video is ready")}</span></button>;
 }
