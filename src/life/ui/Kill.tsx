@@ -4,18 +4,21 @@ import { useEffect, useRef, useState } from "react";
 import { MAX_GOALS } from "../rules/ops.ts";
 import type { Goal, Tree } from "../rules/types.ts";
 import { Cross, Tick } from "./bits.tsx";
+import { Sky } from "./Sky.tsx";
 import { thud } from "./sound.ts";
 import { act, uid } from "./store.ts";
 
 const HITS = 5;
 const goalsOf = (tree: Tree): (Goal & { id: string })[] => Object.entries(tree.goals ?? {}).map(([id, g]) => ({ id, ...g })).sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+const LONG = 22;
 /** Letters on the longest line: long ones go on two. */
-const wide = (text: string) => Math.max(8, text.length > 22 ? Math.ceil(text.length / 2) + 3 : text.length);
+const wide = (text: string) => Math.max(8, text.length > LONG ? Math.ceil(text.length / 2) + 3 : text.length);
 
 /**
- * Every time he opens it, after the calendar: what he means to have done by the end of 2027. Black shutters with the sun
- * behind them. Five quick taps on a goal's own name kills it: the shutter splits open and the daylight gets in, and stays
- * in until 2028. Only the words count. A tap anywhere else goes straight on, because he once killed one by tapping past.
+ * Every time he opens it, after the calendar: what he means to have done by the end of 2027. A white page with the words cut
+ * out of it, and a blue sky going past behind. Five quick taps on a goal's own name kills it: its whole line opens onto the
+ * sky, and stays open until 2028. Only the words count. A tap anywhere else goes straight on, because he once killed one by
+ * tapping past.
  */
 export function KillList({ tree, onClose, onWrite }: { tree: Tree; onClose: () => void; onWrite: () => void }) {
   const goals = goalsOf(tree), [hit, setHit] = useState<{ id: string; n: number }>({ id: "", n: 0 }), [fell, setFell] = useState("");
@@ -41,17 +44,16 @@ export function KillList({ tree, onClose, onWrite }: { tree: Tree; onClose: () =
     thud(n);
     timer.current = window.setTimeout(() => { const one = now.current.n === 1; put("", 0); if (one) onClose(); }, n === 1 ? 350 : 900);
   };
+  const size = { "--n": goals.length, "--wide": Math.max(1, ...goals.map((x) => wide(x.text))), "--lines": goals.some((x) => x.text.length > LONG) ? 2 : 1 } as React.CSSProperties;
   return (
     <main className="kills" aria-label="Kill list" onClick={(e) => { if (!(e.target as HTMLElement).closest("label,button") && e.timeStamp > deaf.current) onClose(); }}>
-      <i className="sunrise" aria-hidden />
-      {goals.length ? goals.map((g) => { const n = hit.id === g.id ? hit.n : 0; return (
-        <div key={g.id} className={`slab${g.killed ? " open" : ""}${fell === g.id ? " fell" : ""}`} style={{ "--n": goals.length, "--wide": Math.max(...goals.map((x) => wide(x.text))), "--hit": n } as React.CSSProperties}>
-          {!g.killed || fell === g.id ? <><i className="half" aria-hidden><b>{g.text}</b></i><i className="half low" aria-hidden><b>{g.text}</b></i></> : null}
-          <i key={n} className={`glow${n ? " struck" : ""}`} aria-hidden />
+      <Sky />
+      {goals.length ? <div className="cut" style={size}>{goals.map((g) => (
+        <div key={g.id} className={`goal${g.killed ? " open" : ""}${fell === g.id ? " fell" : ""}`} style={{ "--hit": hit.id === g.id ? hit.n : 0 } as React.CSSProperties}>
           <label><input type="checkbox" onChange={(e) => strike(g, e.timeStamp)} aria-label={`${g.text}${g.killed ? ", done" : ". Five quick taps to kill it"}`} {...{ switch: "" }} /><b>{g.text}</b></label>
           {g.killed && <Tick />}
         </div>
-      ); }) : <div className="slab none"><p>What has to be done by the end of 2027?</p><button type="button" className="btn" onClick={onWrite}>Write the list</button></div>}
+      ))}</div> : <div className="none"><p>What has to be done by the end of 2027?</p><button type="button" className="btn" onClick={onWrite}>Write the list</button></div>}
     </main>
   );
 }

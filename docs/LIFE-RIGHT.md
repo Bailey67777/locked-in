@@ -103,7 +103,7 @@ He asked for research on how to improve the app (`reports/Making Life Right bett
 - **No phone reminder at 9:30.** He only meant the red block in the app. The knock (`/api/life/nudge`) and Vercel's schedules are gone. Phone alerts are only for a video that is ready for him, and off until he turns them on.
 - **Health shows last night** (`lastNight`): hours slept and the sleep score, never an average or an older night. The score and recovery both come from WHOOP (`sleepScore`, `recovery`), which isn't connected, so they are blank until it is.
 - The study graph has no key: he knows the colours.
-- **The kill list is Daylight** (`ui/Kill.tsx`), his pick from ten moving ideas: black shutters with the sun behind them. Five quick taps on a goal's **own name** split its shutter and the light stays in. A tap anywhere else goes straight on (it used to be the whole row, and he killed one by accident that way). No waiting: one tap on a name goes on after a third of a second. No costumes or props in any look (he gave those 0/10).
+- (Replaced on 31 December, see below.) **The kill list is Daylight** (`ui/Kill.tsx`), his pick from ten moving ideas: black shutters with the sun behind them. Five quick taps on a goal's **own name** split its shutter and the light stays in. A tap anywhere else goes straight on (it used to be the whole row, and he killed one by accident that way). No waiting: one tap on a name goes on after a third of a second. No costumes or props in any look (he gave those 0/10).
 - **On a laptop** (900px and wider, the last block of `life.css`) every tab uses the whole width, with the five names along the top; three clicks on Oxford or Health do what they do on the phone. `.side` and `.col` are only real boxes there. The phone is unchanged.
 - **Videos** refresh every 8 seconds while the YouTube tab is open (`fresher`). `video-progress.mjs` refuses "script ready" without the script itself.
 
@@ -114,7 +114,8 @@ He asked for research on how to improve the app (`reports/Making Life Right bett
 - **On a laptop** To do and Habits are one page called Today (`LAPTOP` in `ui/Life.tsx`).
 - **Room for 15 habits** (`MAX_HABITS`). He adds the other five himself.
 - **No second day name** beside today's. Yesterday is behind its ring: a tap opens it, and until midday it can still be ticked and submitted there.
-- Waiting for him to pick: a laptop layout, a new kill list and a landing page (`prototypes/life-right/`, 31 December). He doesn't want to land on Habits or on To do: they matter the same.
+- **The kill list is "Blue sky through white"** (`ui/Kill.tsx`, `ui/Sky.tsx`), his pick ("that is perfect") from 44 drawings. A white page with the goals cut out of it and a live blue sky behind. Five quick taps on a goal's **own name** open its line onto the sky. The rules for tapping are the same as before. Without WebGL the sky is a plain blue. The page is white in every look, on purpose.
+- Waiting for him to pick: the landing page (a graph of ticks today against yesterday, with what's left under it) and the laptop layout (that page in the middle, to-dos and habits either side). He doesn't want to land on Habits or on To do: they matter the same.
 
 ## YouTube
 
