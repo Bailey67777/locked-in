@@ -130,6 +130,11 @@ He asked for research on how to improve the app (`reports/Making Life Right bett
   - **Submit day** shows from **9pm** London time, and is two plain cards: how it went, and tomorrow's to-dos. Still yellow, grey until something is written.
   - **Fifteen to-dos** a day (`SLOTS`).
   - **Face, body and posture are on every morning**, not only Mondays: his last marked week against his own usual, in words, or "Needs a clear photo". They change on Mondays. Still no number: one photo is too rough for one.
+  - **His final fifteen habits** and a **kill list of five** (Consistent Diet and Money on Youtube off) are in, at his word.
+  - **Triples:** No Gooning always counts three times (`isTriple`), and any to-do can with its ×3 (`todo-triple`). `weights` in `rules/habits.ts` is what rings, columns, the calendar and the app's own mark go by. "Left" and "of" still count things.
+  - **Face, body and posture are hard numbers out of 10** every morning (`morningMarks` in `rules/face.ts`), which replaces the words. Face is tired signs only (spots don't count), posture is how straight he stands, both from last week's photo. Body is how many of yesterday's body habits he did. **None of them is a mark for his looks**, and nothing may turn into one.
+  - Claude's mark for the day is brutal: an ordinary day is 4 to 6 (`rate_day`, `get_night`).
+  - **Submit day has two halves**, each with its own microphone: "For Claude" (`journal`) and "Just for me" (`private`). `withoutPrivate` in `connector.ts` takes the second out before any tool sees a day, and `tests/life/server.mjs` checks it. It is still in the database and the backups, so never open it when working on the app.
 
 ## YouTube
 

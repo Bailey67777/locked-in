@@ -13,7 +13,7 @@ import type { Tree } from "../rules/types.ts";
 export type Phase = "pair" | "lock" | "open";
 export type Lock = { busy: boolean; wrong: number; left?: number; until?: number; note?: string };
 /** What is typed on the submit page and not sent yet: the journal, and the next day's to-dos. */
-export type Draft = { day: string; text: string; todos?: string[] };
+export type Draft = { day: string; text: string; mine?: string; todos?: string[]; triple?: boolean[] };
 /** `talk` is a recording still on the phone. */
 export type Snap = { phase: Phase; tree: Tree; online: boolean; unsent: number; lock: Lock; talk?: boolean };
 
@@ -274,7 +274,7 @@ async function sync() {
 }
 
 export const getDraft = (day: string) => (draft?.day === day ? draft : undefined);
-export function keepDraft(day: string, text: string, todos?: string[]) { draft = text.trim() || todos?.some((t) => t.trim()) ? { day, text, ...(todos ? { todos } : {}) } : undefined; save(); }
+export function keepDraft(d: Draft) { draft = d.text.trim() || d.mine?.trim() || d.todos?.some((t) => t.trim()) ? d : undefined; save(); }
 
 /* ---------- a recording is kept on the phone until the server has it ---------- */
 

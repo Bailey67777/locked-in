@@ -30,8 +30,9 @@ export function DayPage({ tree, day, now, onClose, onSubmit }: { tree: Tree; day
             <p className="score">{typeof r?.score === "number" && !isThin(tree, day) && !isOpen(day, now) && <b>{r.score.toFixed(2)}</b>}{p.logged && <span>{p.done} of {p.total}</span>}</p>
             {d?.photos && <div className="strip2">{Object.entries(d.photos).map(([k, f]) => <Picture key={k} id={f.id} alt={f.cap ?? k} />)}</div>}
             {d?.journal && <p className="journal">{d.journal}</p>}
+            {d?.private && <><h2>Just for me</h2><p className="journal">{d.private}</p></>}
             {open ? <HabitRows tree={tree} day={day} now={now} /> : <div className="card">{habitsOn(tree, day).map((h) => <div key={h.id} className="line still"><Icon id={iconFor(h)} size={19} /><span>{h.name}</span><i className={`k${isTicked(d, h.id) ? " on" : ""}`}>{isTicked(d, h.id) && <Tick />}</i></div>)}</div>}
-            {todos.length > 0 && <><h2>To do</h2>{open ? <TodoRows tree={tree} day={day} now={now} /> : <div className="card">{todos.map((t) => <div key={t.slot} className="line still"><span>{t.text}</span><i className={`k${t.done ? " on" : ""}`}>{t.done && <Tick />}</i></div>)}</div>}</>}
+            {todos.length > 0 && <><h2>To do</h2>{open ? <TodoRows tree={tree} day={day} now={now} /> : <div className="card">{todos.map((t) => <div key={t.slot} className="line still"><span>{t.text}</span>{t.triple && <span className="x3 on">×3</span>}<i className={`k${t.done ? " on" : ""}`}>{t.done && <Tick />}</i></div>)}</div>}</>}
           </>
         )}
       </div>

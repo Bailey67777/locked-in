@@ -41,6 +41,9 @@ export type Day = {
   ticks?: Record<string, number>;
   journal?: string;
   journalAt?: number;
+  /** What he said just for himself. Nothing Claude is given ever has it: see `withoutPrivate`. */
+  private?: string;
+  privateAt?: number;
   /** When he pressed Submit day. */
   submitted?: number;
   /** Only when he said so himself; otherwise it is worked out from the weekday and the holidays. */
@@ -62,10 +65,11 @@ export type LiftSet = [number, number, (0 | 1)?];
 export type Routine = { name: string; at: number; moves?: { name: string; sets: number }[] };
 export type Lift = { routine?: string; name: string; day: DayKey; from: number; to?: number; last?: number; moves?: { name: string; sets?: LiftSet[] }[] };
 
-/** The lines a day's to-dos go on. He writes them the night before, usually five or more; ten is the most that fits. */
+/** The lines a day's to-dos go on. He writes them the night before, usually five or more; fifteen is the most that fits. */
 export const SLOTS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o"] as const;
 export type Slot = (typeof SLOTS)[number];
-export type Todo = { text: string; done?: number };
+/** `triple` makes it count three times towards the day. */
+export type Todo = { text: string; done?: number; triple?: boolean };
 export type Grade = { subject: SubjectId; grade: string; date: DayKey; label: string; score?: string; timed?: boolean; at: number };
 export type Exam = { title: string; date: DayKey; subject?: SubjectId; at?: number };
 export type LessonNote = { summary: string; solid?: string[]; open?: string[]; at: number };

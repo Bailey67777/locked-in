@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { addDays, clock24, dateName, dayAt, inDays, isDay, isOpen, longName, type DayKey } from "../rules/days.ts";
-import { habitsOn, isTicked, kindOf, progressOn } from "../rules/habits.ts";
+import { habitsOn, isTicked, isTriple, kindOf, progressOn } from "../rules/habits.ts";
 import { todosOn } from "../rules/ops.ts";
 import { BODY_SIGNS, FACE_SIGNS, POSTURE_SIGNS, faceMark, holdMark, postureMark, weekPhoto, type Signs } from "../rules/face.ts";
 import { isThin } from "../rules/rate.ts";
@@ -63,7 +63,7 @@ export const TOOLS = [
     solid: { type: "array", items: { type: "string", maxLength: 400 }, maxItems: 8, description: "Points he now has." },
     open: { type: "array", items: { type: "string", maxLength: 400 }, maxItems: 8, description: "Points still shaky or unresolved." },
   }, ["subject", "summary"], { again: true }),
-  tool("rate_day", "Rate a day", "Give one finished day a single mark out of 10, to two decimal places (for example 6.80). It is the first thing he sees the next morning, as just the number, so the number has to carry your whole judgement. Read get_day for that date first, and get_progress for your earlier marks so you stay consistent. Take everything into account: his habits, his top habit (missing it should cost a lot), the journal, to-dos done, exercise, sleep, and whether it was a school day or a rest day, which is held to less. Something he didn't log is unknown, not bad: never mark him down for it. Be honest and exact: an ordinary day is around 6 to 7, 9.5 and above is rare and earned, and never round to a whole or half number out of politeness. If too little was logged the app keeps no mark at all, so never give a tiny one. Rating the same day again replaces the mark.", {
+  tool("rate_day", "Rate a day", "Give one finished day a single mark out of 10, to two decimal places (for example 6.80). It is the first thing he sees the next morning, as just the number, so the number has to carry your whole judgement. Read get_day for that date first, and get_progress for your earlier marks so you stay consistent. Take everything into account: his habits, his top habit (missing it should cost a lot), the journal, to-dos done, exercise, sleep, and whether it was a school day or a rest day, which is held to less. Something he didn't log is unknown, not bad: never mark him down for it. He asked for brutal marks, so mark hard and never soften one: an ordinary day is around 4 to 6, 7 is a good day, 8.5 and above is rare, and a missed top habit keeps it under 5. Things marked as counting three times weigh three times as much. Never round to a whole or half number out of politeness. If too little was logged the app keeps no mark at all, so never give a tiny one. Rating the same day again replaces the mark.", {
     date: { ...DATE, description: "YYYY-MM-DD, London. Defaults to yesterday. A day can only be rated once it is over." },
     score: { type: "number", minimum: 0, maximum: 10, description: "Out of 10, two decimal places." },
     why: { type: "string", maxLength: 300, description: "One line on what decided it, for your own later reference. He does not see this." },
@@ -173,9 +173,9 @@ function getDay(args: Args, { tree, now, today }: Ctx): string {
   const names = (on: boolean) => habits.filter((h) => isTicked(d, h.id) === on).map((h) => h.name).join(", ") || "none";
   const out = [`# ${longName(day)} ${day.slice(0, 4)}${day === today ? " (today, still going)" : ""}`, `${dayWords(tree, day)} ${d.submitted ? `He submitted it at ${clock24(d.submitted)} on ${dateName(dayAt(d.submitted))}.` : "He hasn't submitted it."}`, "", `## Habits: ${habits.filter((h) => isTicked(d, h.id)).length} of ${habits.length}`];
   if (!p.logged) out.push("Nothing was logged on this day.");
-  else if (habits.length) out.push(`Top habit, ${habits[0].name}: ${p.topDone ? "kept" : "not ticked"}.`, `Done: ${names(true)}`, `Not ticked: ${names(false)}`);
+  else if (habits.length) out.push(`Top habit, ${habits[0].name}: ${p.topDone ? "kept" : "not ticked"}.`, ...habits.filter(isTriple).map((h) => `${h.name} counts three times every day.`), `With the triples counted he did ${p.pct}% of the day.`, `Done: ${names(true)}`, `Not ticked: ${names(false)}`);
   out.push("", "## Journal", d.journal?.trim() ? d.journal.trim().split("\n").map((l) => `> ${l}`).join("\n") : "Nothing written.");
-  out.push("", "## To-dos", ...orNone(todosOn(tree, day).map((t) => `- [${t.done ? "x" : " "}] ${t.text}`)));
+  out.push("", "## To-dos", ...orNone(todosOn(tree, day).map((t) => `- [${t.done ? "x" : " "}] ${t.text}${t.triple ? " (he made this one count three times)" : ""}`)));
   const b = d.body ?? {};
   const facts = [b.slept && `slept ${hours(b.slept)}`, b.heart && `resting heart rate ${b.heart}`, b.steps && `${b.steps} steps`, ...Object.values(b.exercise ?? {}).map((e) => `${e.what} for ${e.mins} minutes`)].filter(Boolean);
   if (facts.length) out.push("", "## Health", facts.join(", "));
@@ -262,7 +262,7 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       const mark = face ? faceMark(found) : postureMark(found), key = face ? "face" : "posture";
       if (mark === undefined) throw new Fix("Too few signs to work anything out. If the photo really doesn't show them, leave it unmarked.");
       const hold = face ? undefined : holdMark(found);
-      return { say: `Marked the week to ${day}: ${key}${hold === undefined ? "" : " and body"}. He only sees it in words, against his own usual.`, writes: { [`faces/${day}/${key}`]: mark, ...(hold === undefined ? {} : { [`faces/${day}/body`]: hold }), [`faces/${day}/at`]: now, ...Object.fromEntries(Object.entries(found).map(([k, v]) => [`faces/${day}/signs/${k}`, v])) } };
+      return { say: `Marked the week to ${day}: ${key}${hold === undefined ? "" : " and body"}. He sees a number the app works out from the signs.`, writes: { [`faces/${day}/${key}`]: mark, ...(hold === undefined ? {} : { [`faces/${day}/body`]: hold }), [`faces/${day}/at`]: now, ...Object.fromEntries(Object.entries(found).map(([k, v]) => [`faces/${day}/signs/${k}`, v])) } };
     }
     case "mark_answer": {
       const day = dateOf(args, ""), a = tree.oxford?.answers?.[day];
@@ -313,6 +313,7 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       const past = [3, 2, 1].map((n) => addDays(today, -n)), out = [`# Tonight, ${longName(today)}`];
       const rate = past.filter((d) => !isThin(tree, d) && (typeof tree.ratings?.[d]?.score !== "number" || (tree.days?.[d]?.submitted ?? 0) > tree.ratings[d].at));
       out.push("", "## Days to rate", ...orNone(rate.map((d) => `- ${d}${tree.ratings?.[d] ? " (he submitted it after your last mark, so mark it again)" : ""}`)));
+      if (rate.length) out.push("He asked on 31 December 2026 for brutal marks. This replaces any softer scale you were given: an ordinary day is around 4 to 6, 7 is a good day, 8.5 and above is rare, and a missed top habit keeps it under 5. Be fair, just never kind: only what he logged counts against him.")
       const wants = (which: "face" | "body") => { const w = weekPhoto(tree, today, which); return Boolean(w?.id) && tree.faces?.[w!.sunday]?.[which === "face" ? "face" : "posture"] === undefined; };
       out.push("", "## Last week's photos", ...orNone([...(wants("face") ? ["- The face photo needs marking: get_face_photo, then rate_face."] : []), ...(wants("body") ? ["- The standing photo needs marking: get_posture_photo, then rate_posture."] : [])]));
       const ans = toMark(tree, today);
@@ -376,6 +377,9 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
 
 export const hasTool = (name: string) => TOOLS.some((t) => t.name === name);
 
+/** What he said just for himself is taken out before anything here can see the day. This is the only way a tool gets the tree. */
+const withoutPrivate = (tree: Tree): Tree => ({ ...tree, days: Object.fromEntries(Object.entries(tree.days ?? {}).map(([k, d]) => { const rest = { ...d }; delete rest.private; delete rest.privateAt; return [k, rest]; })) });
+
 export async function callTool(name: string, given: unknown): Promise<{ content: Part[]; isError?: true }> {
   try {
     const args = given && typeof given === "object" && !Array.isArray(given) ? (given as Args) : {};
@@ -383,7 +387,7 @@ export async function callTool(name: string, given: unknown): Promise<{ content:
     const extra = Object.keys(args).filter((k) => !known.includes(k));
     if (extra.length) throw new Fix(`Unknown argument: ${extra.join(", ")}. Allowed: ${known.join(", ") || "none"}.`);
     const now = Date.now();
-    const ctx = { tree: await load(), now, today: dayAt(now) };
+    const ctx = { tree: withoutPrivate(await load()), now, today: dayAt(now) };
     if (["get_face_photo", "get_posture_photo", "get_answer"].includes(name)) return { content: await open(name, ctx) };
     const { say, writes } = act(name, args, ctx);
     if (writes) await write(writes);

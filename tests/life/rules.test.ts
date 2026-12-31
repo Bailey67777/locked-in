@@ -11,7 +11,7 @@ import { readHealth } from "../../src/life/rules/apple.ts";
 import { weeklyPattern } from "../../src/life/rules/pattern.ts";
 import { DATES, asked, datesNow, growth, questionNow, questionOf, taraNext, toMark } from "../../src/life/rules/oxford.ts";
 import { inPlace } from "../../src/life/rules/youtube.ts";
-import { faceMark, holdMark, lastNight, postureMark, weekPhoto, weekWords } from "../../src/life/rules/face.ts";
+import { faceMark, holdMark, lastNight, morningMarks, postureMark, weekPhoto } from "../../src/life/rules/face.ts";
 import { BANK } from "../../src/life/rules/tara-bank.ts";
 import { SOLVING, THINKING, dueAgain, hintFor, picksOn, setFor, setIsFresh, weakSpots, wrongIn } from "../../src/life/rules/tara.ts";
 import { splitOn, weekOf } from "../../src/life/rules/week.ts";
@@ -154,11 +154,14 @@ test("face, body and posture: signs from one photo a week, shown in words agains
   assert.equal(weekPhoto(t, "2027-01-13", "face")?.id, "fri");
   assert.equal(weekPhoto(t, "2027-01-14", "face"), null, "three days to catch up, then it is let go");
   assert.deepEqual(weekPhoto(t, "2027-01-11", "body"), { sunday: "2027-01-10" });
-  const f = (face: number) => ({ face, posture: 7, at: 1 }), faces = { "2027-01-10": f(6), "2027-01-17": f(6.4), "2027-01-24": f(8) };
-  assert.deepEqual(weekWords({ ...base, faces }, "2027-01-25").map((w) => w.say), ["More rested than usual", "Needs a clear photo", "Same as usual"]);
-  assert.deepEqual(weekWords({ ...base, faces }, "2027-01-18").map((w) => w.say), ["Learning your usual", "Needs a clear photo", "Learning your usual"]);
-  assert.deepEqual(weekWords({ ...base, faces }, "2027-01-30"), weekWords({ ...base, faces }, "2027-01-25"), "the same every morning until the next Monday");
-  assert.deepEqual(weekWords({ ...base, faces }, "2027-02-10").map((w) => w.say), Array(3).fill("Needs a clear photo"), "an old week is let go");
+  const tired = { eyelids: 2, red_eyes: 1, puffy_eyes: 1, dark_circles: 2, spots: 4 }, faces = { "2027-01-10": { signs: { eyelids: 0, red_eyes: 0, puffy_eyes: 0 }, at: 1 }, "2027-01-17": { signs: { ...tired, head_tilt: 1, leaning: 0, shoulders_rounded: 0 }, at: 1 } };
+  const at = (d: string) => morningMarks({ ...base, faces }, d).map((m) => m.score);
+  assert.deepEqual(at("2027-01-18"), [3, null, 8.4], "two clear signs are a 3, and spots don't count");
+  assert.deepEqual(at("2027-01-23"), at("2027-01-18"), "the same until the next Monday");
+  assert.deepEqual(at("2027-01-12"), [10, null, null]);
+  assert.deepEqual(at("2027-02-10"), [null, null, null], "an old week is let go");
+  const body: Tree = { habits: { a: { from: "2027-01-01", at: 1, list: [{ id: "g", name: "Gym Schedule" }, { id: "w", name: "1 Gallon Water" }, { id: "s", name: "Over 10,000 Steps" }, { id: "p", name: "No Phone When Walking" }] } }, days: { [D]: { ticks: { g: 5, p: 5 } } } };
+  assert.equal(morningMarks(body, addDays(D, 1))[1].score, 3.3, "one of the three for his body, and phones aren't");
 });
 
 test("coming back after missing the top habit gets its own mark", () => {
@@ -385,7 +388,7 @@ test("room for fifteen habits and no more, and to-dos and habits fill the same r
 test("the landing page: habits and to-dos counted apart, unticked ones don't count, and nothing from before 2027", () => {
   const list = [{ id: "h0", name: "A" }, { id: "h1", name: "B" }, { id: "h2", name: "C" }];
   const t: Tree = { habits: { "2026-12-26": { from: "2026-12-26", at: 1, list } }, days: { "2026-12-31": { ticks: { h0: 5 } }, "2027-01-01": { ticks: { h0: 5, h1: -5 } } }, todos: { "2027-01-01": { a: { text: "Paper", done: 9 }, b: { text: "Dad" }, c: { text: "" } } } } as Tree;
-  assert.deepEqual(splitOn(t, "2027-01-01"), { day: "2027-01-01", habits: 1, ofHabits: 3, todos: 1, ofTodos: 2 });
+  assert.deepEqual(splitOn(t, "2027-01-01"), { day: "2027-01-01", habits: 1, ofHabits: 3, todos: 1, ofTodos: 2, w: { habits: 1, ofHabits: 3, todos: 1, ofTodos: 2 } });
   const week = weekOf(t, "2027-01-01");
   assert.deepEqual([week.length, week[6].day, week[5].day, week[5].ofHabits], [7, "2027-01-01", "2026-12-31", 0]);
 });
@@ -398,4 +401,22 @@ test("the economics article: a real one, in plain words, from the paper itself, 
   assert.deepEqual(s, { day: "2027-01-01", title: "Why prices moved", words: "Prices rose & fell in the same week, and nobody at the Bank knew why.", from: "The Guardian", url: `${g}2026/b` });
   assert.equal(storyIn(xml, FEEDS[0], "2027-01-02", s!.url)?.title, "Second");
   assert.equal(storyIn("<html>down</html>", FEEDS[0], "2027-01-02"), null);
+});
+
+test("triples: No Gooning always counts three times, a to-do when he says so, and the number of things stays the number of things", () => {
+  let t: Tree = { habits: { a: { from: "2027-01-01", at: 1, list: [{ id: "x", name: "Gym" }, { id: "n", name: "No Gooning" }] } } };
+  t = must(run(must(run(t, noon, { do: "todo", day: D, slot: "a", text: "Essay" })), noon, { do: "todo", day: D, slot: "b", text: "Pack" }));
+  t = must(run(t, noon, { do: "todo-triple", day: D, slot: "a", on: true }));
+  t = must(run(must(run(t, noon, { do: "tick", day: D, habit: "n", on: true })), noon, { do: "todo-tick", day: D, slot: "a", on: true }));
+  const p = progressOn(t, D, noon);
+  assert.deepEqual([p.done, p.total, p.pct], [2, 4, 75]);
+  t = must(run(t, noon, { do: "todo", day: D, slot: "a", text: "Longer essay" }));
+  assert.deepEqual([t.todos![D].a!.triple, t.todos![D].a!.done], [true, undefined], "changing the words keeps the three");
+  assert.equal(run(t, noon, { do: "todo-triple", day: D, slot: "c", on: true }), "bad");
+});
+
+test("the private half is kept apart, and is enough to submit on its own", () => {
+  const t = must(run(base, noon, { do: "submit", day: D, text: "", mine: "Only for me" }));
+  assert.deepEqual([t.days![D].private, t.days![D].journal, Boolean(t.days![D].submitted)], ["Only for me", undefined, true]);
+  assert.equal(run(base, noon, { do: "submit", day: D, text: " ", mine: " " }), "empty");
 });

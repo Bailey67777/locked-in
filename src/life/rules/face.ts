@@ -1,13 +1,15 @@
 import { addDays, daysBetween, mondayOf, type DayKey } from "./days.ts";
+import { habitsOn, isLogged, isTicked } from "./habits.ts";
 import type { DayBody, Tree } from "./types.ts";
 
 /**
  * Face, body and posture. Never about how good-looking he is, and never muscle, fat, weight or size.
  *
  * Claude counts signs in one photo a week and the app works out a number from them, so the same photo always gets the
- * same one. He never sees the number: one photo is too rough for that. He sees the week against his own usual, in words.
+ * same one. He asked for hard numbers out of 10, so one clear sign costs a lot. Face is how tired it looks, posture is how
+ * straight he stands, and body is what he did for it yesterday. None of them is a mark for his looks, and spots don't count.
  * The tired signs come from Sundelin and others (2013, ten people); a study of 181 people (Holding, 2019) didn't back
- * them up, so they are only good for "more or less than usual".
+ * them up, so the face one is rough.
  */
 export const FACE_SIGNS = ["eyelids", "red_eyes", "puffy_eyes", "dark_circles", "pale", "mouth_down"] as const;
 export const POSTURE_SIGNS = ["head_tilt", "head_forward", "shoulders_uneven", "shoulders_rounded", "hips_uneven", "leaning"] as const;
@@ -39,20 +41,24 @@ export function weekPhoto(tree: Tree, today: DayKey, which: "face" | "body"): { 
   return { sunday };
 }
 
-const SAYS = { face: ["More tired than usual", "More rested than usual"], body: ["More tense than usual", "Looser than usual"], posture: ["Less straight than usual", "Straighter than usual"] } as const;
-export type Words = { what: "Face" | "Body" | "Posture"; say: string };
-/** Every morning, his last marked week against his own usual, in words. It changes on Mondays. Until there are two weeks to compare with, it says so. */
-export function weekWords(tree: Tree, today: DayKey): Words[] {
-  const last = addDays(mondayOf(today), -1), all = Object.entries(tree.faces ?? {}).filter(([d]) => d <= last).sort((a, b) => a[0].localeCompare(b[0]));
-  return (["face", "body", "posture"] as const).map((k): Words => {
-    const what = (k[0].toUpperCase() + k.slice(1)) as Words["what"], marks = all.flatMap(([d, f]) => (typeof f[k] === "number" ? [{ d, n: f[k]! }] : [])), now = marks.at(-1);
-    // A fortnight without a photo it could use, and the old one says nothing about him now.
-    if (!now || daysBetween(now.d, today) > 14) return { what, say: "Needs a clear photo" };
-    const old = marks.slice(-9, -1).map((m) => m.n);
-    if (old.length < 2) return { what, say: "Learning your usual" };
-    const off = now.n - mean(old);
-    return { what, say: Math.abs(off) < 0.8 ? "Same as usual" : SAYS[k][off > 0 ? 1 : 0] };
-  });
+/** Hard on purpose: every sign costs, and the worst one costs again. */
+function hard(s: Signs | undefined, keys: readonly (keyof Signs)[]): number | null {
+  const v = keys.flatMap((k) => (typeof s?.[k] === "number" ? [s[k]!] : []));
+  return v.length >= 3 ? round(10 - 4 * mean(v) - [0, 0.3, 1, 2][Math.max(...v)]) : null;
+}
+/** The habits that are about his body, by what they are called. */
+const FOR_BODY = /gym|lift|goy|water|hydrat|fascia|mobility|stretch|\bsteps\b|red light|sleep|protein/i;
+export type Mark = { what: "Face" | "Body" | "Posture"; score: number | null; missing: string };
+/** Every morning, out of 10. Body is yesterday's. Face and posture come from his last marked week, and change on Mondays. */
+export function morningMarks(tree: Tree, today: DayKey): Mark[] {
+  const last = addDays(mondayOf(today), -1), before = addDays(today, -1);
+  const newest = (keys: readonly (keyof Signs)[]) => Object.entries(tree.faces ?? {}).filter(([d]) => d <= last && daysBetween(d, today) <= 14).sort((a, b) => b[0].localeCompare(a[0])).map(([, f]) => hard(f.signs, keys)).find((n) => n !== null) ?? null;
+  const list = habitsOn(tree, before).filter((h) => FOR_BODY.test(h.name)), did = list.filter((h) => isTicked(tree.days?.[before], h.id)).length;
+  return [
+    { what: "Face", score: newest(FACE_SIGNS), missing: "No photo" },
+    { what: "Body", score: list.length && isLogged(tree.days?.[before]) ? Math.round((did / list.length) * 100) / 10 : null, missing: "Not logged" },
+    { what: "Posture", score: newest(POSTURE_SIGNS), missing: "No photo" },
+  ];
 }
 
 /** Last night, kept under the day he woke up: the minutes he slept, and the score his WHOOP gave it. Never an older night. */

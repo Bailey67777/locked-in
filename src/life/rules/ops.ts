@@ -11,9 +11,10 @@ import { GRADES, SLOTS, isSubject, type DayKind, type Habit, type Lift, type Pho
 export type Op = { id: string; t: number } & (
   | { do: "tick"; day: DayKey; habit: string; on: boolean }
   | { do: "journal"; day: DayKey; text: string }
-  | { do: "submit"; day: DayKey; text: string; kind?: DayKind }
+  | { do: "submit"; day: DayKey; text: string; mine?: string; kind?: DayKind }
   | { do: "todo"; day: DayKey; slot: Slot; text: string }
   | { do: "todo-tick"; day: DayKey; slot: Slot; on: boolean }
+  | { do: "todo-triple"; day: DayKey; slot: Slot; on: boolean }
   | { do: "habits"; list: Habit[] }
   | { do: "not-now"; item: string; text: string }
   | { do: "exam"; item: string; title: string; date: DayKey; subject?: SubjectId }
@@ -98,7 +99,12 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
         writes[`days/${op.day}/journalAt`] = next.at;
       }
       if (op.do === "submit") {
-        if (!(next ? next.text : (day?.journal ?? "")).trim()) return no("empty");
+        const mine = typeof op.mine === "string" ? joined(day?.private ?? "", day?.privateAt ?? 0, op.mine.slice(0, MAX_JOURNAL), t) : null;
+        if (mine) {
+          writes[`days/${op.day}/private`] = mine.text || null;
+          writes[`days/${op.day}/privateAt`] = mine.at;
+        }
+        if (!(next ? next.text : (day?.journal ?? "")).trim() && !(mine ? mine.text : (day?.private ?? "")).trim()) return no("empty");
         writes[`days/${op.day}/submitted`] = t;
         if (op.kind === "school" || op.kind === "rest") writes[`days/${op.day}/kind`] = op.kind;
       }
@@ -110,7 +116,13 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
       const text = clean(op.text, 200);
       const was = tree.todos?.[op.day]?.[op.slot];
       if (text === (was?.text ?? "")) return NOTHING;
-      return { writes: { [`todos/${op.day}/${op.slot}`]: text ? { text } : null } };
+      return { writes: { [`todos/${op.day}/${op.slot}`]: text ? { text, ...(was?.triple ? { triple: true } : {}) } : null } };
+    }
+    case "todo-triple": {
+      const was = isDay(op.day) && SLOTS.includes(op.slot) ? tree.todos?.[op.day]?.[op.slot] : undefined;
+      if (!was?.text) return no("bad");
+      if (!canPlan(op.day, t)) return no("closed");
+      return Boolean(was.triple) === op.on ? NOTHING : { writes: { [`todos/${op.day}/${op.slot}/triple`]: op.on ? true : null } };
     }
     case "todo-tick": {
       if (!isDay(op.day) || !SLOTS.includes(op.slot) || !tree.todos?.[op.day]?.[op.slot]) return no("bad");

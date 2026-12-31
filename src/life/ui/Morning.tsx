@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { dateName, daysBetween, londonClock, type DayKey } from "../rules/days.ts";
-import { weekWords } from "../rules/face.ts";
+import { morningMarks } from "../rules/face.ts";
 import { taraNext } from "../rules/oxford.ts";
 import type { Tree } from "../rules/types.ts";
 import { testsAhead } from "./Academics.tsx";
@@ -24,13 +24,13 @@ const SKY: [number, string, string][] = [
 export function Morning({ tree, today, now, score, onClose }: { tree: Tree; today: DayKey; now: number; score: number | null; onClose: () => void }) {
   const [w, setW] = useState<Weather | null>(null);
   useEffect(() => { let here = true, t = 0; const look = (n: number) => void weather().then((x) => { if (!here) return; if (x) setW(x); else if (n < 5) t = window.setTimeout(() => look(n + 1), 1500 * 2 ** n); }); look(0); return () => { here = false; clearTimeout(t); }; }, []);
-  const words = weekWords(tree, today), tara = taraNext(tree, today), night = tree.settings?.night, sky = w && (SKY.find(([to]) => w.code <= to) ?? SKY[1]);
+  const marks = morningMarks(tree, today), tara = taraNext(tree, today), night = tree.settings?.night, sky = w && (SKY.find(([to]) => w.code <= to) ?? SKY[1]);
   const next = [...testsAhead(tree, today).map((t) => ({ what: t.title, date: t.date })), ...Object.values(tree.oxford?.now ?? {}).flatMap((p) => (p.date && p.date >= today ? [{ what: p.text, date: p.date }] : [])), ...(tara ? [tara] : [])].sort((a, b) => a.date.localeCompare(b.date)).filter((n, i) => i < 2 || n.what.startsWith("Book the TARA")).slice(0, 3);
   return (
     <button type="button" className="morning" onClick={onClose}>
       <span className="top">
         {score !== null && <span className="mark">{score.toFixed(2)}<small>/10</small></span>}
-        {words.length > 0 && <span className="week3">{words.map((x) => <span key={x.what}><b>{x.what}</b>{x.say}</span>)}</span>}
+        <span className="marks3">{marks.map((m) => <span key={m.what}>{m.score === null ? <small>{m.missing}</small> : <b>{m.score.toFixed(1)}</b>}{m.what}</span>)}</span>
         {night && night < today && londonClock(now).h >= 7 && <span className="late">Claude hasn&apos;t run since {dateName(night)}</span>}
       </span>
       <span className="card today">

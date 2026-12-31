@@ -15,10 +15,10 @@ function Columns({ tree, today, onDay }: Pick<Tab, "tree" | "today" | "onDay">) 
   return (
     <div className="card cols">
       {weekOf(tree, today).map((d) => {
-        const of = d.ofHabits + d.ofTodos;
+        const of = d.w.ofHabits + d.w.ofTodos;
         return (
           <button key={d.day} type="button" disabled={d.day < START && today >= START} className={d.day === today ? "on" : ""} onClick={() => onDay(d.day)} aria-label={`${longName(d.day)}, ${d.habits} habits and ${d.todos} to-dos done`}>
-            <i><u className="todo" style={{ height: `${pct(d.todos, of)}%` }} /><u style={{ height: `${pct(d.habits, of)}%` }} /></i>
+            <i><u className="todo" style={{ height: `${pct(d.w.todos, of)}%` }} /><u style={{ height: `${pct(d.w.habits, of)}%` }} /></i>
             {longName(d.day)[0]}
           </button>
         );
@@ -29,13 +29,13 @@ function Columns({ tree, today, onDay }: Pick<Tab, "tree" | "today" | "onDay">) 
 
 /** How much of each is left today. On the phone each one opens its own page. */
 function Bars({ tree, today, onGo }: { tree: Tree; today: DayKey; onGo?: (tab: "To do" | "Habits") => void }) {
-  const d = splitOn(tree, today), rows: ["To do" | "Habits", number, number][] = [["To do", d.todos, d.ofTodos], ["Habits", d.habits, d.ofHabits]];
+  const d = splitOn(tree, today), rows: ["To do" | "Habits", number, number, number][] = [["To do", d.todos, d.ofTodos, pct(d.w.todos, d.w.ofTodos)], ["Habits", d.habits, d.ofHabits, pct(d.w.habits, d.w.ofHabits)]];
   return (
     <div className="card lefts">
-      {rows.map(([name, n, of]) => (
+      {rows.map(([name, n, of, wide]) => (
         <button key={name} type="button" disabled={!onGo} onClick={() => onGo?.(name)} className={name === "To do" ? "todo" : ""}>
           <span><b>{name}</b><em>{!of ? "None yet" : n < of ? `${of - n} left` : "Done"}</em></span>
-          <i><u style={{ width: `${pct(n, of)}%` }} /></i>
+          <i><u style={{ width: `${wide}%` }} /></i>
         </button>
       ))}
     </div>

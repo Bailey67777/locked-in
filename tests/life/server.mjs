@@ -83,6 +83,12 @@ assert.deepEqual(names.filter((n) => /add_todo|photo|plan/.test(n)), ["get_face_
 const tool = async (name, args = {}) => { const r = await rpc("tools/call", { name, arguments: args }); return { text: r.content[0].text, bad: Boolean(r.isError) }; };
 assert.match((await tool("get_day", { date: "2027-03-05" })).text, /## Habits: \d+ of 10[\s\S]*## Journal/);
 assert.match((await tool("get_progress", { days: 7 })).text, /# Last 7 days/);
+// What he keeps for himself never reaches Claude, whatever it asks for
+const today4 = new Date(Date.now() - 4 * 3600_000).toISOString().slice(0, 10);
+await db("PATCH", space("life"), { [`days/${today4}/private`]: "SECRETWORDS", [`days/${today4}/journal`]: "Open words" });
+const given = (await Promise.all([["get_day"], ["get_day", { date: today4 }], ["get_progress"], ["list_todos"], ["get_night"], ["get_tara"]].map(([n, x]) => tool(n, x)))).map((r) => r.text).join();
+assert.ok(given.includes("Open words") && !given.includes("SECRETWORDS"));
+ok("the private half of the day never reaches Claude");
 assert.ok((await tool("rate_day", { score: 10.5 })).bad);
 assert.ok((await tool("rate_day", { date: "2030-01-01", score: 7 })).bad);
 assert.match((await tool("rate_day", { date: "2026-12-01", score: 0.05 })).text, /Too little was logged/);

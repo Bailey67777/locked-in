@@ -18,7 +18,7 @@ export function roughScore(tree: Tree, day: DayKey, at: number): number | null {
   if (isThin(tree, day)) return null;
   const p = progressOn(tree, day, at);
   const d = tree.days?.[day];
-  const parts: [number, number][] = [[7, p.total ? p.done / p.total : 0], [2, p.topDone ? 1 : 0]];
+  const parts: [number, number][] = [[7, p.share], [2, p.topDone ? 1 : 0]];
   if (d?.body?.slept) parts.push([1, Math.max(0, Math.min(1, (d.body.slept - 300) / 180))]);
   if (Object.keys(d?.body?.exercise ?? {}).length) parts.push([0.5, 1]);
   const weight = parts.reduce((a, [w]) => a + w, 0);

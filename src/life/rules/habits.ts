@@ -30,6 +30,17 @@ export function nextChange(at: number): DayKey {
   return d;
 }
 
+/** No Gooning counts three times every day, wherever it is on the list. */
+export const isTriple = (h: { name: string }) => /\bgoon/i.test(h.name);
+const weigh = (triple: boolean | undefined) => (triple ? 3 : 1);
+/** What a day adds up to with the triples counted: his habits and his to-dos apart, and out of how much. */
+export function weights(tree: Tree, day: DayKey): { habits: number; ofHabits: number; todos: number; ofTodos: number } {
+  const w = { habits: 0, ofHabits: 0, todos: 0, ofTodos: 0 };
+  for (const h of habitsOn(tree, day)) { const n = weigh(isTriple(h)); w.ofHabits += n; if (isTicked(tree.days?.[day], h.id)) w.habits += n; }
+  for (const t of Object.values(tree.todos?.[day] ?? {})) if (t?.text) { const n = weigh(t.triple); w.ofTodos += n; if (t.done) w.todos += n; }
+  return w;
+}
+
 export const isTicked = (day: Day | undefined, habit: string) => (day?.ticks?.[habit] ?? 0) > 0;
 
 /** Did he put anything in at all? A day with nothing stays white, and is never called 0%. */
@@ -49,7 +60,8 @@ export type DayLook = "ahead" | "open" | "blank" | "done";
 /** 0 nothing ticked · 1 under 40% · 2 under 60% · 3 under 80% · 4 under 100% · 5 everything */
 export type Step = 0 | 1 | 2 | 3 | 4 | 5;
 
-export type Progress = { done: number; total: number; pct: number; step: Step; topDone: boolean; logged: boolean; look: DayLook; crown: boolean; back: boolean; submitted: boolean };
+/** `done` and `total` are how many things. `share` (0 to 1), `pct` and `step` count the triples. */
+export type Progress = { done: number; total: number; share: number; pct: number; step: Step; topDone: boolean; logged: boolean; look: DayLook; crown: boolean; back: boolean; submitted: boolean };
 
 export function stepOf(done: number, total: number): Step {
   if (!done || !total) return 0;
@@ -72,7 +84,8 @@ export function progressOn(tree: Tree, day: DayKey, at: number): Progress {
   const look: DayLook = day > today ? "ahead" : logged ? "done" : isOpen(day, at) ? "open" : "blank";
   // The crown goes on days he kept his top habit, and a day he came back to it after missing it gets a mark of its own.
   const before = addDays(day, -1), back = topDone && before >= START && habitsOn(tree, before).length > 0 && !isTicked(tree.days?.[before], habitsOn(tree, before)[0].id);
-  return { done, total, pct: total ? Math.round((done / total) * 100) : 0, step: stepOf(done, total), topDone, logged, look, crown: topDone, back, submitted };
+  const w = weights(tree, day), got = w.habits + w.todos, of = w.ofHabits + w.ofTodos, share = of ? got / of : 0;
+  return { done, total, share, pct: Math.round(share * 100), step: stepOf(got, of), topDone, logged, look, crown: topDone, back, submitted };
 }
 
 /** A school day or a rest day: what he said, or else weekends and holidays are rest. */
