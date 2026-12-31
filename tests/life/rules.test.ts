@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addDays, closesAt, dayAt, isLate, isMorning, isOpen, londonMs } from "../../src/life/rules/days.ts";
-import { canChangeHabits, kindOf, nextChange, progressOn, stepOf } from "../../src/life/rules/habits.ts";
+import { canChangeHabits, habitsOn, kindOf, nextChange, progressOn, stepOf } from "../../src/life/rules/habits.ts";
 import { applyWrites, todosOn, writesFor, type Op } from "../../src/life/rules/ops.ts";
 import { lookVars, skyAt } from "../../src/life/rules/look.ts";
 import { sunTimes } from "../../src/life/rules/sun.ts";
@@ -366,4 +366,14 @@ test("the morning is before midday, and half past nine brings what is left", () 
   assert.deepEqual(stillToDo(t, D), []);
   assert.deepEqual(stillToDo({ ...t, days: { [D]: { photos: { face: photo, body: photo, "face-side": photo } } } }, D).map((x) => x.is), ["photos"], "all four");
   assert.deepEqual(stillToDo({ ...t, days: { [D]: { photos: { face: photo } } } }, D).map((x) => x.is), ["photos"]);
+});
+
+test("room for fifteen habits and no more, and to-dos and habits fill the same ring", () => {
+  const list = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `n${i}`, name: `Habit ${i + 1}` }));
+  const eve = Date.parse("2026-12-31T12:00:00Z"), t = must(run({} as Tree, eve, { do: "habits", list: list(15) }));
+  assert.equal(habitsOn(t, "2026-12-31").length, 15);
+  assert.equal(run({} as Tree, eve, { do: "habits", list: list(16) }), "bad");
+  const day = must(run(must(run(t, eve, { do: "todo", day: "2026-12-31", slot: "a", text: "Paper" })), eve, { do: "todo-tick", day: "2026-12-31", slot: "a", on: true }));
+  const p = progressOn(day, "2026-12-31", eve);
+  assert.deepEqual([p.done, p.total, p.look], [1, 16, "done"]);
 });

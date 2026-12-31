@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { dateName, longName, dayAt, isOpen, type DayKey } from "../rules/days.ts";
+import { dateName, longName, dayAt, isLate, isOpen, type DayKey } from "../rules/days.ts";
 import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn, isTicked, latestHabits, nextChange, progressOn } from "../rules/habits.ts";
 import { ICON_IDS, iconFor } from "../rules/icons.ts";
 import type { LookChoice } from "../rules/look.ts";
@@ -11,35 +11,37 @@ import type { Habit, Tree } from "../rules/types.ts";
 import { Tests, testsAhead } from "./Academics.tsx";
 import { Cross, Icon, Tick } from "./bits.tsx";
 import { isQuiet, setQuiet } from "./sound.ts";
+import { HabitRows, TodoRows } from "./Habits.tsx";
 import { Picture } from "./Health.tsx";
 import { act, ask, uid } from "./store.ts";
 import { Goals } from "./Kill.tsx";
 import { Projects } from "./Oxford.tsx";
-import { Channels, Notify } from "./YouTube.tsx";
 
-export function DayPage({ tree, day, now, onClose }: { tree: Tree; day: DayKey; now: number; onClose: () => void }) {
-  const d = tree.days?.[day], p = progressOn(tree, day, now), r = tree.ratings?.[day], todos = todosOn(tree, day);
+/** One day. Yesterday can still be ticked and submitted here until midday. */
+export function DayPage({ tree, day, now, onClose, onSubmit }: { tree: Tree; day: DayKey; now: number; onClose: () => void; onSubmit: () => void }) {
+  const d = tree.days?.[day], p = progressOn(tree, day, now), r = tree.ratings?.[day], todos = todosOn(tree, day), open = isOpen(day, now) && habitsOn(tree, day).length > 0;
   return (
     <main className="page">
       <header><h1>{longName(day)}</h1><button type="button" className="x" aria-label="Close" onClick={onClose}><Cross /></button></header>
       <div className="scroll">
-        {!p.logged && !d?.photos ? <p className="big">Nothing written on this one.</p> : (
+        {!p.logged && !d?.photos && !open ? <p className="big">Nothing written on this one.</p> : (
           <>
             <p className="score">{typeof r?.score === "number" && !isThin(tree, day) && !isOpen(day, now) && <b>{r.score.toFixed(2)}</b>}{p.logged && <span>{p.done} of {p.total}</span>}</p>
             {d?.photos && <div className="strip2">{Object.entries(d.photos).map(([k, f]) => <Picture key={k} id={f.id} alt={f.cap ?? k} />)}</div>}
             {d?.journal && <p className="journal">{d.journal}</p>}
-            <div className="card">{habitsOn(tree, day).map((h) => <div key={h.id} className="line still"><Icon id={iconFor(h)} size={19} /><span>{h.name}</span><i className={`k${isTicked(d, h.id) ? " on" : ""}`}>{isTicked(d, h.id) && <Tick />}</i></div>)}</div>
-            {todos.length > 0 && <><h2>To do</h2><div className="card">{todos.map((t) => <div key={t.slot} className="line still"><span>{t.text}</span><i className={`k${t.done ? " on" : ""}`}>{t.done && <Tick />}</i></div>)}</div></>}
+            {open ? <HabitRows tree={tree} day={day} now={now} /> : <div className="card">{habitsOn(tree, day).map((h) => <div key={h.id} className="line still"><Icon id={iconFor(h)} size={19} /><span>{h.name}</span><i className={`k${isTicked(d, h.id) ? " on" : ""}`}>{isTicked(d, h.id) && <Tick />}</i></div>)}</div>}
+            {todos.length > 0 && <><h2>To do</h2>{open ? <TodoRows tree={tree} day={day} now={now} /> : <div className="card">{todos.map((t) => <div key={t.slot} className="line still"><span>{t.text}</span><i className={`k${t.done ? " on" : ""}`}>{t.done && <Tick />}</i></div>)}</div>}</>}
           </>
         )}
       </div>
+      {open && (day < dayAt(now) || isLate(now)) && <button type="button" className="submit" onClick={onSubmit}>{d?.submitted ? "Change what you submitted" : "Submit day"}</button>}
     </main>
   );
 }
 
-/** Ten lines to type in, and a handle to drag each one into its place. */
+/** Fifteen lines to type in, and a handle to drag each one into its place. */
 export function Setup({ tree, onDone, first }: { tree: Tree; onDone: () => void; first: boolean }) {
-  const [rows, setRows] = useState<Habit[]>(() => { const have = latestHabits(tree); return [...have, ...Array.from({ length: MAX_HABITS - have.length }, () => ({ id: uid(), name: "" }))]; });
+  const [rows, setRows] = useState<Habit[]>(() => { const have = latestHabits(tree); return [...have, ...Array.from({ length: Math.max(0, MAX_HABITS - have.length) }, () => ({ id: uid(), name: "" }))]; });
   const [picking, setPicking] = useState<string | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -86,7 +88,7 @@ export function Settings({ start, tree, now, look, setLook, onHabits, onPhone, o
   const ideas = Object.entries(tree.notnow ?? {}).sort((a, b) => a[1].at - b[1].at);
   const idea = useRef<HTMLInputElement>(null);
   const need = () => setNote("That needs signal.");
-  const [page, setPage] = useState<"look" | "tests" | "youtube" | "notnow" | "devices" | "goals" | "projects" | null>(start ?? null);
+  const [page, setPage] = useState<"look" | "tests" | "notnow" | "devices" | "goals" | "projects" | null>(start ?? null);
   const tests = testsAhead(tree, dayAt(now));
   const say = <p className="say" role="status">{note || (unsent ? `${unsent} waiting for signal` : online ? "Everything's saved" : "No signal")}</p>;
   const sub = (title: string, inside: React.ReactNode) => <main className="page"><header><h1>{title}</h1><button type="button" className="x" aria-label="Back" onClick={() => { setPage(null); setNote(""); }}><Cross /></button></header><div className="scroll">{inside}</div>{say}</main>;
@@ -94,7 +96,6 @@ export function Settings({ start, tree, now, look, setLook, onHabits, onPhone, o
   if (page === "tests") return sub("Tests", <Tests tree={tree} today={dayAt(now)} />);
   if (page === "goals") return sub("Kill list", <Goals tree={tree} />);
   if (page === "projects") return sub("Projects", <Projects tree={tree} />);
-  if (page === "youtube") return sub("YouTube", <Channels tree={tree} />);
   if (page === "notnow") return sub("Not now", <>
     <div className="card">
       {ideas.map(([id, n]) => <div key={id} className="line"><span>{n.text}</span><button type="button" className="x" aria-label={`Remove ${n.text}`} onClick={() => act({ do: "not-now", item: id, text: "" })}><Cross /></button></div>)}
@@ -116,8 +117,6 @@ export function Settings({ start, tree, now, look, setLook, onHabits, onPhone, o
           <button type="button" className="line" onClick={() => setPage("projects")}><span>Projects</span><em>{Object.keys(tree.oxford?.now ?? {}).length || "Add one"}</em></button>
           <button type="button" className="line" onClick={() => setPage("tests")}><span>Tests</span><em>{tests.length || "Add one"}</em></button>
           <button type="button" className="line" onClick={open ? onHabits : undefined} disabled={!open}><span>Change habits</span><em>{open ? "" : `from ${dateName(nextChange(now))}`}</em></button>
-          <button type="button" className="line" onClick={() => setPage("youtube")}><span>YouTube channels</span></button>
-          <Notify />
           <button type="button" className="line" onClick={() => setPage("look")}><span>Look</span><em>{LOOK_NAMES.find(([id]) => id === look)?.[1]}</em></button>
           <button type="button" className="line" onClick={() => { setQuiet(!quiet); setQ(!quiet); }}><span>Tick sounds</span><i className={`k${quiet ? "" : " on"}`}>{!quiet && <Tick />}</i></button>
           <button type="button" className="line" onClick={onPhone}><span>Sleep and steps from your iPhone</span></button>

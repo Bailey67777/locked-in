@@ -30,7 +30,7 @@ export function connectorToken(): string | null {
 }
 
 export const INSTRUCTIONS = [
-  "This is Life Right, Hugo's own app: his ten habits, his day, his schoolwork. He is an A-level student: Maths, Physics and Economics (Further Maths comes later), aiming for an A* in all of them.",
+  "This is Life Right, Hugo's own app: his habits, his day, his schoolwork. He is an A-level student: Maths, Physics and Economics (Further Maths comes later), aiming for an A* in all of them.",
   "When he runs /today or starts talking about his day or what he did at school, call get_day first so he doesn't have to repeat himself.",
   "What he says is dictated, so read past transcription slips.",
   "When a subject has been worked through, call save_lesson_notes once for that subject.",

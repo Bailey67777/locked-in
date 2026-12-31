@@ -246,9 +246,6 @@ export function act(what: NoId<Op>): string | null {
   return null;
 }
 
-/** Asks for the newest now, for a tab where something may be changing. */
-export const fresher = () => { if (snap.phase === "open") void (pass ? sync() : renew()); };
-
 async function sync() {
   if (sending || !pass) return;
   sending = true;
@@ -346,14 +343,6 @@ export type Weather = { now: number; high: number; low: number; code: number; ra
 export async function weather(): Promise<Weather | null> {
   const r = await post("weather", {}).catch(() => null);
   return r?.ok ? ((await r.json()) as Weather) : null;
-}
-/** Looks up views on YouTube, or links a channel to it. */
-export async function lookUp(body: { channel?: string; link?: string } = {}): Promise<"ok" | "none" | "offline"> {
-  const mark = pass, r = await post("views", body).catch(() => null);
-  if (!r?.ok) return r?.status === 404 ? "none" : "offline";
-  const got = (await r.json()) as { tree: Tree };
-  if (snap.phase === "open" && pass === mark) { base = got.tree; show(); save(); }
-  return "ok";
 }
 /** Sends one picture or recording. Returns its id, or null without signal. */
 export async function upload(file: Blob): Promise<string | null> {

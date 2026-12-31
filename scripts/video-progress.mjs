@@ -11,8 +11,9 @@
 // Only Hugo approves a video, and only he posts it. Nothing here can do either.
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { call, keepJpeg, space, stop, tell } from "./lib.mjs";
+import { call, keepJpeg, space, stop } from "./lib.mjs";
 
+const GONE = "The YouTube page left Hugo's app on 31 December 2026 (he is all in on Oxford), so nothing tells him. Show it to him in your own chat and wait there for his yes.";
 const args = process.argv.slice(2), opt = {};
 for (const k of ["channel", "about", "thumb", "link", "script", "facts"]) { const i = args.indexOf(`--${k}`); if (i >= 0) { opt[k] = args[i + 1]; args.splice(i, 2); } }
 const at = `${space("life")}/youtube`, yt = (await call("GET", at)) ?? {}, all = Object.entries(yt.videos ?? {}).map(([id, v]) => ({ id, ...v }));
@@ -47,6 +48,6 @@ await call("PATCH", `${at}/videos/${id}`, {
   ...(opt.about ? { about: readFileSync(opt.about, "utf8").trim().slice(0, 5000) } : {}), ...(opt.link ? { link: opt.link } : {}), ...(opt.thumb ? { thumb: await keepJpeg(readFileSync(opt.thumb)) } : {}),
 });
 console.log(line({ title: hit?.title ?? title, state: script ? "script" : done ? "review" : "making", pct, doing }));
-if (script && hit?.state !== "script") console.log(`Told ${await tell("A script's waiting", hit?.title ?? title)} of his devices.`);
-if (done && !script && hit?.state !== "review") console.log(`Told ${await tell("A video's waiting", hit?.title ?? title)} of his devices.`);
+if (script && hit?.state !== "script") console.log(GONE);
+if (done && !script && hit?.state !== "review") console.log(GONE);
 if (paused) console.log("PAUSED: over 70% of this week's Claude is used. Stop here unless Hugo says to carry on.");

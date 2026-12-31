@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { addDays, isLate, isOpen, longName, weekdayName, type DayKey } from "../rules/days.ts";
+import { addDays, isLate, longName, weekdayName, type DayKey } from "../rules/days.ts";
 import { habitsOn, isTicked, latestHabits, progressOn } from "../rules/habits.ts";
 import { iconFor } from "../rules/icons.ts";
 import { todosOn } from "../rules/ops.ts";
@@ -23,39 +23,62 @@ const Row = ({ on, label, icon, change }: { on: boolean; label: string; icon?: s
   </label>
 );
 
-export function Habits({ tree, today, now, onDay, onSubmit }: { tree: Tree; today: DayKey; now: number; onDay: (d: DayKey) => void; onSubmit: (d: DayKey) => void }) {
-  const yesterday = addDays(today, -1);
-  const [pick, setPick] = useState<DayKey | null>(null);
-  // Yesterday stays within reach until midday, as long as it hasn't been submitted.
-  const canBack = isOpen(yesterday, now) && !tree.days?.[yesterday]?.submitted && habitsOn(tree, yesterday).length > 0;
-  const day = pick === yesterday && canBack ? yesterday : today;
-  const habits = habitsOn(tree, day);
-  const list = habits.length ? habits : latestHabits(tree);
-  const record = tree.days?.[day];
-  const p = progressOn(tree, day, now);
-  const todos = todosOn(tree, day);
-  const offer = day === yesterday || isLate(now);
+type Tab = { tree: Tree; today: DayKey; now: number; onDay: (d: DayKey) => void; onSubmit: (d: DayKey) => void };
+
+/** The same top on To do and on Habits: the day, and seven rings that count both together. Yesterday's ring opens yesterday, which can still be changed until midday. */
+const Top = ({ tree, today, now, onDay, onSubmit }: Tab) => {
+  const sent = Boolean(tree.days?.[today]?.submitted);
+  return <>
+    <div className="daypick">
+      <h1>{weekdayName(today)}</h1>
+      {isLate(now) && <button type="button" className={`send${sent ? " sent" : ""}`} onClick={() => onSubmit(today)}>{sent ? <><Tick />Submitted</> : "Submit day"}</button>}
+    </div>
+    <Week tree={tree} today={today} now={now} shown={today} onDay={onDay} />
+  </>;
+};
+
+/** A day's habits, to tick. */
+export function HabitRows({ tree, day, now }: { tree: Tree; day: DayKey; now: number }) {
+  const habits = habitsOn(tree, day), list = habits.length ? habits : latestHabits(tree), p = progressOn(tree, day, now);
   return (
-    <section className="home">
-      <div className="daypick">
-        <h1><button type="button" onClick={() => setPick(null)} className={day === today ? "on" : ""}>{weekdayName(today)}</button></h1>
-        {canBack && <button type="button" onClick={() => setPick(yesterday)} className={`other${day === yesterday ? " on" : ""}`}>{weekdayName(yesterday)}</button>}
-        {offer && <button type="button" className={`send${record?.submitted ? " sent" : ""}`} onClick={() => onSubmit(day)}>{record?.submitted ? <><Tick />Submitted</> : "Submit day"}</button>}
-      </div>
-      <Week tree={tree} today={today} now={now} shown={day} onDay={(d) => onDay(d)} />
-      {/* One block that never changes height: every line in it gets the same share, however many to-dos there are. */}
-      <div className="fit" style={{ "--n": Math.max(12, list.length + todos.length) } as React.CSSProperties}>
-      <div className="card" style={{ flexGrow: list.length }}>
-        {list.map((h) => (
-          <Row key={h.id} on={isTicked(record, h.id)} label={h.name} icon={iconFor(h)} change={(on) => { if (!act({ do: "tick", day, habit: h.id, on }) && on) chime(p.done + 1, p.done + 1 === p.total); }} />
-        ))}
-      </div>
-      {todos.length > 0 && (
-          <div className="card" role="group" aria-label="To do" style={{ flexGrow: todos.length }}>{todos.map((t) => <Row key={t.slot} on={Boolean(t.done)} label={t.text} change={(on) => { act({ do: "todo-tick", day, slot: t.slot, on }); if (on) chime(p.done + 1, p.done + 1 === p.total); }} />)}</div>
-      )}
-      </div>
-    </section>
+    <div className="card" role="group" aria-label="Habits" style={{ "--rows": list.length } as React.CSSProperties}>
+      {list.map((h) => (
+        <Row key={h.id} on={isTicked(tree.days?.[day], h.id)} label={h.name} icon={iconFor(h)} change={(on) => { if (!act({ do: "tick", day, habit: h.id, on }) && on) chime(p.done + 1, p.done + 1 === p.total); }} />
+      ))}
+    </div>
   );
+}
+
+/** A day's to-dos, to tick. */
+export function TodoRows({ tree, day, now }: { tree: Tree; day: DayKey; now: number }) {
+  const p = progressOn(tree, day, now);
+  return <div className="card" role="group" aria-label="To do">{todosOn(tree, day).map((t) => <Row key={t.slot} on={Boolean(t.done)} label={t.text} change={(on) => { act({ do: "todo-tick", day, slot: t.slot, on }); if (on) chime(p.done + 1, p.done + 1 === p.total); }} />)}</div>;
+}
+
+const FIVE = SLOTS.slice(0, 5);
+/** He writes these the night before. Until there are five, the empty lines are there to write on, and each turns into one to tick. */
+function TodoList({ tree, today, now }: { tree: Tree; today: DayKey; now: number }) {
+  const p = progressOn(tree, today, now), have = tree.todos?.[today] ?? {}, few = todosOn(tree, today).length < 5;
+  return <div className="card" role="group" aria-label="To do">{SLOTS.map((slot, i) => {
+    const t = have[slot];
+    if (t?.text) return <Row key={slot} on={Boolean(t.done)} label={t.text} change={(on) => { act({ do: "todo-tick", day: today, slot, on }); if (on) chime(p.done + 1, p.done + 1 === p.total); }} />;
+    if (!few || !FIVE.includes(slot)) return null;
+    return <label key={slot} className="line blank"><input maxLength={200} enterKeyHint="next" aria-label={`To-do ${i + 1}`} onBlur={(e) => { if (e.target.value.trim()) act({ do: "todo", day: today, slot, text: e.target.value }); }} onKeyDown={(e) => {
+      if (e.key !== "Enter") return;
+      const all = [...(e.currentTarget.closest(".card")?.querySelectorAll<HTMLInputElement>(".blank input") ?? [])], next = all[all.indexOf(e.currentTarget) + 1];
+      if (next && e.currentTarget.value.trim()) next.focus(); else e.currentTarget.blur();
+    }} /><i className="k" /></label>;
+  })}</div>;
+}
+
+export function Todos(p: Tab) {
+  return <section className="home"><Top {...p} /><div className="fit" style={{ "--n": 10 } as React.CSSProperties}><TodoList tree={p.tree} today={p.today} now={p.now} /></div></section>;
+}
+
+/** `both` on a laptop, where the to-dos sit beside the habits. */
+export function Habits({ both, ...p }: Tab & { both?: boolean }) {
+  const n = (habitsOn(p.tree, p.today).length || latestHabits(p.tree).length);
+  return <section className="home"><Top {...p} /><div className={`fit${both ? " both" : ""}${n > 10 ? " many" : ""}`} style={{ "--n": Math.max(10, n) } as React.CSSProperties}>{both && <TodoList tree={p.tree} today={p.today} now={p.now} />}<HabitRows tree={p.tree} day={p.today} now={p.now} /></div></section>;
 }
 
 export function Submit({ tree, day, onClose }: { tree: Tree; day: DayKey; onClose: () => void }) {

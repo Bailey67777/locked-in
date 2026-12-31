@@ -107,6 +107,15 @@ He asked for research on how to improve the app (`reports/Making Life Right bett
 - **On a laptop** (900px and wider, the last block of `life.css`) every tab uses the whole width, with the five names along the top; three clicks on Oxford or Health do what they do on the phone. `.side` and `.col` are only real boxes there. The phone is unchanged.
 - **Videos** refresh every 8 seconds while the YouTube tab is open (`fresher`). `video-progress.mjs` refuses "script ready" without the script itself.
 
+## His changes on 31 December 2026 (these win over anything above)
+
+- **YouTube is gone from the app**: he is all in on Oxford. The page, the channels and the video alerts are out (`git show d3cdc56:src/life/ui/YouTube.tsx` has it). Nothing was deleted from the database, and the rules, `/api/life/views` and `video-progress.mjs` still work, but nothing in the app shows them and nothing tells his phone.
+- **Tabs: Health, To do, Habits, Academics, Oxford.** To-dos have their own page beside Habits, with the same day and the same seven rings on top (`Top` in `ui/Habits.tsx`). Both count the same in the rings and the calendar. If he hasn't written five for today, the empty lines are there to write on.
+- **On a laptop** To do and Habits are one page called Today (`LAPTOP` in `ui/Life.tsx`).
+- **Room for 15 habits** (`MAX_HABITS`). He adds the other five himself.
+- **No second day name** beside today's. Yesterday is behind its ring: a tap opens it, and until midday it can still be ticked and submitted there.
+- Waiting for him to pick: a laptop layout, a new kill list and a landing page (`prototypes/life-right/`, 31 December). He doesn't want to land on Habits or on To do: they matter the same.
+
 ## YouTube
 
 - Views come from each channel's About page (its full total), or its list of the last 15 videos when that page is having a moment. They are looked up when he opens the tab, at most once an hour, and kept once a day in `youtube/views`. A day he doesn't open it has no bar; its views land on the next day he does.
