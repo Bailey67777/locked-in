@@ -83,11 +83,17 @@ assert.deepEqual(names.filter((n) => /add_todo|photo|plan/.test(n)), ["get_face_
 const tool = async (name, args = {}) => { const r = await rpc("tools/call", { name, arguments: args }); return { text: r.content[0].text, bad: Boolean(r.isError) }; };
 assert.match((await tool("get_day", { date: "2027-03-05" })).text, /## Habits: \d+ of 10[\s\S]*## Journal/);
 assert.match((await tool("get_progress", { days: 7 })).text, /# Last 7 days/);
+const back = (n) => new Date(Date.now() - 4 * 3600_000 - n * 86_400_000).toISOString().slice(0, 10);
 // What he keeps for himself never reaches Claude, whatever it asks for
 const today4 = new Date(Date.now() - 4 * 3600_000).toISOString().slice(0, 10);
 await db("PATCH", space("life"), { [`days/${today4}/private`]: "SECRETWORDS", [`days/${today4}/journal`]: "Open words" });
 const given = (await Promise.all([["get_day"], ["get_day", { date: today4 }], ["get_progress"], ["list_todos"], ["get_night"], ["get_tara"]].map(([n, x]) => tool(n, x)))).map((r) => r.text).join();
 assert.ok(given.includes("Open words") && !given.includes("SECRETWORDS"));
+// A day nobody shut is written down as shut at ten the night before, when Claude asks what there is to do
+await db("PATCH", space("life"), { [`days/${back(1)}/journal`]: "Left open", [`days/${back(1)}/submitted`]: null });
+await tool("get_night");
+assert.equal(new Date(await db("GET", `${space("life")}/days/${back(1)}/submitted`)).toISOString(), `${back(1)}T22:00:00.000Z`);
+await db("PATCH", space("life"), { [`days/${back(1)}`]: null });
 ok("the private half of the day never reaches Claude");
 assert.ok((await tool("rate_day", { score: 10.5 })).bad);
 assert.ok((await tool("rate_day", { date: "2030-01-01", score: 7 })).bad);
@@ -100,7 +106,7 @@ assert.match((await tool("get_day")).text, /Integration by parts/);
 assert.match((await tool("add_not_now", { idea: "A tracker for the tracker" })).text, /Not now/);
 // Last week's newest two photos, only for the three days after a Sunday, and nothing else
 const raw = async (name, args = {}) => (await rpc("tools/call", { name, arguments: args })).content;
-const back = (n) => new Date(Date.now() - 4 * 3600_000 - n * 86_400_000).toISOString().slice(0, 10), y = back(1);
+const y = back(1);
 if (new Date(`${y}T12:00:00Z`).getUTCDay() !== 0) throw new Error("Run the server and this with the clock on a Monday: see tests/life/clock.mjs");
 const jpeg = (x) => Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(200, x)]);
 const [face, body, older, talk] = [await keepJpeg(jpeg(1)), await keepJpeg(jpeg(2)), await keepJpeg(jpeg(3)), await keepJpeg(jpeg(4))];

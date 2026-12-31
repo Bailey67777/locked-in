@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addDays, closesAt, dayAt, isLate, isMorning, isOpen, londonMs } from "../../src/life/rules/days.ts";
+import { addDays, closesAt, dayAt, isMorning, isOpen, londonMs } from "../../src/life/rules/days.ts";
 import { canChangeHabits, habitsOn, kindOf, nextChange, progressOn, stepOf } from "../../src/life/rules/habits.ts";
 import { applyWrites, todosOn, writesFor, type Op } from "../../src/life/rules/ops.ts";
 import { lookVars, skyAt } from "../../src/life/rules/look.ts";
@@ -11,13 +11,15 @@ import { readHealth } from "../../src/life/rules/apple.ts";
 import { weeklyPattern } from "../../src/life/rules/pattern.ts";
 import { DATES, asked, datesNow, growth, questionNow, questionOf, taraNext, toMark } from "../../src/life/rules/oxford.ts";
 import { inPlace } from "../../src/life/rules/youtube.ts";
-import { faceMark, holdMark, lastNight, morningMarks, postureMark, weekPhoto } from "../../src/life/rules/face.ts";
+import { faceMark, holdMark, lastNight, morningMarks, postureMark, restingHeart, weekPhoto } from "../../src/life/rules/face.ts";
 import { BANK } from "../../src/life/rules/tara-bank.ts";
 import { SOLVING, THINKING, dueAgain, hintFor, picksOn, setFor, setIsFresh, weakSpots, wrongIn } from "../../src/life/rules/tara.ts";
 import { splitOn, weekOf } from "../../src/life/rules/week.ts";
 import { FEEDS, storyIn } from "../../src/life/rules/news.ts";
+import { isS, type Dot } from "../../src/life/rules/draw.ts";
 import { stillToDo } from "../../src/life/rules/tonight.ts";
 import { doneLifts, forgotten, lastSets, liveLift, newBests, volume } from "../../src/life/rules/gym.ts";
+import { submitsItself } from "../../src/life/rules/rate.ts";
 import type { Tree } from "../../src/life/rules/types.ts";
 
 const list = Array.from({ length: 15 }, (_, i) => ({ id: `h${i}`, name: `Habit ${i}` }));
@@ -174,6 +176,8 @@ test("sleep is last night's, never an older one", () => {
   const t: Tree = { ...base, days: { [addDays(D, -1)]: { body: { slept: 420, sleepScore: 70 } } } };
   assert.deepEqual(lastNight(t, D), { slept: undefined, score: undefined });
   assert.deepEqual(lastNight({ ...base, days: { [D]: { body: { slept: 480, sleepScore: 88 } } } }, D), { slept: 480, score: 88 });
+  assert.deepEqual(lastNight({ ...base, days: { [D]: { body: { slept: 408 } } } }, D), { slept: 408, score: 80 }, "Apple's sleep gets a score without WHOOP");
+  assert.deepEqual([restingHeart({ ...base, days: { [addDays(D, -2)]: { body: { heart: 54 } } } }, D), restingHeart({ ...base, days: { [addDays(D, -8)]: { body: { heart: 54 } } } }, D)], [54, undefined]);
 });
 
 test("to-dos count towards the day as much as habits", () => {
@@ -363,10 +367,9 @@ test("YouTube: he reads the script before anything is made from it", () => {
   assert.equal(must(run({ ...v, youtube: { videos: { v1: { ...v.youtube.videos.v1, state: "approved" } } } }, noon, { do: "posted", video: "v1" })).youtube!.videos!.v1.script, undefined);
 });
 
-test("the morning is before midday, and nine at night brings Submit day", () => {
+test("the morning is before midday", () => {
   const at = (h: string, d = D) => londonMs(d, h);
   assert.deepEqual([at("03:59"), at("04:00"), at("11:59"), at("12:00"), at("21:00")].map(isMorning), [false, true, true, false, false]);
-  assert.deepEqual([at("20:59"), at("21:00"), at("23:59"), at("03:59"), at("04:00"), at("21:30", "2027-07-01")].map(isLate), [false, true, true, true, false, true]);
   assert.deepEqual(stillToDo(base, D).map((x) => x.is), ["speak", "tara", "photos"]);
   const photo = { id: "a".repeat(24), w: 3, h: 4, at: 1 };
   const t: Tree = { ...base, days: { [D]: { photos: { face: photo, body: photo, "face-side": photo, "body-side": photo } } }, oxford: { answers: { [D]: { id: "a".repeat(24), secs: 90, at: 1 } }, tara: { [D]: { set: "b0", picks: "0123401234", right: 3, done: 1 } } } };
@@ -419,4 +422,24 @@ test("the private half is kept apart, and is enough to submit on its own", () =>
   const t = must(run(base, noon, { do: "submit", day: D, text: "", mine: "Only for me" }));
   assert.deepEqual([t.days![D].private, t.days![D].journal, Boolean(t.days![D].submitted)], ["Only for me", undefined, true]);
   assert.equal(run(base, noon, { do: "submit", day: D, text: " ", mine: " " }), "empty");
+});
+
+test("the S he draws: big, small, slanted and shaky ones count, and swipes, lines, other letters and backwards ones don't", () => {
+  // An S as a hand draws it: two bowls, the top one open to the right and the bottom one to the left.
+  const curve = (w: number, h: number, lean = 0, shake = 0, flip = 1): Dot[] => Array.from({ length: 49 }, (_, i) => { const u = i / 48, a = u * Math.PI * 3; return [200 + flip * Math.cos(a) * (w / 2) * (u < 0.04 ? 0.8 : 1) + lean * u + (i % 2 ? shake : -shake), 200 + u * h + (i % 3) * shake]; });
+  for (const s of [curve(150, 260), curve(60, 110), curve(220, 300, -60), curve(160, 240, 50), curve(140, 220, 0, 4)]) assert.equal(isS(s), true);
+  const from = (...p: Dot[]): Dot[] => p.slice(1).flatMap((b, i) => Array.from({ length: 12 }, (_, k): Dot => [p[i][0] + ((b[0] - p[i][0]) * k) / 11, p[i][1] + ((b[1] - p[i][1]) * k) / 11]));
+  const not = { backwards: curve(150, 260, 0, 0, -1), swipe: from([350, 400], [40, 410]), "swipe back and forth": from([300, 400], [60, 405], [300, 410], [60, 415]), down: from([200, 100], [205, 500]), z: from([100, 100], [300, 100], [100, 300], [300, 300]), c: from([300, 100], [100, 200], [300, 320]), tap: from([100, 100], [101, 101]), tiny: curve(30, 50) };
+  for (const [what, dots] of Object.entries(not)) assert.equal(isS(dots), false, what);
+});
+
+test("at ten the day submits itself, if there is anything in it, and never twice", () => {
+  const ticks = Object.fromEntries([0, 1, 2].map((i) => [`h${i}`, 5])), full: Tree = { ...base, days: { [D]: { ticks } } }, ten = londonMs(D, "22:00");
+  assert.deepEqual([submitsItself(full, D, ten - 1), submitsItself(full, D, ten), submitsItself(base, D, ten)], [null, ten, null]);
+  assert.equal(submitsItself({ ...base, days: { [D]: { journal: "Long day" } } }, D, ten), ten, "words alone are enough");
+  const t = must(run(full, ten + 5000, { do: "auto", day: D }));
+  assert.deepEqual([t.days![D].submitted, submitsItself(t, D, ten + 9000)], [ten, null]);
+  assert.equal(must(run(full, ten - 5000, { do: "auto", day: D })).days![D].submitted, undefined);
+  const s = must(run(base, noon, { do: "journal", day: D, text: "Open", mine: "Mine" }));
+  assert.deepEqual([s.days![D].journal, s.days![D].private, s.days![D].submitted], ["Open", "Mine", undefined]);
 });

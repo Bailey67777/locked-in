@@ -2,6 +2,7 @@ import { addDays, dayAt, isDay, isOpen, type DayKey } from "./days.ts";
 import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn } from "./habits.ts";
 import { MAX_MOVES, MAX_SETS, minutes, setsDone } from "./gym.ts";
 import { EMPTY, TEN, afterAgain, answered, misses, setOf, tally, wrongIn } from "./tara.ts";
+import { submitsItself } from "./rate.ts";
 import { GRADES, SLOTS, isSubject, type DayKind, type Habit, type Lift, type PhotoMeta, type Place, type Slot, type SubjectId, type Todo, type Tree, type Writes } from "./types.ts";
 
 /**
@@ -10,7 +11,8 @@ import { GRADES, SLOTS, isSubject, type DayKind, type Habit, type Lift, type Pho
  */
 export type Op = { id: string; t: number } & (
   | { do: "tick"; day: DayKey; habit: string; on: boolean }
-  | { do: "journal"; day: DayKey; text: string }
+  | { do: "journal"; day: DayKey; text: string; mine?: string }
+  | { do: "auto"; day: DayKey }
   | { do: "submit"; day: DayKey; text: string; mine?: string; kind?: DayKind }
   | { do: "todo"; day: DayKey; slot: Slot; text: string }
   | { do: "todo-tick"; day: DayKey; slot: Slot; on: boolean }
@@ -98,17 +100,22 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
         writes[`days/${op.day}/journal`] = next.text || null;
         writes[`days/${op.day}/journalAt`] = next.at;
       }
+      const mine = typeof op.mine === "string" ? joined(day?.private ?? "", day?.privateAt ?? 0, op.mine.slice(0, MAX_JOURNAL), t) : null;
+      if (mine) {
+        writes[`days/${op.day}/private`] = mine.text || null;
+        writes[`days/${op.day}/privateAt`] = mine.at;
+      }
       if (op.do === "submit") {
-        const mine = typeof op.mine === "string" ? joined(day?.private ?? "", day?.privateAt ?? 0, op.mine.slice(0, MAX_JOURNAL), t) : null;
-        if (mine) {
-          writes[`days/${op.day}/private`] = mine.text || null;
-          writes[`days/${op.day}/privateAt`] = mine.at;
-        }
         if (!(next ? next.text : (day?.journal ?? "")).trim() && !(mine ? mine.text : (day?.private ?? "")).trim()) return no("empty");
         writes[`days/${op.day}/submitted`] = t;
         if (op.kind === "school" || op.kind === "rest") writes[`days/${op.day}/kind`] = op.kind;
       }
       return { writes };
+    }
+    case "auto": {
+      if (!isDay(op.day)) return no("bad");
+      const at = submitsItself(tree, op.day, t);
+      return at === null ? NOTHING : { writes: { [`days/${op.day}/submitted`]: at } };
     }
     case "todo": {
       if (!isDay(op.day) || !SLOTS.includes(op.slot)) return no("bad");

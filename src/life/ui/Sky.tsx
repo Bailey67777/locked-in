@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-/** A blue sky with clouds going past, drawn live. The deep part of it, so white words and white pages both read against it. */
+/** A sky with clouds going past, drawn live, and turned green at the end because he asked for it. The deep part of it, so white words and white pages both read against it. */
 const FRAG = `precision highp float;uniform vec2 R;uniform float T;
 float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
@@ -14,9 +14,9 @@ vec3 rd=normalize(vec3((u.x-.5)*asp*1.15,u.y*.62+.075,1.));vec2 p=rd.xz/rd.y*.62
 float w=fb(p*.7+3.),d=fb(p*1.35+w*1.1),cv=smoothstep(.47,.78,d);vec2 ld=normalize(sp-u+.001)*vec2(1.,-1.);
 float s=clamp(.55+(d-fb(p*1.35+w*1.1+ld*.16))*4.2,0.,1.);
 c=mix(c,mix(vec3(.588,.69,.824),vec3(1.),s)+warm*.38*exp(-ds*3.4),cv*smoothstep(0.,.16,u.y)*.93);
-c=clamp(c,0.,1.);c=clamp(mix(vec3(dot(c,vec3(.213,.715,.072))),c,1.5),0.,1.)*.74;gl_FragColor=vec4(c+(h2(gl_FragCoord.xy+T)-.5)/160.,1.);}`;
+c=clamp(c,0.,1.);c=clamp(mix(vec3(dot(c,vec3(.213,.715,.072))),c,1.5),0.,1.)*.74;float gr=c.b*.86;c=vec3(c.r*.8,gr,max(gr*.42,c.r*.8));gl_FragColor=vec4(c+(h2(gl_FragCoord.xy+T)-.5)/160.,1.);}`;
 
-/** Without WebGL nothing is drawn, and the plain blue behind it shows instead. */
+/** Without WebGL nothing is drawn, and the plain green behind it shows instead. */
 export function Sky() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {

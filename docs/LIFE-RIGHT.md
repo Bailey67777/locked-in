@@ -135,6 +135,13 @@ He asked for research on how to improve the app (`reports/Making Life Right bett
   - **Face, body and posture are hard numbers out of 10** every morning (`morningMarks` in `rules/face.ts`), which replaces the words. Face is tired signs only (spots don't count), posture is how straight he stands, both from last week's photo. Body is how many of yesterday's body habits he did. **None of them is a mark for his looks**, and nothing may turn into one.
   - Claude's mark for the day is brutal: an ordinary day is 4 to 6 (`rate_day`, `get_night`).
   - **Submit day has two halves**, each with its own microphone: "For Claude" (`journal`) and "Just for me" (`private`). `withoutPrivate` in `connector.ts` takes the second out before any tool sees a day, and `tests/life/server.mjs` checks it. It is still in the database and the backups, so never open it when working on the app.
+  - **The last word that night** (wins over all of the above):
+    - The kill list's sky is **green** (the end of `FRAG` in `ui/Sky.tsx`).
+    - **No Submit button and no ×3 badges anywhere.** Drawing an **S twice** opens the submit page (`rules/draw.ts`, `ui/Draw.tsx`), and on a laptop so does pressing S twice. "Write about the day" at the bottom of an open day's page is the way in if the drawing fails.
+    - A day **submits itself at 22:00** London time if it has three habits or any words (`submitsItself`). The app does it when it is open, and `get_night` writes it down when it wasn't.
+    - **Holding a to-do** for half a second triples it, and its circle goes green. On the submit page a tap on the circle does it. No Gooning has no mark: it just counts three times.
+    - Submit is **one talk**: Claude's part first, then he presses Personal and carries on. What was heard before the press stays Claude's, and nothing after it can get there.
+    - Without WHOOP, Health uses **Apple Health**: the sleep score is hours slept out of eight and a half, and resting heart rate stands in for recovery. It needs his Shortcut (Settings, "Sleep and steps from your iPhone").
 
 ## YouTube
 

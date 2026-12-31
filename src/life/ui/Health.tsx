@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { dateName, longName, type DayKey } from "../rules/days.ts";
-import { average, lastNight } from "../rules/face.ts";
+import { average, lastNight, restingHeart } from "../rules/face.ts";
 import { SHOTS, type Shot } from "../rules/tonight.ts";
 import type { PhotoMeta, Tree } from "../rules/types.ts";
 import { Cross, useTriple } from "./bits.tsx";
@@ -33,7 +33,7 @@ export function Picture({ id, className, alt }: { id?: string; className?: strin
 export function Health({ tree, today, onCompare }: { tree: Tree; today: DayKey; onCompare: () => void }) {
   const [view, setView] = useState<Shot | null>(null);
   const three = useTriple(onCompare);
-  const { slept, score } = lastNight(tree, today), recovery = average(tree, "recovery", today), steps = average(tree, "steps", today);
+  const { slept, score } = lastNight(tree, today), recovery = average(tree, "recovery", today), heart = restingHeart(tree, today), steps = average(tree, "steps", today);
   if (view) return <Camera tree={tree} today={today} first={view} onClose={() => setView(null)} />;
   return (
     <section className="home">
@@ -45,7 +45,8 @@ export function Health({ tree, today, onCompare }: { tree: Tree; today: DayKey; 
         <div className="card nums four after">
           <div><b>{slept ? <>{Math.floor(Math.round(slept) / 60)}<small>h </small>{Math.round(slept) % 60}<small>m</small></> : "–"}</b><span>Sleep last night</span></div>
           <div><b>{score === undefined ? "–" : <>{Math.round(score)}<small>%</small></>}</b><span>Sleep score</span></div>
-          <div><b>{recovery === undefined ? "–" : <>{Math.round(recovery)}<small>%</small></>}</b><span>Recovery</span></div>
+          {/* WHOOP's recovery, or Apple's resting heart rate until there is one. */}
+          {recovery === undefined && heart !== undefined ? <div><b>{heart}</b><span>Resting heart</span></div> : <div><b>{recovery === undefined ? "–" : <>{Math.round(recovery)}<small>%</small></>}</b><span>Recovery</span></div>}
           <div><b>{steps ? Math.round(steps).toLocaleString("en-GB") : "–"}</b><span>Steps</span></div>
         </div>
       </div>
@@ -156,8 +157,9 @@ export function FromPhone({ onClose }: { onClose: () => void }) {
           <li>Add <b>Repeat with Each</b>. Inside it, add <b>Text</b>: Start Date | End Date | Value, all from Repeat Item. Set both dates to <b>ISO 8601</b> with the time on.</li>
           <li>After End Repeat, add <b>Combine Text</b> with new lines.</li>
           <li>Add <b>Find Health Samples</b> again. Type is <b>Steps</b>, start date is <b>today</b>, group by <b>day</b>.</li>
+          <li>Once more: type is <b>Resting Heart Rate</b>, sort by <b>End Date</b>, latest first, limit <b>1</b>.</li>
           <li>Add <b>Get Contents of URL</b> and paste the address. Method is <b>POST</b>. Add a header called <b>Authorization</b> and paste the key.</li>
-          <li>Request body is <b>JSON</b>. Add text <b>sleep</b> with the combined text, and text <b>steps</b> with the steps.</li>
+          <li>Request body is <b>JSON</b>. Add text <b>sleep</b> with the combined text, text <b>steps</b> with the steps, and text <b>heart</b> with the heart rate.</li>
           <li>Run it once and allow Health. Then in <b>Automation</b>, pick <b>App</b>, Life Right, Is Opened, and Run Immediately.</li>
         </ol>
         <h2>Photos from the old app</h2>

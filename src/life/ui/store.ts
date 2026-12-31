@@ -112,11 +112,12 @@ export function begin() {
   const back = () => { if (snap.phase === "open") void (pass ? sync() : renew()); };
   // Switching to something else doesn't lock it: he asked for the passcode only when the app is opened again. What he did is sent
   // as he leaves, and the newest is fetched as he comes back. Closing the page still drops everything.
-  document.addEventListener("visibilitychange", back);
+  const turn = () => { if (document.hidden && out.length && pass) void post("sync", { ops: out }, { keepalive: true }).catch(() => undefined); else back(); };
+  document.addEventListener("visibilitychange", turn);
   window.addEventListener("pagehide", lock);
   window.addEventListener("online", back);
   const every = window.setInterval(() => snap.phase === "open" && (out.length || !document.hidden) && back(), 60_000);
-  return () => { document.removeEventListener("visibilitychange", look); document.removeEventListener("visibilitychange", back); window.removeEventListener("pagehide", lock); window.removeEventListener("online", back); clearInterval(every); };
+  return () => { document.removeEventListener("visibilitychange", look); document.removeEventListener("visibilitychange", turn); window.removeEventListener("pagehide", lock); window.removeEventListener("online", back); clearInterval(every); };
 }
 
 export async function pairWith(code: string): Promise<"ok" | "code" | "offline"> {

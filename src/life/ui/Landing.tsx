@@ -1,12 +1,12 @@
 "use client";
 
-import { START, dateName, daysBetween, isLate, longName, monthLength, pad, weekdayName, type DayKey } from "../rules/days.ts";
+import { START, dateName, daysBetween, longName, monthLength, pad, weekdayName, type DayKey } from "../rules/days.ts";
 import { habitsOn, latestHabits, progressOn } from "../rules/habits.ts";
 import { RAMP } from "../rules/look.ts";
 import { todosOn } from "../rules/ops.ts";
 import type { Tree } from "../rules/types.ts";
 import { splitOn, weekOf } from "../rules/week.ts";
-import { HabitRows, Send, TodoList, type Tab } from "./Habits.tsx";
+import { HabitRows, TodoList, type Tab } from "./Habits.tsx";
 
 const pct = (n: number, of: number) => (of ? (n / of) * 100 : 0);
 
@@ -64,8 +64,8 @@ function Small({ tree, today, now, onDay }: Pick<Tab, "tree" | "today" | "now" |
 
 /** The page he lands on, between To do and Habits. On a laptop it is the middle one of three pillars, all level at the top and the bottom. */
 export function Landing({ wide, onGo, ...p }: Tab & { wide: boolean; onGo: (tab: "To do" | "Habits") => void }) {
-  const { tree, today, now, onDay, onSubmit } = p;
-  const name = <div className="daypick"><h1>{weekdayName(today)}</h1>{isLate(now) && <Send tree={tree} day={today} onSubmit={onSubmit} />}</div>;
+  const { tree, today, now, onDay } = p;
+  const name = <div className="daypick"><h1>{weekdayName(today)}</h1></div>;
   if (!wide) return <section className="home landing">{name}<Columns tree={tree} today={today} onDay={onDay} /><Bars tree={tree} today={today} onGo={onGo} /></section>;
   // As many rows as each list has, so they share the height between them however many there are.
   const habits = habitsOn(tree, today).length || latestHabits(tree).length || 1, todos = Math.max(5, todosOn(tree, today).length);

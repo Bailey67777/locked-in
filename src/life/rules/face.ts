@@ -61,8 +61,15 @@ export function morningMarks(tree: Tree, today: DayKey): Mark[] {
   ];
 }
 
-/** Last night, kept under the day he woke up: the minutes he slept, and the score his WHOOP gave it. Never an older night. */
-export const lastNight = (tree: Tree, today: DayKey): { slept?: number; score?: number } => { const b = tree.days?.[today]?.body; return { slept: b?.slept, score: b?.sleepScore }; };
+/** How long a night he needs, in minutes: eight and a half hours, for someone his age who trains. */
+const NEEDS = 510;
+/**
+ * Last night, kept under the day he woke up: the minutes he slept, and a score for it. Never an older night. The score is
+ * WHOOP's when there is one. Otherwise it is worked out the way WHOOP does it, from what Apple Health has: slept out of needed.
+ */
+export const lastNight = (tree: Tree, today: DayKey): { slept?: number; score?: number } => { const b = tree.days?.[today]?.body; return { slept: b?.slept, score: b?.sleepScore ?? (b?.slept ? Math.min(100, Math.round((b.slept / NEEDS) * 100)) : undefined) }; };
+/** His newest resting heart rate from Apple Health, if there is one from the last week. */
+export const restingHeart = (tree: Tree, today: DayKey): number | undefined => Array.from({ length: 7 }, (_, i) => tree.days?.[addDays(today, -i)]?.body?.heart).find((n) => n !== undefined);
 
 /** The average of every day that has it. */
 export function average(tree: Tree, key: "recovery" | "steps", today: DayKey): number | undefined {

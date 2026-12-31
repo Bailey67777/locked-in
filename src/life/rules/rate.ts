@@ -1,4 +1,4 @@
-import { addDays, type DayKey } from "./days.ts";
+import { addDays, autoAt, type DayKey } from "./days.ts";
 import { habitsOn, isLogged, isTicked, progressOn } from "./habits.ts";
 import { SUBJECTS, type Tree } from "./types.ts";
 
@@ -6,9 +6,12 @@ import { SUBJECTS, type Tree } from "./types.ts";
 export function isThin(tree: Tree, day: DayKey): boolean {
   const record = tree.days?.[day];
   if (!isLogged(record)) return true;
-  if (record?.submitted) return false;
+  if (record?.submitted || record?.journal?.trim()) return false;
   return habitsOn(tree, day).filter((h) => isTicked(record, h.id)).length < 3;
 }
+
+/** From ten at night a day with enough in it submits itself, as if he had done it at ten. Null when it has nothing to do. */
+export const submitsItself = (tree: Tree, day: DayKey, now: number): number | null => (now >= autoAt(day) && !tree.days?.[day]?.submitted && !isThin(tree, day) ? autoAt(day) : null);
 
 /**
  * The app's own mark, for mornings Claude hasn't given one. Out of 10: an ordinary day lands around 5 or 6 and above 8.5 is rare.

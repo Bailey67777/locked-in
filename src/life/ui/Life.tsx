@@ -1,13 +1,14 @@
 "use client";
 
 import { Children, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { dayAt, isMorning, type DayKey } from "../rules/days.ts";
+import { addDays, dayAt, isMorning, type DayKey } from "../rules/days.ts";
 import { latestHabits } from "../rules/habits.ts";
 import { lookVars, skyAt, type LookChoice } from "../rules/look.ts";
-import { morningScore } from "../rules/rate.ts";
+import { morningScore, submitsItself } from "../rules/rate.ts";
 import { stillToDo } from "../rules/tonight.ts";
 import { BRISTOL, type Place, type SubjectId } from "../rules/types.ts";
 import { Academics, SubjectPage } from "./Academics.tsx";
+import { DrawS } from "./Draw.tsx";
 import { Habits, Submit, Todos } from "./Habits.tsx";
 import { Landing } from "./Landing.tsx";
 import { Compare, FromPhone, Health } from "./Health.tsx";
@@ -76,6 +77,8 @@ function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree:
   const tab = useRef("Today"), jumpRef = useRef<(name: string) => void>(() => undefined);
   const close = () => setOver(null);
   // How many of the three daily things are left goes on the app's icon as a red number, and nowhere inside the app.
+  // At ten the day submits itself, with whatever is in it.
+  useEffect(() => { for (const day of [today, addDays(today, -1)]) if (submitsItself(tree, day, now) !== null) act({ do: "auto", day }); }, [tree, today, now]);
   const left = stillToDo(tree, today).length;
   useEffect(() => badge(left), [left]);
   if (step === "morning" && isMorning(now)) return <Morning tree={tree} today={today} now={now} score={morningScore(tree, today, now)} onClose={() => { act({ do: "seen", day: today }); setStep("year"); }} />;
@@ -92,11 +95,12 @@ function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree:
   if (!latestHabits(tree).length || over?.is === "habits") return <Setup tree={tree} first={!latestHabits(tree).length} onDone={close} />;
   return (
     <div className="deck">
+    <DrawS onDone={() => setOver({ is: "submit", day: today })} />
     <Tabs key={names.length} names={names} first={() => Math.max(0, names.includes(tab.current) ? names.indexOf(tab.current) : names.indexOf("Today"))} jumpRef={jumpRef} onTab={(i) => { tab.current = names[i]; }} onName={(i) => { if (names[i] === "Oxford") setOver({ is: "settings" }); if (names[i] === "Health") setOver({ is: "compare" }); }}>
       <Health tree={tree} today={today} onCompare={() => setOver({ is: "compare" })} />
-      {!wide && <Todos tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} onSubmit={(day) => setOver({ is: "submit", day })} />}
-      <Landing wide={wide} onGo={(name) => jumpRef.current(name)} tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} onSubmit={(day) => setOver({ is: "submit", day })} />
-      {!wide && <Habits tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} onSubmit={(day) => setOver({ is: "submit", day })} />}
+      {!wide && <Todos tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} />}
+      <Landing wide={wide} onGo={(name) => jumpRef.current(name)} tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} />
+      {!wide && <Habits tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} />}
       <Academics tree={tree} today={today} onSubject={(subject) => setOver({ is: "subject", subject })} />
       <Oxford tree={tree} today={today} onSettings={() => setOver({ is: "settings" })} onSpeak={() => setOver({ is: "speak" })} onTara={() => setOver({ is: "tara" })} />
     </Tabs>

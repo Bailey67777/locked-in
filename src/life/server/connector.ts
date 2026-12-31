@@ -4,7 +4,7 @@ import { addDays, clock24, dateName, dayAt, inDays, isDay, isOpen, longName, typ
 import { habitsOn, isTicked, isTriple, kindOf, progressOn } from "../rules/habits.ts";
 import { todosOn } from "../rules/ops.ts";
 import { BODY_SIGNS, FACE_SIGNS, POSTURE_SIGNS, faceMark, holdMark, postureMark, weekPhoto, type Signs } from "../rules/face.ts";
-import { isThin } from "../rules/rate.ts";
+import { isThin, submitsItself } from "../rules/rate.ts";
 import { GRADES, SUBJECTS, isSubject, subjectName, type SubjectId, type TaraQ, type Tree, type Writes } from "../rules/types.ts";
 import { secret } from "./db";
 import { asked, toMark } from "../rules/oxford.ts";
@@ -324,7 +324,9 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       // On a night with nothing owed the list is the whole job, so it counts as done here. Once it was left to `finish_night` and Claude never called it.
       const owed = rate.length > 0 || wants("face") || wants("body") || Boolean(ans) || !setIsFresh(tree, today) || look;
       out.push("", owed ? "When all of that is done or tried, call finish_night. Without it he is told the night didn't run." : "Nothing is owed, and tonight is already noted as done.");
-      return { say: out.join("\n"), ...(owed ? {} : { writes: { "settings/night": today } }) };
+      // Days that submitted themselves while his phone was shut are written down now.
+      const shut = Object.fromEntries(past.flatMap((d) => { const at = submitsItself(tree, d, now); return at === null ? [] : [[`days/${d}/submitted`, at]]; })), writes = { ...shut, ...(owed ? {} : { "settings/night": today }) };
+      return { say: out.join("\n"), ...(Object.keys(writes).length ? { writes } : {}) };
     }
     case "finish_night":
       return { say: "Noted. Good night.", writes: { "settings/night": today } };
