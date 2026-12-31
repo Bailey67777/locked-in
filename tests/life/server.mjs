@@ -146,6 +146,12 @@ ok("TARA: ten whole questions are kept, broken ones and giveaways are sent back,
 const dates = { booking_opens: "2027-07-19", booking_closes: "2027-09-27", test_from: "2027-10-11", test_to: "2027-10-15" };
 for (const bad of [{ ...dates, booking_opens: "2026-07-20", booking_closes: "2026-09-28", test_from: "2026-10-12", test_to: "2026-10-16" }, { ...dates, booking_closes: "2027-07-01" }]) assert.ok((await tool("set_tara_dates", bad)).bad);
 assert.match((await tool("set_tara_dates", dates)).text, /Saved/);
+// With nothing owed the list itself notes the night as done, so a quiet night can't look like a missed one
+const night = async () => { await db("PUT", `${space("life")}/settings/night`, back(1)); return [/already noted as done/.test((await tool("get_night")).text), await db("GET", `${space("life")}/settings/night`)]; };
+await db("PATCH", space("life"), { [`oxford/answers/${back(1)}/review`]: null });
+assert.deepEqual(await night(), [false, back(1)]);
+assert.match((await tool("mark_answer", { date: back(1), ...words })).text, /5 out of 10/);
+assert.deepEqual(await night(), [true, back(0)]);
 assert.match((await tool("finish_night")).text, /Good night/);
 assert.equal(await db("GET", `${space("life")}/settings/night`), back(0));
 ok("the night's other jobs: this year's dates (never last year's), and saying it is done");

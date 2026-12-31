@@ -133,3 +133,7 @@ The video pipeline itself (making videos without being asked).
 Live at the app's usual address since 26 December 2026, at Hugo's word. The app before it is tagged `before-life-right`.
 
 Still to do, needs his yes: close off the old data space (its key was in the old page, so anyone who saved that key can still read the old copy): in the Firebase rules require `$key.length >= 40`.
+- **The landing page** (`ui/Landing.tsx`, `rules/week.ts`), his pick from many: the app opens on Today, between To do and Habits. Seven days as columns, each split into habits (bottom) and to-dos (top, paler), then a bar for each with how many are left. No line graph of today against yesterday ("just isn't it"), and no TARA, photos or Oxford answer on it ("I will just remember"). Days before 1 January 2027 stay empty.
+- **The laptop's Today** is three pillars: to-dos with the small year calendar under them, the landing page's columns and bars in the middle, habits on the right. All three start and end on the same pixel. Rows share the height there is, so 15 habits and 10 to-dos still fit without scrolling.
+- **Quiet nights.** `get_night` notes the night as done itself when nothing is owed. On 31 December Claude had nothing to do and ended without `finish_night`, which would have shown "Claude hasn't run" in the morning.
+- **The weather** is never a saved copy, and its word is for what is left of the day, so it can't say rain above "Dry from here".

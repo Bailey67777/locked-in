@@ -14,6 +14,7 @@ import { inPlace } from "../../src/life/rules/youtube.ts";
 import { faceMark, holdMark, lastNight, postureMark, weekPhoto, weekWords } from "../../src/life/rules/face.ts";
 import { BANK } from "../../src/life/rules/tara-bank.ts";
 import { SOLVING, THINKING, dueAgain, hintFor, picksOn, setFor, setIsFresh, weakSpots, wrongIn } from "../../src/life/rules/tara.ts";
+import { splitOn, weekOf } from "../../src/life/rules/week.ts";
 import { stillToDo } from "../../src/life/rules/tonight.ts";
 import { doneLifts, forgotten, lastSets, liveLift, newBests, volume } from "../../src/life/rules/gym.ts";
 import type { Tree } from "../../src/life/rules/types.ts";
@@ -376,4 +377,12 @@ test("room for fifteen habits and no more, and to-dos and habits fill the same r
   const day = must(run(must(run(t, eve, { do: "todo", day: "2026-12-31", slot: "a", text: "Paper" })), eve, { do: "todo-tick", day: "2026-12-31", slot: "a", on: true }));
   const p = progressOn(day, "2026-12-31", eve);
   assert.deepEqual([p.done, p.total, p.look], [1, 16, "done"]);
+});
+
+test("the landing page: habits and to-dos counted apart, unticked ones don't count, and nothing from before 2027", () => {
+  const list = [{ id: "h0", name: "A" }, { id: "h1", name: "B" }, { id: "h2", name: "C" }];
+  const t: Tree = { habits: { "2026-12-26": { from: "2026-12-26", at: 1, list } }, days: { "2026-12-31": { ticks: { h0: 5 } }, "2027-01-01": { ticks: { h0: 5, h1: -5 } } }, todos: { "2027-01-01": { a: { text: "Paper", done: 9 }, b: { text: "Dad" }, c: { text: "" } } } } as Tree;
+  assert.deepEqual(splitOn(t, "2027-01-01"), { day: "2027-01-01", habits: 1, ofHabits: 3, todos: 1, ofTodos: 2 });
+  const week = weekOf(t, "2027-01-01");
+  assert.deepEqual([week.length, week[6].day, week[5].day, week[5].ofHabits], [7, "2027-01-01", "2026-12-31", 0]);
 });

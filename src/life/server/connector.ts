@@ -105,7 +105,7 @@ export const TOOLS = [
     better: { type: "string", maxLength: 300, description: "The one thing that would make it better, to him, in one or two short plain sentences." },
     next: { type: "string", maxLength: 160, description: "The follow-up a tutor would ask next: one short question that presses on the weakest point of what he really said. He answers it out loud the next day. Leave it out if the question he answered was itself a follow-up." },
   }, ["date", "score", "said", "good", "better"], { again: true }),
-  tool("get_night", "See what tonight needs", "The list of what is still to do for him tonight, including anything missed in the last three days: days to rate, last week's photos, answers to mark, whether to write ten new TARA questions, and whether to look up this year's TARA dates. Start the nightly task here.", {}, [], { read: true }),
+  tool("get_night", "See what tonight needs", "The list of what is still to do for him tonight, including anything missed in the last three days: days to rate, last week's photos, answers to mark, whether to write ten new TARA questions, and whether to look up this year's TARA dates. Start the nightly task here.", {}, [], { again: true }),
   tool("finish_night", "Say the night's jobs are done", "Call once at the very end of the nightly task, when every job has been done or tried. The app tells him if this hasn't happened.", {}, [], { again: true }),
   tool("set_tara_dates", "Save this year's TARA dates", "The 2027 dates for the TARA, read from https://esat-tmua.ac.uk/deadlines/ today. Only dates that are on that page for tests taken in autumn 2027. Never guess, and never use last year's.", {
     booking_opens: { ...DATE, description: "The day test booking opens." }, booking_closes: { ...DATE, description: "The last day to book." }, test_from: { ...DATE, description: "The first day of the October test window." }, test_to: { ...DATE, description: "The last day of it." },
@@ -320,7 +320,10 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       out.push("", "## Ten TARA questions for the app", setIsFresh(tree, today) ? "Not needed: he hasn't started the last ten." : "Needed. Call get_tara first.");
       const d = tree.oxford?.dates, look = today >= "2027-05-01" && today <= "2027-09-30" && (!d || now - d.at > 7 * 86_400_000);
       out.push("", "## This year's TARA dates", look ? `Look at https://esat-tmua.ac.uk/deadlines/ and ${d ? "check the saved ones are still right" : "save them with set_tara_dates if the dates for autumn 2027 are out"}.` : "Nothing to do.");
-      return { say: out.join("\n") };
+      // On a night with nothing owed the list is the whole job, so it counts as done here. Once it was left to `finish_night` and Claude never called it.
+      const owed = rate.length > 0 || wants("face") || wants("body") || Boolean(ans) || !setIsFresh(tree, today) || look;
+      out.push("", owed ? "When all of that is done or tried, call finish_night. Without it he is told the night didn't run." : "Nothing is owed, and tonight is already noted as done.");
+      return { say: out.join("\n"), ...(owed ? {} : { writes: { "settings/night": today } }) };
     }
     case "finish_night":
       return { say: "Noted. Good night.", writes: { "settings/night": today } };

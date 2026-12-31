@@ -11,6 +11,7 @@ import { BRISTOL, type Place, type SubjectId } from "../rules/types.ts";
 import { Academics, SubjectPage } from "./Academics.tsx";
 import { Habits, Submit, Todos } from "./Habits.tsx";
 import { Gym, type GymView } from "./Gym.tsx";
+import { Landing } from "./Landing.tsx";
 import { Camera, Compare, FromPhone, Health } from "./Health.tsx";
 import { LockScreen, PairScreen } from "./Lock.tsx";
 import { KillList } from "./Kill.tsx";
@@ -21,7 +22,7 @@ import { act, begin, getSnap, serverSnap, subscribe } from "./store.ts";
 import { Tara } from "./Tara.tsx";
 import { Year } from "./Year.tsx";
 
-const PHONE = ["Health", "To do", "Habits", "Academics", "Oxford"], LAPTOP = ["Health", "Today", "Academics", "Oxford"];
+const PHONE = ["Health", "To do", "Today", "Habits", "Academics", "Oxford"], LAPTOP = ["Health", "Today", "Academics", "Oxford"];
 /** On a laptop there is room for the to-dos and the habits side by side, so they are one page there. */
 const WIDE = "(min-width:900px)";
 const onWide = (go: () => void) => { const m = matchMedia(WIDE); m.addEventListener("change", go); return () => m.removeEventListener("change", go); };
@@ -76,7 +77,7 @@ function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree:
   const [over, setOver] = useState<Over>(() => { const r = tree.oxford?.tara?.[today]; return r && !r.done && now - (r.at ?? 0) < 3600_000 ? { is: "tara" } : null; });
   const [step, setStep] = useState<"morning" | "year" | "list" | "in">(gym || over?.is === "tara" ? "in" : isMorning(now) && (tree.settings?.morningSeen ?? "") < today && latestHabits(tree).length ? "morning" : "year");
   const wide = useSyncExternalStore(onWide, () => matchMedia(WIDE).matches, () => false), names = wide ? LAPTOP : PHONE;
-  const tab = useRef(wide ? "Today" : "Habits");
+  const tab = useRef("Today"), jumpRef = useRef<(name: string) => void>(() => undefined);
   const close = () => setOver(null);
   // A lift he forgot to finish is finished for him, so it still counts.
   useEffect(() => { for (const f of forgotten(tree, now)) act({ do: "lift", item: f.id, lift: f.lift }); }, [tree, now]);
@@ -98,10 +99,11 @@ function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree:
   return (
     <div className="deck">
     {left.length > 0 && <section className="due" role="alert"><h2>Not done yet</h2><div>{left.map((d) => <button key={d.is} type="button" onClick={() => setOver({ is: d.is })}>{d.name}</button>)}</div></section>}
-    <Tabs key={names.length} names={names} first={() => Math.max(0, names.indexOf(tab.current) < 0 ? names.indexOf(wide ? "Today" : "Habits") : names.indexOf(tab.current))} onTab={(i) => { tab.current = names[i]; }} onName={(i) => { if (names[i] === "Oxford") setOver({ is: "settings" }); if (names[i] === "Health") setOver({ is: "compare" }); }}>
+    <Tabs key={names.length} names={names} first={() => Math.max(0, names.includes(tab.current) ? names.indexOf(tab.current) : names.indexOf("Today"))} jumpRef={jumpRef} onTab={(i) => { tab.current = names[i]; }} onName={(i) => { if (names[i] === "Oxford") setOver({ is: "settings" }); if (names[i] === "Health") setOver({ is: "compare" }); }}>
       <Health tree={tree} today={today} now={now} go={setGym} onCompare={() => setOver({ is: "compare" })} />
       {!wide && <Todos tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} onSubmit={(day) => setOver({ is: "submit", day })} />}
-      <Habits both={wide} tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} onSubmit={(day) => setOver({ is: "submit", day })} />
+      <Landing wide={wide} onGo={(name) => jumpRef.current(name)} tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} onSubmit={(day) => setOver({ is: "submit", day })} />
+      {!wide && <Habits tree={tree} today={today} now={now} onDay={(day) => setOver({ is: "day", day })} onSubmit={(day) => setOver({ is: "submit", day })} />}
       <Academics tree={tree} today={today} onSubject={(subject) => setOver({ is: "subject", subject })} />
       <Oxford tree={tree} today={today} onSettings={() => setOver({ is: "settings" })} onSpeak={() => setOver({ is: "speak" })} onTara={() => setOver({ is: "tara" })} />
     </Tabs>
@@ -110,7 +112,7 @@ function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree:
 }
 
 /** He swipes between them. On a laptop their names are along the top, and the arrow keys work too. `onName` is three quick clicks on a name. */
-function Tabs({ names, first, onTab, onName, children }: { names: string[]; first: () => number; onTab: (i: number) => void; onName: (i: number) => void; children: React.ReactNode }) {
+function Tabs({ names, jumpRef, first, onTab, onName, children }: { names: string[]; jumpRef: React.RefObject<(name: string) => void>; first: () => number; onTab: (i: number) => void; onName: (i: number) => void; children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null), at = useRef(0), taps = useRef({ i: -1, n: 0, t: 0 }), [here, setHere] = useState(first);
   const click = (i: number, t: number) => { const q = taps.current; taps.current = { i, n: q.i === i && t - q.t < 500 ? q.n + 1 : 1, t }; to(i); if (taps.current.n === 3) onName(i); };
   const to = (i: number) => { const el = box.current; if (el && i !== at.current) { at.current = i; setHere(i); onTab(i); el.scrollTo({ left: i * el.clientWidth }); } };
@@ -126,6 +128,7 @@ function Tabs({ names, first, onTab, onName, children }: { names: string[]; firs
       e.preventDefault();
       el.scrollTo({ left: Math.max(0, Math.min(names.length - 1, at.current + by)) * el.clientWidth, behavior: "smooth" });
     };
+    jumpRef.current = (name) => el.scrollTo({ left: names.indexOf(name) * el.clientWidth, behavior: "smooth" });
     const size = new ResizeObserver(put);
     size.observe(el);
     document.addEventListener("keydown", keys);

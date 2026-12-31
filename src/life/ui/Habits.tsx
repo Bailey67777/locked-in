@@ -23,15 +23,20 @@ const Row = ({ on, label, icon, change }: { on: boolean; label: string; icon?: s
   </label>
 );
 
-type Tab = { tree: Tree; today: DayKey; now: number; onDay: (d: DayKey) => void; onSubmit: (d: DayKey) => void };
+export type Tab = { tree: Tree; today: DayKey; now: number; onDay: (d: DayKey) => void; onSubmit: (d: DayKey) => void };
 
-/** The same top on To do and on Habits: the day, and seven rings that count both together. Yesterday's ring opens yesterday, which can still be changed until midday. */
+/** Shuts the day. It shows from half past nine at night. */
+export function Send({ tree, day, onSubmit }: { tree: Tree; day: DayKey; onSubmit: (d: DayKey) => void }) {
+  const sent = Boolean(tree.days?.[day]?.submitted);
+  return <button type="button" className={`send${sent ? " sent" : ""}`} onClick={() => onSubmit(day)}>{sent ? <><Tick />Submitted</> : "Submit day"}</button>;
+}
+
+/** The same top on To do and Habits: the day, and seven rings that count both together. Yesterday's ring opens yesterday, which can still be changed until midday. */
 const Top = ({ tree, today, now, onDay, onSubmit }: Tab) => {
-  const sent = Boolean(tree.days?.[today]?.submitted);
   return <>
     <div className="daypick">
       <h1>{weekdayName(today)}</h1>
-      {isLate(now) && <button type="button" className={`send${sent ? " sent" : ""}`} onClick={() => onSubmit(today)}>{sent ? <><Tick />Submitted</> : "Submit day"}</button>}
+      {isLate(now) && <Send tree={tree} day={today} onSubmit={onSubmit} />}
     </div>
     <Week tree={tree} today={today} now={now} shown={today} onDay={onDay} />
   </>;
@@ -57,7 +62,7 @@ export function TodoRows({ tree, day, now }: { tree: Tree; day: DayKey; now: num
 
 const FIVE = SLOTS.slice(0, 5);
 /** He writes these the night before. Until there are five, the empty lines are there to write on, and each turns into one to tick. */
-function TodoList({ tree, today, now }: { tree: Tree; today: DayKey; now: number }) {
+export function TodoList({ tree, today, now }: { tree: Tree; today: DayKey; now: number }) {
   const p = progressOn(tree, today, now), have = tree.todos?.[today] ?? {}, few = todosOn(tree, today).length < 5;
   return <div className="card" role="group" aria-label="To do">{SLOTS.map((slot, i) => {
     const t = have[slot];
@@ -75,10 +80,9 @@ export function Todos(p: Tab) {
   return <section className="home"><Top {...p} /><div className="fit" style={{ "--n": 10 } as React.CSSProperties}><TodoList tree={p.tree} today={p.today} now={p.now} /></div></section>;
 }
 
-/** `both` on a laptop, where the to-dos sit beside the habits. */
-export function Habits({ both, ...p }: Tab & { both?: boolean }) {
+export function Habits(p: Tab) {
   const n = (habitsOn(p.tree, p.today).length || latestHabits(p.tree).length);
-  return <section className="home"><Top {...p} /><div className={`fit${both ? " both" : ""}${n > 10 ? " many" : ""}`} style={{ "--n": Math.max(10, n) } as React.CSSProperties}>{both && <TodoList tree={p.tree} today={p.today} now={p.now} />}<HabitRows tree={p.tree} day={p.today} now={p.now} /></div></section>;
+  return <section className="home"><Top {...p} /><div className="fit" style={{ "--n": Math.max(10, n) } as React.CSSProperties}><HabitRows tree={p.tree} day={p.today} now={p.now} /></div></section>;
 }
 
 export function Submit({ tree, day, onClose }: { tree: Tree; day: DayKey; onClose: () => void }) {
