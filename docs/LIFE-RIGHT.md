@@ -136,7 +136,7 @@ He asked for research on how to improve the app (`reports/Making Life Right bett
   - Claude's mark for the day is brutal: an ordinary day is 4 to 6 (`rate_day`, `get_night`).
   - **Submit day has two halves**, each with its own microphone: "For Claude" (`journal`) and "Just for me" (`private`). `withoutPrivate` in `connector.ts` takes the second out before any tool sees a day, and `tests/life/server.mjs` checks it. It is still in the database and the backups, so never open it when working on the app.
   - **The last word that night** (wins over all of the above):
-    - The kill list's sky is **green** (the end of `FRAG` in `ui/Sky.tsx`).
+    - The kill list is **green marble**, moving (`FRAG` in `ui/Sky.tsx`). A flat green wasn't it: he wanted the marbling the blue had.
     - **No Submit button and no ×3 badges anywhere.** Drawing an **S twice** opens the submit page (`rules/draw.ts`, `ui/Draw.tsx`), and on a laptop so does pressing S twice. "Write about the day" at the bottom of an open day's page is the way in if the drawing fails.
     - A day **submits itself at 22:00** London time if it has three habits or any words (`submitsItself`). The app does it when it is open, and `get_night` writes it down when it wasn't.
     - **Holding a to-do** for half a second triples it, and its circle goes green. On the submit page a tap on the circle does it. No Gooning has no mark: it just counts three times.
