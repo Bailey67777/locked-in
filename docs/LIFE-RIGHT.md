@@ -120,6 +120,12 @@ He asked for research on how to improve the app (`reports/Making Life Right bett
 - **The laptop's Today** is three pillars: to-dos with the small year calendar under them, the landing page's columns and bars in the middle, habits on the right. All three start and end on the same pixel. Rows share the height there is, so 15 habits and 10 to-dos still fit without scrolling.
 - **Quiet nights.** `get_night` notes the night as done itself when nothing is owed. On 31 December Claude had nothing to do and ended without `finish_night`, which would have shown "Claude hasn't run" in the morning.
 - **The weather** is never a saved copy, and its word is for what is left of the day, so it can't say rain above "Dry from here".
+- **Later that evening** (these win over the lines above):
+  - Nothing inside the app reminds him any more: the red block is gone. How many of TARA, photos and the Oxford answer are left is a **red number on the app's icon** (`badge` in `ui/store.ts`), once he turns it on in Settings. It changes only while the app is open, and stays after it is shut.
+  - A kill list goal is finished by **holding its name for 30 seconds**, not five taps (he killed Consistent Diet by mistake). The sky fills its line while he holds.
+  - **Lifting is out** (Start lift and Stats). `rules/gym.ts` stays, and the pages are in git at `07c6611:src/life/ui/Gym.tsx`.
+  - Oxford has **one economics article a day** (`rules/news.ts`, `api/life/news`) from the Guardian's feed, or the BBC's when that fails: title, a few words, and a tap opens it. It took the HEIC talk's place.
+  - The coloured line across the top of every tab was the study graph's empty days: `.none` was also the name of the kill list's blank page. Never reuse a short class name without looking for it first.
 
 ## YouTube
 

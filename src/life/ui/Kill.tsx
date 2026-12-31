@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_GOALS } from "../rules/ops.ts";
 import type { Goal, Tree } from "../rules/types.ts";
 import { Cross, Tick } from "./bits.tsx";
@@ -8,7 +8,7 @@ import { Sky } from "./Sky.tsx";
 import { thud } from "./sound.ts";
 import { act, uid } from "./store.ts";
 
-const HITS = 5;
+const HOLD = 30_000;
 const goalsOf = (tree: Tree): (Goal & { id: string })[] => Object.entries(tree.goals ?? {}).map(([id, g]) => ({ id, ...g })).sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
 const LONG = 22;
 /** Letters on the longest line: long ones go on two. */
@@ -16,44 +16,50 @@ const wide = (text: string) => Math.max(8, text.length > LONG ? Math.ceil(text.l
 
 /**
  * Every time he opens it, after the calendar: what he means to have done by the end of 2027. A white page with the words cut
- * out of it, and a blue sky going past behind. Five quick taps on a goal's own name kills it: its whole line opens onto the
- * sky, and stays open until 2028. Only the words count. A tap anywhere else goes straight on, because he once killed one by
- * tapping past.
+ * out of it, and a blue sky going past behind. Holding a goal's own name for thirty seconds finishes it: the sky fills its line
+ * from the left while he holds, runs back out if he lets go, and stays until 2028 once it is full. A tap anywhere goes straight on.
  */
 export function KillList({ tree, onClose, onWrite }: { tree: Tree; onClose: () => void; onWrite: () => void }) {
-  const goals = goalsOf(tree), [hit, setHit] = useState<{ id: string; n: number }>({ id: "", n: 0 }), [fell, setFell] = useState("");
-  const now = useRef({ id: "", n: 0 }), timer = useRef(0), deaf = useRef(0);
-  // The end of the tap that closed the calendar mustn't count.
-  useEffect(() => { deaf.current = performance.now() + 250; return () => clearTimeout(timer.current); }, []);
-  const put = (id: string, n: number) => { now.current = { id, n }; setHit(now.current); };
-  const strike = (g: (typeof goals)[number], at: number) => {
-    if (at < deaf.current) return;
-    if (g.killed) { onClose(); return; }
-    const n = now.current.id === g.id ? now.current.n + 1 : 1;
-    clearTimeout(timer.current);
-    if (n >= HITS) {
+  const goals = goalsOf(tree), [held, setHeld] = useState(""), [fell, setFell] = useState("");
+  const hold = useRef({ id: "", from: 0 }), timers = useRef<number[]>([]), deaf = useRef(0);
+  const letGo = useCallback(() => { timers.current.forEach(clearTimeout); timers.current = []; hold.current = { id: "", from: 0 }; setHeld(""); }, []);
+  useEffect(() => {
+    // The end of the tap that closed the calendar mustn't count, and the phone locking lets go.
+    deaf.current = performance.now() + 250;
+    document.addEventListener("visibilitychange", letGo);
+    return () => { letGo(); document.removeEventListener("visibilitychange", letGo); };
+  }, [letGo]);
+  const start = (g: (typeof goals)[number], at: number) => {
+    if (g.killed || at < deaf.current || hold.current.id) return;
+    hold.current = { id: g.id, from: at };
+    setHeld(g.id);
+    timers.current = [...[1, 2, 3, 4].map((n) => window.setTimeout(() => thud(n), (HOLD / 5) * n)), window.setTimeout(() => {
       act({ do: "kill", item: g.id, on: true });
-      put("", 0);
+      letGo();
       setFell(g.id);
       thud(5, true);
-      // He is still tapping when it opens: those taps mustn't send him on.
-      deaf.current = at + 700;
-      return;
-    }
-    put(g.id, n);
-    thud(n);
-    timer.current = window.setTimeout(() => { const one = now.current.n === 1; put("", 0); if (one) onClose(); }, n === 1 ? 350 : 900);
+      // His finger is still down when it fills: lifting it mustn't send him on.
+      deaf.current = Infinity;
+    }, HOLD)];
+  };
+  const stop = (at: number) => {
+    if (deaf.current === Infinity) { deaf.current = at + 400; return; }
+    const quick = hold.current.id && at - hold.current.from < 350;
+    letGo();
+    if (quick) onClose();
   };
   const size = { "--n": goals.length, "--wide": Math.max(1, ...goals.map((x) => wide(x.text))), "--lines": goals.some((x) => x.text.length > LONG) ? 2 : 1 } as React.CSSProperties;
   return (
-    <main className="kills" aria-label="Kill list" onClick={(e) => { if (!(e.target as HTMLElement).closest("label,button") && e.timeStamp > deaf.current) onClose(); }}>
+    <main className="kills" aria-label="Kill list" onContextMenu={(e) => e.preventDefault()} onClick={(e) => { if (!(e.target as HTMLElement).closest("button") && e.timeStamp > deaf.current) onClose(); }}>
       <Sky />
       {goals.length ? <div className="cut" style={size}>{goals.map((g) => (
-        <div key={g.id} className={`goal${g.killed ? " open" : ""}${fell === g.id ? " fell" : ""}`} style={{ "--hit": hit.id === g.id ? hit.n : 0 } as React.CSSProperties}>
-          <label><input type="checkbox" onChange={(e) => strike(g, e.timeStamp)} aria-label={`${g.text}${g.killed ? ", done" : ". Five quick taps to kill it"}`} {...{ switch: "" }} /><b>{g.text}</b></label>
+        <div key={g.id} className={`goal${g.killed ? " open" : ""}${held === g.id ? " held" : ""}${fell === g.id ? " fell" : ""}`}>
+          <button type="button" aria-label={`${g.text}${g.killed ? ", done" : ". Hold for thirty seconds to finish it"}`} onClick={(e) => { if (g.killed && e.timeStamp > deaf.current) onClose(); }}
+            onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); start(g, e.timeStamp); }} onPointerUp={(e) => stop(e.timeStamp)} onPointerCancel={(e) => { if (deaf.current === Infinity) deaf.current = e.timeStamp + 400; letGo(); }}
+            onKeyDown={(e) => { if (e.key !== " " && e.key !== "Enter") return; e.preventDefault(); if (!e.repeat) start(g, e.timeStamp); }} onKeyUp={(e) => { if (e.key === " " || e.key === "Enter") stop(e.timeStamp); }} onBlur={letGo}><b>{g.text}</b></button>
           {g.killed && <Tick />}
         </div>
-      ))}</div> : <div className="none"><p>What has to be done by the end of 2027?</p><button type="button" className="btn" onClick={onWrite}>Write the list</button></div>}
+      ))}</div> : <div className="empty"><p>What has to be done by the end of 2027?</p><button type="button" className="btn" onClick={onWrite}>Write the list</button></div>}
     </main>
   );
 }

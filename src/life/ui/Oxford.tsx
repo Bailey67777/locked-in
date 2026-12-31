@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { dateName, daysBetween, type DayKey } from "../rules/days.ts";
 import { CHECKED, DATES, SHORT, TALK_SECS, datesNow, growth, lastAnswer, questionNow, spokeOn, type OxDate } from "../rules/oxford.ts";
+import type { Story } from "../rules/news.ts";
 import { TEN, answered } from "../rules/tara.ts";
 import type { Tree } from "../rules/types.ts";
 import { Cross, Mic, Tick, useTriple } from "./bits.tsx";
-import { act, getSnap, links, sendTalk, subscribe, talkKeeper, uid } from "./store.ts";
+import { act, getSnap, links, sendTalk, story, subscribe, talkKeeper, uid } from "./store.ts";
 
 const away = (n: number) => (n === 0 ? "today" : n === 1 ? "tomorrow" : `${n} days`);
 const projects = (tree: Tree) => Object.entries(tree.oxford?.now ?? {}).sort((a, b) => (a[1].date ?? "9").localeCompare(b[1].date ?? "9") || a[1].at - b[1].at);
@@ -23,6 +24,7 @@ export function Oxford({ tree, today, onSettings, onSpeak, onTara }: { tree: Tre
         <button type="button" className="count" onClick={() => setDates(true)}>{Math.max(0, daysBetween(today, deadline.date!))} days</button>
         <Growth tree={tree} today={today} />
         <div className="side">
+        <Read tree={tree} today={today} />
         {now.length > 0 && <div className="card gap">{now.map(([id, p]) => <div key={id} className="line test"><span><b>{p.text}</b></span>{p.date && p.date >= today && <em>{away(daysBetween(today, p.date))}</em>}</div>)}</div>}
         <button type="button" className={`banner speak${said ? " done" : ""}`} onClick={onSpeak}><Mic /><b>Speak for 2 minutes</b>{said && <Tick />}</button>
         <button type="button" className={`banner tara${done ? " done" : ""}`} onClick={onTara}><b>10 TARA questions</b><em>{done ? `${ten?.right ?? 0}/${TEN}` : n ? `${n} of ${TEN}` : ""}</em>{done && <Tick />}</button>
@@ -30,6 +32,14 @@ export function Oxford({ tree, today, onSettings, onSpeak, onTara }: { tree: Tre
       </div>
     </section>
   );
+}
+
+/** Something worth reading about economics, a new one each day: the title, and a few words of it where there is room. */
+function Read({ tree, today }: { tree: Tree; today: DayKey }) {
+  const kept = tree.oxford?.read, [got, setGot] = useState<Story | null>(null), fresh = kept?.day === today;
+  useEffect(() => { let here = true; if (!fresh) void story().then((s) => { if (here && s) setGot(s); }); return () => { here = false; }; }, [fresh, today]);
+  const s = fresh ? kept : (got ?? kept);
+  return s ? <a className="card story" href={s.url} target="_blank" rel="noopener noreferrer"><small>{s.from}</small><b>{s.title}</b><p>{s.words}</p></a> : null;
 }
 
 /** Climbs by one for every answer he records and every ten questions he finishes. */

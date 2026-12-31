@@ -15,6 +15,7 @@ import { faceMark, holdMark, lastNight, postureMark, weekPhoto, weekWords } from
 import { BANK } from "../../src/life/rules/tara-bank.ts";
 import { SOLVING, THINKING, dueAgain, hintFor, picksOn, setFor, setIsFresh, weakSpots, wrongIn } from "../../src/life/rules/tara.ts";
 import { splitOn, weekOf } from "../../src/life/rules/week.ts";
+import { FEEDS, storyIn } from "../../src/life/rules/news.ts";
 import { stillToDo } from "../../src/life/rules/tonight.ts";
 import { doneLifts, forgotten, lastSets, liveLift, newBests, volume } from "../../src/life/rules/gym.ts";
 import type { Tree } from "../../src/life/rules/types.ts";
@@ -385,4 +386,14 @@ test("the landing page: habits and to-dos counted apart, unticked ones don't cou
   assert.deepEqual(splitOn(t, "2027-01-01"), { day: "2027-01-01", habits: 1, ofHabits: 3, todos: 1, ofTodos: 2 });
   const week = weekOf(t, "2027-01-01");
   assert.deepEqual([week.length, week[6].day, week[5].day, week[5].ofHabits], [7, "2027-01-01", "2026-12-31", 0]);
+});
+
+test("the economics article: a real one, in plain words, from the paper itself, and never the same twice running", () => {
+  const item = (title: string, link: string, about: string) => `<item><title>${title}</title><link>${link}</link><description>${about}</description></item>`, g = "https://www.theguardian.com/business/";
+  const about = "&lt;p&gt;Prices rose &amp;amp; fell in the same week, and nobody at the Bank knew why.&lt;/p&gt; &lt;a href=&quot;x&quot;&gt;Continue reading...&lt;/a&gt;";
+  const xml = `<rss>${item("FTSE up – business live", `${g}live/2026/a`, about)}${item("Bad", "https://evil.example/x", about)}${item("Script", "javascript:alert(1)", about)}${item("Too short", `${g}s`, "Few words.")}${item("<![CDATA[Why prices moved]]>", `${g}2026/b?utm=1`, about)}${item("Second", `${g}2026/c`, about)}</rss>`;
+  const s = storyIn(xml, FEEDS[0], "2027-01-01");
+  assert.deepEqual(s, { day: "2027-01-01", title: "Why prices moved", words: "Prices rose & fell in the same week, and nobody at the Bank knew why.", from: "The Guardian", url: `${g}2026/b` });
+  assert.equal(storyIn(xml, FEEDS[0], "2027-01-02", s!.url)?.title, "Second");
+  assert.equal(storyIn("<html>down</html>", FEEDS[0], "2027-01-02"), null);
 });

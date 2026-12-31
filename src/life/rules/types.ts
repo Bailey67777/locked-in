@@ -1,3 +1,4 @@
+import type { Story } from "./news.ts";
 import type { DayKey } from "./days.ts";
 import type { Signs } from "./face.ts";
 import type { Kind } from "./tara.ts";
@@ -86,6 +87,8 @@ export type Settings = {
 
 /** The Oxford tab. Weeks are named by their Monday. */
 export type Oxford = {
+  /** Today's economics article (see news.ts). */
+  read?: Story;
   /** What he is working on now, with a day to count down to if it has one. */
   now?: Record<string, { text: string; date?: DayKey; at: number }>;
   /** By the day he said it. `q` is which question it was, and `follow` is there when he answered Claude's follow-up to it instead. */

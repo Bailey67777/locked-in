@@ -14,7 +14,7 @@ const ok = (m) => console.log("ok  " + m);
 
 for (const pass of ["42", "00", undefined]) assert.deepEqual([(await call("/api/life/open", { pass })).status, (await call("/api/life/open", { pass })).body], [401, { error: "unpaired" }]);
 ok("an unpaired device gets the same answer whatever passcode it tries, even the right one");
-for (const [p, b] of [["sync", { ops: [] }], ["code", { want: "code" }], ["code", { want: "connector" }], ["code", { want: "devices" }]]) assert.deepEqual((await call("/api/life/" + p, b)).body, { error: "locked" });
+for (const [p, b] of [["sync", { ops: [] }], ["code", { want: "code" }], ["code", { want: "connector" }], ["code", { want: "devices" }], ["news", {}]]) assert.deepEqual((await call("/api/life/" + p, b)).body, { error: "locked" });
 assert.equal((await call("/api/life/open", { pass: "42" }, { cookie: "life=" + "a".repeat(18) + "." + "b".repeat(43) })).status, 401);
 ok("every other door is shut to it too, and a made-up cookie doesn't help");
 assert.equal((await call("/api/life/pair", { code: "AAAAA-AAAAA-AAAAA-AAAAA" })).status, 401);

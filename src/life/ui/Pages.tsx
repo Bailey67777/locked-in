@@ -7,13 +7,14 @@ import { ICON_IDS, iconFor } from "../rules/icons.ts";
 import type { LookChoice } from "../rules/look.ts";
 import { todosOn } from "../rules/ops.ts";
 import { isThin } from "../rules/rate.ts";
+import { stillToDo } from "../rules/tonight.ts";
 import type { Habit, Tree } from "../rules/types.ts";
 import { Tests, testsAhead } from "./Academics.tsx";
 import { Cross, Icon, Tick } from "./bits.tsx";
 import { isQuiet, setQuiet } from "./sound.ts";
 import { HabitRows, TodoRows } from "./Habits.tsx";
 import { Picture } from "./Health.tsx";
-import { act, ask, uid } from "./store.ts";
+import { act, ask, canBadge, isBadged, setBadged, uid } from "./store.ts";
 import { Goals } from "./Kill.tsx";
 import { Projects } from "./Oxford.tsx";
 
@@ -80,7 +81,7 @@ const LOOK_NAMES: [LookChoice, string][] = [["auto", "Follow the sun"], ["sunris
 type Paired = { me: string; devices: { id: string; name: string; seen?: number }[] };
 
 export function Settings({ start, tree, now, look, setLook, onHabits, onPhone, onClose, unsent, online }: { start?: "goals"; tree: Tree; now: number; look: LookChoice; setLook: (l: LookChoice) => void; onHabits: () => void; onPhone: () => void; onClose: () => void; unsent: number; online: boolean }) {
-  const [quiet, setQ] = useState(isQuiet);
+  const [quiet, setQ] = useState(isQuiet), [red, setRed] = useState(isBadged);
   const [code, setCode] = useState("");
   const [paired, setPaired] = useState<Paired | null>(null);
   const [note, setNote] = useState("");
@@ -119,6 +120,7 @@ export function Settings({ start, tree, now, look, setLook, onHabits, onPhone, o
           <button type="button" className="line" onClick={open ? onHabits : undefined} disabled={!open}><span>Change habits</span><em>{open ? "" : `from ${dateName(nextChange(now))}`}</em></button>
           <button type="button" className="line" onClick={() => setPage("look")}><span>Look</span><em>{LOOK_NAMES.find(([id]) => id === look)?.[1]}</em></button>
           <button type="button" className="line" onClick={() => { setQuiet(!quiet); setQ(!quiet); }}><span>Tick sounds</span><i className={`k${quiet ? "" : " on"}`}>{!quiet && <Tick />}</i></button>
+          <button type="button" className="line" onClick={async () => { if (!canBadge()) return setNote("Add the app to your home screen first, and open it from there."); const on = await setBadged(!red, stillToDo(tree, dayAt(now)).length); setRed(on); setNote(!red && !on ? "Turn on notifications for Life Right in your phone's own settings." : ""); }}><span>Red number on the icon</span><i className={`k${red ? " on" : ""}`}>{red && <Tick />}</i></button>
           <button type="button" className="line" onClick={onPhone}><span>Sleep and steps from your iPhone</span></button>
           <button type="button" className="line" onClick={() => setPage("devices")}><span>Devices</span></button>
           <div className="line still"><span>Last backup</span><em>{tree.settings?.backup ? dateName(dayAt(tree.settings.backup)) : "None yet"}</em></div>

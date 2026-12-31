@@ -6,7 +6,6 @@ import { average, lastNight } from "../rules/face.ts";
 import { SHOTS, type Shot } from "../rules/tonight.ts";
 import type { PhotoMeta, Tree } from "../rules/types.ts";
 import { Cross, useTriple } from "./bits.tsx";
-import { GymCard, type GymView } from "./Gym.tsx";
 import { bringOld } from "./old.ts";
 import { act, ask, forgetLink, links, upload } from "./store.ts";
 
@@ -31,7 +30,7 @@ export function Picture({ id, className, alt }: { id?: string; className?: strin
 }
 
 /** Comparing two days has no button: three quick taps on the word Health. */
-export function Health({ tree, today, now, go, onCompare }: { tree: Tree; today: DayKey; now: number; go: (v: GymView) => void; onCompare: () => void }) {
+export function Health({ tree, today, onCompare }: { tree: Tree; today: DayKey; onCompare: () => void }) {
   const [view, setView] = useState<Shot | null>(null);
   const three = useTriple(onCompare);
   const { slept, score } = lastNight(tree, today), recovery = average(tree, "recovery", today), steps = average(tree, "steps", today);
@@ -49,7 +48,6 @@ export function Health({ tree, today, now, go, onCompare }: { tree: Tree; today:
           <div><b>{recovery === undefined ? "–" : <>{Math.round(recovery)}<small>%</small></>}</b><span>Recovery</span></div>
           <div><b>{steps ? Math.round(steps).toLocaleString("en-GB") : "–"}</b><span>Steps</span></div>
         </div>
-        <GymCard tree={tree} now={now} go={go} />
       </div>
     </section>
   );

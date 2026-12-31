@@ -2,6 +2,7 @@
 
 import { dayAt } from "../rules/days.ts";
 import { applyWrites, writesFor, type Op } from "../rules/ops.ts";
+import type { Story } from "../rules/news.ts";
 import type { Tree } from "../rules/types.ts";
 
 /**
@@ -311,6 +312,23 @@ async function carry(): Promise<boolean> {
   return done();
 }
 
+/* ---------- the red number on the icon ---------- */
+
+const NO_BADGE = "life:nobadge";
+export const canBadge = () => "setAppBadge" in navigator && "Notification" in window;
+export const isBadged = () => canBadge() && Notification.permission === "granted" && !localStorage.getItem(NO_BADGE);
+/** iPhones only allow it once he has said yes to notifications. It changes while the app is open and stays there after it is shut. */
+export function badge(n: number) {
+  if (!canBadge()) return;
+  void (n && isBadged() ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => undefined);
+}
+export async function setBadged(on: boolean, n: number): Promise<boolean> {
+  if (on) localStorage.removeItem(NO_BADGE); else localStorage.setItem(NO_BADGE, "1");
+  if (on && Notification.permission !== "granted") await Notification.requestPermission();
+  badge(n);
+  return isBadged();
+}
+
 /* ---------- alerts ---------- */
 
 /** Checks that alerts really work on this phone, and quietly mends them when he has said yes before. */
@@ -344,6 +362,9 @@ export async function weather(): Promise<Weather | null> {
   const r = await post("weather", {}).catch(() => null);
   return r?.ok ? ((await r.json()) as Weather) : null;
 }
+let told: Promise<Story | null> | null = null;
+/** Today's article, asked for once each time the app is open. */
+export const story = () => (told ??= post("news", {}).then(async (r) => (r.ok ? ((await r.json()) as Story) : null)).catch(() => null).then((s) => { if (!s) told = null; return s; }));
 /** Sends one picture or recording. Returns its id, or null without signal. */
 export async function upload(file: Blob): Promise<string | null> {
   if (!pass) await renew();
