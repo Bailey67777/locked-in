@@ -41,18 +41,17 @@ export function weekPhoto(tree: Tree, today: DayKey, which: "face" | "body"): { 
 
 const SAYS = { face: ["More tired than usual", "More rested than usual"], body: ["More tense than usual", "Looser than usual"], posture: ["Less straight than usual", "Straighter than usual"] } as const;
 export type Words = { what: "Face" | "Body" | "Posture"; say: string };
-/** On a Monday morning, last week against his own usual, in words. Nothing until there are two weeks to compare it with. */
+/** Every morning, his last marked week against his own usual, in words. It changes on Mondays. Until there are two weeks to compare with, it says so. */
 export function weekWords(tree: Tree, today: DayKey): Words[] {
-  const sunday = addDays(today, -1), it = tree.faces?.[sunday];
-  if (mondayOf(today) !== today || !it) return [];
-  const before = Object.entries(tree.faces ?? {}).filter(([d]) => d < sunday).sort((a, b) => a[0].localeCompare(b[0])).slice(-8).map(([, f]) => f);
-  return (["face", "body", "posture"] as const).flatMap((k): Words[] => {
-    const now = it[k], old = before.flatMap((f) => (typeof f[k] === "number" ? [f[k]!] : []));
-    if (now === undefined) return [];
-    const what = (k[0].toUpperCase() + k.slice(1)) as Words["what"];
-    if (old.length < 2) return [{ what, say: "Learning your usual" }];
-    const off = now - mean(old);
-    return [{ what, say: Math.abs(off) < 0.8 ? "Same as usual" : SAYS[k][off > 0 ? 1 : 0] }];
+  const last = addDays(mondayOf(today), -1), all = Object.entries(tree.faces ?? {}).filter(([d]) => d <= last).sort((a, b) => a[0].localeCompare(b[0]));
+  return (["face", "body", "posture"] as const).map((k): Words => {
+    const what = (k[0].toUpperCase() + k.slice(1)) as Words["what"], marks = all.flatMap(([d, f]) => (typeof f[k] === "number" ? [{ d, n: f[k]! }] : [])), now = marks.at(-1);
+    // A fortnight without a photo it could use, and the old one says nothing about him now.
+    if (!now || daysBetween(now.d, today) > 14) return { what, say: "Needs a clear photo" };
+    const old = marks.slice(-9, -1).map((m) => m.n);
+    if (old.length < 2) return { what, say: "Learning your usual" };
+    const off = now.n - mean(old);
+    return { what, say: Math.abs(off) < 0.8 ? "Same as usual" : SAYS[k][off > 0 ? 1 : 0] };
   });
 }
 

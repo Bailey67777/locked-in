@@ -79,7 +79,7 @@ test("submitting needs words, works for yesterday until midday, and never loses 
   assert.equal(run(base, londonMs("2027-01-06", "12:00"), { do: "submit", day: D, text: "x" }), "closed");
 });
 
-test("to-dos: up to ten lines, for today and tomorrow only", () => {
+test("to-dos: up to fifteen lines, for today and tomorrow only", () => {
   const next = addDays(D, 1);
   let t = must(run(base, noon, { do: "todo", day: next, slot: "a", text: " Essay  plan " }));
   assert.equal(todosOn(t, next)[0].text, "Essay plan");
@@ -87,7 +87,8 @@ test("to-dos: up to ten lines, for today and tomorrow only", () => {
   t = must(run(t, londonMs(next, "09:00"), { do: "todo-tick", day: next, slot: "a", on: true }));
   assert.ok(todosOn(t, next)[0].done);
   assert.equal(run(base, noon, { do: "todo", day: addDays(D, 2), slot: "a", text: "x" }), "closed");
-  assert.equal(run(base, noon, { do: "todo", day: next, slot: "k" as "a", text: "x" }), "bad");
+  assert.equal(run(base, noon, { do: "todo", day: next, slot: "p" as "a", text: "x" }), "bad");
+  assert.equal(todosOn(must(run(base, noon, { do: "todo", day: next, slot: "o", text: "Fifteenth" })), next).length, 1);
 });
 
 test("habits change only on the 1st, except before the year starts and the first time", () => {
@@ -154,9 +155,10 @@ test("face, body and posture: signs from one photo a week, shown in words agains
   assert.equal(weekPhoto(t, "2027-01-14", "face"), null, "three days to catch up, then it is let go");
   assert.deepEqual(weekPhoto(t, "2027-01-11", "body"), { sunday: "2027-01-10" });
   const f = (face: number) => ({ face, posture: 7, at: 1 }), faces = { "2027-01-10": f(6), "2027-01-17": f(6.4), "2027-01-24": f(8) };
-  assert.deepEqual(weekWords({ ...base, faces }, "2027-01-25").map((w) => w.say), ["More rested than usual", "Same as usual"]);
-  assert.deepEqual(weekWords({ ...base, faces }, "2027-01-18").map((w) => w.say), ["Learning your usual", "Learning your usual"]);
-  assert.deepEqual(weekWords({ ...base, faces }, "2027-01-26"), [], "Mondays only");
+  assert.deepEqual(weekWords({ ...base, faces }, "2027-01-25").map((w) => w.say), ["More rested than usual", "Needs a clear photo", "Same as usual"]);
+  assert.deepEqual(weekWords({ ...base, faces }, "2027-01-18").map((w) => w.say), ["Learning your usual", "Needs a clear photo", "Learning your usual"]);
+  assert.deepEqual(weekWords({ ...base, faces }, "2027-01-30"), weekWords({ ...base, faces }, "2027-01-25"), "the same every morning until the next Monday");
+  assert.deepEqual(weekWords({ ...base, faces }, "2027-02-10").map((w) => w.say), Array(3).fill("Needs a clear photo"), "an old week is let go");
 });
 
 test("coming back after missing the top habit gets its own mark", () => {
@@ -358,10 +360,10 @@ test("YouTube: he reads the script before anything is made from it", () => {
   assert.equal(must(run({ ...v, youtube: { videos: { v1: { ...v.youtube.videos.v1, state: "approved" } } } }, noon, { do: "posted", video: "v1" })).youtube!.videos!.v1.script, undefined);
 });
 
-test("the morning is before midday, and half past nine brings what is left", () => {
+test("the morning is before midday, and nine at night brings Submit day", () => {
   const at = (h: string, d = D) => londonMs(d, h);
   assert.deepEqual([at("03:59"), at("04:00"), at("11:59"), at("12:00"), at("21:00")].map(isMorning), [false, true, true, false, false]);
-  assert.deepEqual([at("21:29"), at("21:30"), at("23:59"), at("03:59"), at("04:00"), at("21:30", "2027-07-01")].map(isLate), [false, true, true, true, false, true]);
+  assert.deepEqual([at("20:59"), at("21:00"), at("23:59"), at("03:59"), at("04:00"), at("21:30", "2027-07-01")].map(isLate), [false, true, true, true, false, true]);
   assert.deepEqual(stillToDo(base, D).map((x) => x.is), ["speak", "tara", "photos"]);
   const photo = { id: "a".repeat(24), w: 3, h: 4, at: 1 };
   const t: Tree = { ...base, days: { [D]: { photos: { face: photo, body: photo, "face-side": photo, "body-side": photo } } }, oxford: { answers: { [D]: { id: "a".repeat(24), secs: 90, at: 1 } }, tara: { [D]: { set: "b0", picks: "0123401234", right: 3, done: 1 } } } };

@@ -82,6 +82,8 @@ export function Camera({ tree, today, first, onClose }: { tree: Tree; today: Day
     }).catch(() => setNote("The camera is off for this app. Allow it when your phone asks."));
     return () => { over = true; stream?.getTracks().forEach((t) => t.stop()); if (el) el.srcObject = null; };
   }, []);
+  // The camera never stays on behind something else.
+  useEffect(() => { const hide = () => { if (document.hidden) onClose(); }; document.addEventListener("visibilitychange", hide); return () => document.removeEventListener("visibilitychange", hide); }, [onClose]);
   const snap = () => {
     const v = video.current;
     if (!v?.videoWidth) return setNote("The camera isn't ready yet.");

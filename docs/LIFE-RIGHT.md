@@ -126,6 +126,10 @@ He asked for research on how to improve the app (`reports/Making Life Right bett
   - **Lifting is out** (Start lift and Stats). `rules/gym.ts` stays, and the pages are in git at `07c6611:src/life/ui/Gym.tsx`.
   - Oxford has **one economics article a day** (`rules/news.ts`, `api/life/news`) from the Guardian's feed, or the BBC's when that fails: title, a few words, and a tap opens it. It took the HEIC talk's place.
   - The coloured line across the top of every tab was the study graph's empty days: `.none` was also the name of the kill list's blank page. Never reuse a short class name without looking for it first.
+  - **The passcode is only for opening the app.** Switching tabs or apps doesn't lock it any more (his word). Closing or reloading does. A new day at 4am starts the opening again (morning, year, kill list) without it. An update is taken when he comes back to the app, and asks for the passcode once.
+  - **Submit day** shows from **9pm** London time, and is two plain cards: how it went, and tomorrow's to-dos. Still yellow, grey until something is written.
+  - **Fifteen to-dos** a day (`SLOTS`).
+  - **Face, body and posture are on every morning**, not only Mondays: his last marked week against his own usual, in words, or "Needs a clear photo". They change on Mondays. Still no number: one photo is too rough for one.
 
 ## YouTube
 

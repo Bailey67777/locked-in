@@ -7,7 +7,7 @@ export const SHOTS = ["face", "face-side", "body", "body-side"] as const;
 export type Shot = (typeof SHOTS)[number];
 
 export type Due = "speak" | "tara" | "photos";
-/** What he does every day and hasn't yet. From half past nine at night the app shows these in red. */
+/** What he does every day and hasn't yet. How many are left is the red number on the icon. */
 export function stillToDo(tree: Tree, day: DayKey): { is: Due; name: string }[] {
   const p = tree.days?.[day]?.photos, out: { is: Due; name: string }[] = [];
   if (!spokeOn(tree, day)) out.push({ is: "speak", name: "Oxford answer" });

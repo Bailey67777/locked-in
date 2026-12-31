@@ -59,7 +59,7 @@ export default function Life() {
   return (
     <>
       <div className="strip" aria-hidden />
-      {phase === "pair" ? <PairScreen sky={sky} now={now} /> : phase === "lock" ? <LockScreen lock={lock} sky={sky} now={now} /> : <Open now={now} tree={tree} unsent={unsent} online={online} look={look} setLook={(l) => { setLook(l); keep("life:look", l); }} />}
+      {phase === "pair" ? <PairScreen sky={sky} now={now} /> : phase === "lock" ? <LockScreen lock={lock} sky={sky} now={now} /> : <Open key={dayAt(now)} now={now} tree={tree} unsent={unsent} online={online} look={look} setLook={(l) => { setLook(l); keep("life:look", l); }} />}
     </>
   );
 }
@@ -68,7 +68,7 @@ type Over = { is: "day"; day: DayKey } | { is: "submit"; day: DayKey } | { is: "
 
 function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree: ReturnType<typeof getSnap>["tree"]; unsent: number; online: boolean; look: LookChoice; setLook: (l: LookChoice) => void }) {
   const today = dayAt(now);
-  // Each time it opens: the morning (once a day, before midday), then the year, then the kill list, then the tabs.
+  // Each time it opens, and when a new day starts while it is open: the morning (once a day, before midday), then the year, then the kill list, then the tabs.
   // Half way through his ten questions, coming back goes straight to where he was.
   const [over, setOver] = useState<Over>(() => { const r = tree.oxford?.tara?.[today]; return r && !r.done && now - (r.at ?? 0) < 3600_000 ? { is: "tara" } : null; });
   const [step, setStep] = useState<"morning" | "year" | "list" | "in">(over?.is === "tara" ? "in" : isMorning(now) && (tree.settings?.morningSeen ?? "") < today && latestHabits(tree).length ? "morning" : "year");
@@ -78,10 +78,10 @@ function Open({ now, tree, unsent, online, look, setLook }: { now: number; tree:
   // How many of the three daily things are left goes on the app's icon as a red number, and nowhere inside the app.
   const left = stillToDo(tree, today).length;
   useEffect(() => badge(left), [left]);
-  if (step === "morning") return <Morning tree={tree} today={today} now={now} score={morningScore(tree, today, now)} onClose={() => { act({ do: "seen", day: today }); setStep("year"); }} />;
+  if (step === "morning" && isMorning(now)) return <Morning tree={tree} today={today} now={now} score={morningScore(tree, today, now)} onClose={() => { act({ do: "seen", day: today }); setStep("year"); }} />;
   if (over?.is === "day") return <DayPage tree={tree} now={now} day={over.day} onClose={close} onSubmit={() => setOver({ is: "submit", day: over.day })} />;
   if (over?.is === "submit") return <Submit tree={tree} day={over.day} onClose={close} />;
-  if (step === "year") return <Year tree={tree} today={today} now={now} onClose={() => setStep("list")} onDay={(day) => setOver({ is: "day", day })} />;
+  if (step === "year" || step === "morning") return <Year tree={tree} today={today} now={now} onClose={() => setStep("list")} onDay={(day) => setOver({ is: "day", day })} />;
   if (step === "list") return <KillList tree={tree} onClose={() => setStep("in")} onWrite={() => { setStep("in"); setOver({ is: "settings", page: "goals" }); }} />;
   if (over?.is === "speak") return <Speak tree={tree} today={today} onClose={close} />;
   if (over?.is === "tara") return <Tara tree={tree} today={today} onClose={close} />;

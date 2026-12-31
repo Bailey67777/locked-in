@@ -25,7 +25,7 @@ const Row = ({ on, label, icon, change }: { on: boolean; label: string; icon?: s
 
 export type Tab = { tree: Tree; today: DayKey; now: number; onDay: (d: DayKey) => void; onSubmit: (d: DayKey) => void };
 
-/** Shuts the day. It shows from half past nine at night. */
+/** Shuts the day. It shows from nine at night. */
 export function Send({ tree, day, onSubmit }: { tree: Tree; day: DayKey; onSubmit: (d: DayKey) => void }) {
   const sent = Boolean(tree.days?.[day]?.submitted);
   return <button type="button" className={`send${sent ? " sent" : ""}`} onClick={() => onSubmit(day)}>{sent ? <><Tick />Submitted</> : "Submit day"}</button>;
@@ -77,7 +77,7 @@ export function TodoList({ tree, today, now }: { tree: Tree; today: DayKey; now:
 }
 
 export function Todos(p: Tab) {
-  return <section className="home"><Top {...p} /><div className="fit" style={{ "--n": 10 } as React.CSSProperties}><TodoList tree={p.tree} today={p.today} now={p.now} /></div></section>;
+  return <section className="home"><Top {...p} /><div className="fit" style={{ "--n": Math.max(10, todosOn(p.tree, p.today).length) } as React.CSSProperties}><TodoList tree={p.tree} today={p.today} now={p.now} /></div></section>;
 }
 
 export function Habits(p: Tab) {
@@ -130,12 +130,12 @@ export function Submit({ tree, day, onClose }: { tree: Tree; day: DayKey; onClos
     <main className="page write">
       <header><h1>{weekdayName(day)}</h1><button type="button" className="x" aria-label="Close" onClick={() => { changed(); onClose(); }}><Cross /></button></header>
       <div className="card paper">
-        <textarea ref={box} defaultValue={start.text} onInput={changed} aria-label={`Journal for ${longName(day)}`} />
+        <textarea ref={box} placeholder="How did it go?" defaultValue={start.text} onInput={changed} aria-label={`Journal for ${longName(day)}`} />
         <button type="button" className={`mic${hearing ? " on" : ""}`} onClick={talk} aria-label={hearing ? "Stop listening" : "Talk"}><Mic /></button>
+        <p role="status">{hearing ? "Listening. Tap to stop." : note}</p>
       </div>
-      <p className="say" role="status">{hearing ? "Listening. Tap to stop." : note}</p>
-      <h2>{weekdayName(next)}&apos;s to-dos</h2>
-      <div className="card lines">{SLOTS.slice(0, lineCount).map((s, i) => <label key={s}><b>{i + 1}</b><input ref={(el) => { lines.current[i] = el; }} defaultValue={start.todos[i] ?? ""} maxLength={200} onInput={wrote} enterKeyHint={i < lineCount - 1 ? "next" : "done"} onKeyDown={(e) => { if (e.key === "Enter") { if (i < lineCount - 1) lines.current[i + 1]?.focus(); else e.currentTarget.blur(); } }} aria-label={`To-do ${i + 1}`} /></label>)}</div>
+      <h1 className="next">To do on {weekdayName(next)}</h1>
+      <div className="card lines">{SLOTS.slice(0, lineCount).map((s, i) => <label key={s}><input ref={(el) => { lines.current[i] = el; }} defaultValue={start.todos[i] ?? ""} maxLength={200} onInput={wrote} enterKeyHint={i < lineCount - 1 ? "next" : "done"} onKeyDown={(e) => { if (e.key === "Enter") { if (i < lineCount - 1) lines.current[i + 1]?.focus(); else e.currentTarget.blur(); } }} aria-label={`To-do ${i + 1}`} /><i className="k" /></label>)}</div>
       <button type="button" className="submit" disabled={empty} onClick={send}>Submit day</button>
     </main>
   );

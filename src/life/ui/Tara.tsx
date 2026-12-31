@@ -84,8 +84,8 @@ function Test({ tree, today, onClose, onDone }: Props & { onDone: () => void }) 
   useEffect(() => {
     clock.current.from = Date.now();
     const t = setInterval(() => setSecs(used()), 250);
-    // Before the app locks itself, which it does on the same event.
-    const leave = () => { if (document.visibilityState === "hidden") last.current(); };
+    // Switching to something else stops the clock, and coming back starts it again.
+    const leave = () => { if (document.hidden) { last.current(); clock.current = { had: used(), from: 0 }; } else if (!clock.current.from) clock.current.from = Date.now(); };
     document.addEventListener("visibilitychange", leave, true);
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", leave, true); };
   }, []);

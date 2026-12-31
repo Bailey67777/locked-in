@@ -63,7 +63,7 @@ export type Routine = { name: string; at: number; moves?: { name: string; sets: 
 export type Lift = { routine?: string; name: string; day: DayKey; from: number; to?: number; last?: number; moves?: { name: string; sets?: LiftSet[] }[] };
 
 /** The lines a day's to-dos go on. He writes them the night before, usually five or more; ten is the most that fits. */
-export const SLOTS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"] as const;
+export const SLOTS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o"] as const;
 export type Slot = (typeof SLOTS)[number];
 export type Todo = { text: string; done?: number };
 export type Grade = { subject: SubjectId; grade: string; date: DayKey; label: string; score?: string; timed?: boolean; at: number };

@@ -103,7 +103,12 @@ export function Speak({ tree, today, onClose }: { tree: Tree; today: DayKey; onC
   const held = useSyncExternalStore(subscribe, () => Boolean(getSnap().talk), () => false);
   const rec = useRef<MediaRecorder | null>(null), here = useRef(true);
   // Closing the page or the phone locking stops it, and what he said so far is kept.
-  useEffect(() => { here.current = true; return () => { here.current = false; if (rec.current?.state === "recording") rec.current.stop(); }; }, []);
+  useEffect(() => {
+    here.current = true;
+    const stop = () => { if (rec.current?.state === "recording") rec.current.stop(); }, hide = () => { if (document.hidden) stop(); };
+    document.addEventListener("visibilitychange", hide);
+    return () => { here.current = false; document.removeEventListener("visibilitychange", hide); stop(); };
+  }, []);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   const send = async () => { setNote("Sending"); const sent = await sendTalk(); if (here.current) setNote(sent ? "" : "No signal. It's safe on your phone."); };
   const start = async () => {
