@@ -7,10 +7,10 @@ import { habitsOn, isTicked, latestHabits, progressOn } from "../rules/habits.ts
 import { iconFor } from "../rules/icons.ts";
 import { todosOn } from "../rules/ops.ts";
 import { SLOTS, type Tree } from "../rules/types.ts";
-import { Cross, Icon, Lock, Mic, Tick } from "./bits.tsx";
+import { Cross, Icon, Lock, Mic, Tick, minsSecs } from "./bits.tsx";
 import { chime, thud } from "./sound.ts";
-import { act, getDraft, keepDraft } from "./store.ts";
-import { canTalk, listen } from "./talk.ts";
+import { act, getDraft, keepDraft, sendTalk, talkKeeper } from "./store.ts";
+import { canDoBoth, canTalk, listen, tape, type Tape, type Taped } from "./talk.ts";
 import { Week } from "./Year.tsx";
 
 const HELD = 480;
@@ -103,9 +103,13 @@ export function Submit({ tree, day, onClose }: { tree: Tree; day: DayKey; onClos
   const next = addDays(day, 1);
   const open = useRef<HTMLTextAreaElement>(null), mine = useRef<HTMLTextAreaElement>(null);
   const lines = useRef<(HTMLInputElement | null)[]>([]);
-  const stop = useRef<(() => void) | null>(null);
+  const hush = useRef<(() => void) | null>(null), rolling = useRef<Tape | null>(null), starting = useRef(false), here = useRef(true), both = useRef(false);
+  const keeper = useRef<ReturnType<typeof talkKeeper> | null>(null);
+  /** How many recordings of this day there are. */
+  const got = useRef(Object.keys(tree.days?.[day]?.talks ?? {}).length);
+  const [secs, setSecs] = useState(0);
   /** What has been heard since he pressed the microphone, and how it is shared out between the two parts. */
-  const ear = useRef({ words: [] as string[], from: 0, before: "", mine: false });
+  const ear = useRef({ words: [] as string[], from: 0, before: "", mine: false, live: false });
   const [hearing, setHearing] = useState(false);
   const [note, setNote] = useState("");
   const [count, setCount] = useState(0);
@@ -117,7 +121,7 @@ export function Submit({ tree, day, onClose }: { tree: Tree; day: DayKey; onClos
     return { text: d?.text || (was?.journal ?? ""), mine: d?.mine || (was?.private ?? ""), todos: d?.todos ?? list.map((t) => t.text), triple: d?.todos ? (d.triple ?? []) : list.map((t) => Boolean(t.triple)) };
   });
   const [personal, setPersonal] = useState(Boolean(start.mine)), [now, setNow] = useState<"claude" | "me">(start.mine ? "me" : "claude");
-  const [triple, setTriple] = useState(start.triple), [empty, setEmpty] = useState(!(start.text.trim() || start.mine.trim()));
+  const [triple, setTriple] = useState(start.triple), [empty, setEmpty] = useState(!(start.text.trim() || start.mine.trim() || Object.keys(tree.days?.[day]?.talks ?? {}).length));
   // Five lines, and always one more once they are full.
   const lineCount = Math.min(SLOTS.length, Math.max(5, start.todos.length + 1, count + 1));
   const said = () => ({ text: open.current?.value.trim() ?? "", mine: mine.current?.value.trim() ?? "" });
@@ -125,35 +129,70 @@ export function Submit({ tree, day, onClose }: { tree: Tree; day: DayKey; onClos
   // Today's leftovers are only offered: they become tomorrow's when he submits, or once he has touched the list.
   const touched = useRef(Boolean(getDraft(day)?.todos));
   const wrote = () => { touched.current = true; keep(); setCount(lines.current.reduce((n, el, i) => (el?.value.trim() ? i + 1 : n), 0)); };
-  useEffect(() => () => stop.current?.(), []);
-  const changed = () => { const s = said(); setEmpty(!s.text && !s.mine); keep(); };
+  const changed = () => { const s = said(); setEmpty(!s.text && !s.mine && !got.current); keep(); };
   const aim = (me: boolean) => { const el = me ? mine.current : open.current; ear.current = { ...ear.current, from: ear.current.words.length, before: el?.value.trimEnd() ?? "", mine: me }; setNow(me ? "me" : "claude"); };
   // Whatever was heard before he pressed it stays where it is. Nothing said after it can end up in Claude's part.
-  const toPersonal = () => { flushSync(() => setPersonal(true)); aim(true); if (!hearing) mine.current?.focus({ preventScroll: true }); };
-  const talk = () => {
-    if (hearing) { stop.current?.(); return; }
-    setNote("");
+  const toPersonal = () => { rolling.current?.turn(true); flushSync(() => setPersonal(true)); aim(true); if (!hearing) mine.current?.focus({ preventScroll: true }); };
+  const keyboard = () => { setHearing(false); setNote("Tap the mic on your keyboard and talk."); (ear.current.mine ? mine : open).current?.focus({ preventScroll: true }); };
+  /** Words as he speaks, where the browser can do that. With the sound being kept as well, it starts again after a silence. */
+  const words = (taping: boolean) => {
     ear.current.words = [];
-    aim(now === "me");
-    const keyboard = () => { setHearing(false); setNote("Tap the mic on your keyboard and talk."); (ear.current.mine ? mine : open).current?.focus({ preventScroll: true }); };
-    if (!canTalk()) return keyboard();
-    flushSync(() => setHearing(true));
-    stop.current = listen((t) => {
+    aim(ear.current.mine);
+    ear.current.live = true;
+    hush.current = listen((t) => {
       const e = ear.current, el = e.mine ? mine.current : open.current;
       e.words = t.split(/\s+/).filter(Boolean);
       const fresh = e.words.slice(e.from).join(" ");
       if (el && fresh) { el.value = e.before ? `${e.before} ${fresh}` : fresh; el.scrollTop = 1e6; changed(); }
-    }, () => { setHearing(false); changed(); }, keyboard);
+    }, () => {
+      if (taping && rolling.current && here.current) return words(true);
+      ear.current.live = false;
+      if (!taping) { setHearing(false); changed(); }
+    }, () => { ear.current.live = false; if (!taping) keyboard(); });
   };
+  /** One recording is done: locked on the phone first, and then sent. */
+  const kept = async (t: Taped) => {
+    if (t.secs < 1.5) return;
+    got.current += 1;
+    const safe = await keeper.current?.(t.blob, { day, secs: t.secs, from: t.from, mine: t.mine, heard: both.current && ear.current.live }, `talk:${t.from}`);
+    if (here.current) { changed(); setNote(safe ? "Saving" : "Your phone couldn't keep that one."); }
+    if (safe) { const sent = await sendTalk(); if (here.current) setNote(sent ? "Saved" : "No signal. It's safe on your phone."); }
+  };
+  const stopAll = () => { rolling.current?.stop(); rolling.current = null; hush.current?.(); hush.current = null; };
+  const talk = async () => {
+    if (starting.current) return;
+    if (hearing) { stopAll(); setHearing(false); changed(); return; }
+    setNote("");
+    ear.current.mine = now === "me";
+    starting.current = true;
+    keeper.current = talkKeeper();
+    const t = await tape(ear.current.mine, (x) => void kept(x), () => { rolling.current = null; hush.current?.(); if (here.current) { setHearing(false); changed(); } });
+    starting.current = false;
+    if (!here.current) return t?.stop();
+    if (!t && !canTalk()) return keyboard();
+    rolling.current = t;
+    both.current = Boolean(t) && canDoBoth();
+    setSecs(0);
+    setHearing(true);
+    if (!t || both.current) words(Boolean(t));
+  };
+  // The phone locking or another app opening stops it, and what he said so far is kept.
+  useEffect(() => {
+    here.current = true;
+    const hide = () => { if (document.hidden && rolling.current) { rolling.current.stop(); rolling.current = null; hush.current?.(); hush.current = null; setHearing(false); } };
+    document.addEventListener("visibilitychange", hide);
+    return () => { here.current = false; document.removeEventListener("visibilitychange", hide); rolling.current?.stop(); hush.current?.(); };
+  }, []);
+  useEffect(() => { if (!hearing) return; const from = Date.now(), t = setInterval(() => setSecs(Math.floor((Date.now() - from) / 1000)), 500); return () => clearInterval(t); }, [hearing]);
   const saveTodos = () => {
     const todos = lines.current.map((el, i) => ({ text: el?.value.trim() ?? "", triple: Boolean(triple[i]) })).filter((t) => t.text);
     SLOTS.forEach((slot, i) => { act({ do: "todo", day: next, slot, text: todos[i]?.text ?? "" }); if (todos[i]) act({ do: "todo-triple", day: next, slot, on: todos[i].triple }); });
   };
   // Closing it keeps everything he put in, so the day can submit itself at ten with all of it.
-  const close = () => { stop.current?.(); if (!act({ do: "journal", day, ...said() })) { if (touched.current) saveTodos(); keepDraft({ day, text: "" }); } onClose(); };
+  const close = () => { stopAll(); if (!act({ do: "journal", day, ...said() })) { if (touched.current) saveTodos(); keepDraft({ day, text: "" }); } onClose(); };
   const send = () => {
-    stop.current?.();
-    if (act({ do: "submit", day, ...said() })) { setNote("That day has closed. It stays open until midday the next day."); return; }
+    stopAll();
+    if (act({ do: "submit", day, ...said(), ...(got.current || hearing ? { talked: true } : {}) })) { setNote("That day has closed. It stays open until midday the next day."); return; }
     saveTodos();
     keepDraft({ day, text: "" });
     chime(8, true);
@@ -170,13 +209,13 @@ export function Submit({ tree, day, onClose }: { tree: Tree; day: DayKey; onClos
         </div>
         <footer>
           {now === "claude" && <button type="button" className="tome" onClick={toPersonal}><Lock />Personal</button>}
-          <p role="status">{hearing ? (now === "me" ? "Only you" : "For Claude") : note}</p>
-          <button type="button" className={`mic${hearing ? " on" : ""}`} onClick={talk} aria-label={hearing ? "Stop listening" : "Talk"}><Mic /></button>
+          <p role="status">{hearing ? `${now === "me" ? "Only you" : "For Claude"} ${minsSecs(secs)}` : note}</p>
+          <button type="button" className={`mic${hearing ? " on" : ""}`} onClick={() => void talk()} aria-label={hearing ? "Stop listening" : "Talk"}><Mic /></button>
         </footer>
       </div>
       <h1 className="next">To do on {weekdayName(next)}</h1>
       <div className="card lines">{SLOTS.slice(0, lineCount).map((s, i) => <label key={s} className={triple[i] ? "triple" : ""}><input ref={(el) => { lines.current[i] = el; }} defaultValue={start.todos[i] ?? ""} maxLength={200} onInput={wrote} enterKeyHint={i < lineCount - 1 ? "next" : "done"} onKeyDown={(e) => { if (e.key === "Enter") { if (i < lineCount - 1) lines.current[i + 1]?.focus(); else e.currentTarget.blur(); } }} aria-label={`To-do ${i + 1}`} /><button type="button" className="k" aria-pressed={Boolean(triple[i])} aria-label={`Count to-do ${i + 1} three times`} onClick={() => { const x = SLOTS.map((_, k) => (k === i ? !triple[k] : Boolean(triple[k]))); touched.current = true; setTriple(x); keep(x); }} /></label>)}</div>
-      <button type="button" className="submit" disabled={empty} onClick={send}>Submit day</button>
+      <button type="button" className="submit" disabled={empty && !hearing} onClick={send}>Submit day</button>
     </main>
   );
 }

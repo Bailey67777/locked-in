@@ -95,6 +95,24 @@ await tool("get_night");
 assert.equal(new Date(await db("GET", `${space("life")}/days/${back(1)}/submitted`)).toISOString(), `${back(1)}T22:00:00.000Z`);
 await db("PATCH", space("life"), { [`days/${back(1)}`]: null });
 ok("the private half of the day never reaches Claude");
+// What he says out loud: Claude gets his part to write down, and nothing anywhere shows there is another
+const phone = (await call("/api/life/pair", { code: code(), name: "Talker" })).cookie, open2 = (await call("/api/life/open", { pass: "42" }, { cookie: phone })).body.pass;
+const webm = (x) => Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(200, x)]), file = async (x) => { const r = await fetch(`${base}/api/life/photo`, { method: "POST", headers: { "Content-Type": "audio/webm", cookie: phone, "x-life": open2 }, body: webm(x) }); assert.equal(r.status, 200); return (await r.json()).id; };
+const [hers, his] = [await file(7), await file(8)], day1 = back(1), at1 = Date.now();
+const put = await call("/api/life/sync", { ops: [[hers, false], [his, true]].map(([f, mine], i) => ({ id: `talk${i}`, t: at1, do: "talk", day: day1, file: f, secs: 60, from: at1 - 1000 + i, mine, heard: false })) }, { cookie: phone, pass: open2 });
+assert.deepEqual(Object.keys(put.body.tree.days[day1].talks).sort(), [hers, his].sort());
+const every = async (name, args = {}) => JSON.stringify((await rpc("tools/call", { name, arguments: args })).content);
+assert.match(await every("get_night"), /before you rate anything/);
+const got = await every("get_talk");
+assert.ok(got.includes(webm(7).toString("base64")) && !got.includes(his) && !got.includes(webm(8).toString("base64")));
+assert.ok((await tool("save_talk", { id: his, said: "x" })).bad);
+assert.match((await tool("save_talk", { id: hers, said: "It went well" })).text, /Written down/);
+assert.match(await every("get_talk"), /No recording is waiting/);
+for (const [n, x] of [["get_day", { date: day1 }], ["get_progress"], ["get_night"], ["get_answer"], ["get_face_photo"]]) { const r = await every(n, x); assert.ok(!r.includes(his) && !r.includes(webm(8).toString("base64"))); }
+assert.equal(await db("GET", `${space("life")}/days/${day1}/journal`), "It went well");
+assert.ok((await call("/api/life/links", { ids: [his] }, { cookie: phone, pass: open2 })).body.links[his]);
+await db("PATCH", space("life"), { [`days/${day1}`]: null });
+ok("recordings: Claude writes down his part, and can't reach or even see the personal one");
 assert.ok((await tool("rate_day", { score: 10.5 })).bad);
 assert.ok((await tool("rate_day", { date: "2030-01-01", score: 7 })).bad);
 assert.match((await tool("rate_day", { date: "2026-12-01", score: 0.05 })).text, /Too little was logged/);

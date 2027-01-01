@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addDays, closesAt, dayAt, isMorning, isOpen, londonMs } from "../../src/life/rules/days.ts";
-import { canChangeHabits, habitsOn, kindOf, nextChange, progressOn, stepOf } from "../../src/life/rules/habits.ts";
+import { canChangeHabits, habitsOn, kindOf, nextChange, progressOn, talksOf, stepOf } from "../../src/life/rules/habits.ts";
 import { applyWrites, todosOn, writesFor, type Op } from "../../src/life/rules/ops.ts";
 import { lookVars, skyAt } from "../../src/life/rules/look.ts";
 import { sunTimes } from "../../src/life/rules/sun.ts";
@@ -438,6 +438,19 @@ test("the private half is kept apart, and is enough to submit on its own", () =>
   const t = must(run(base, noon, { do: "submit", day: D, text: "", mine: "Only for me" }));
   assert.deepEqual([t.days![D].private, t.days![D].journal, Boolean(t.days![D].submitted)], ["Only for me", undefined, true]);
   assert.equal(run(base, noon, { do: "submit", day: D, text: " ", mine: " " }), "empty");
+});
+
+test("what he says out loud: kept whenever it arrives, private unless it says otherwise, and enough for a day", () => {
+  const a = "a".repeat(24), b = "b".repeat(24), say = (t: Tree, file: string, mine: boolean, at = noon) => must(run(t, at, { do: "talk", day: D, file, secs: 61.4, from: noon - 9000, mine, heard: false }));
+  const t = say(say(base, a, false), b, true);
+  assert.deepEqual(t.days![D].talks![a], { id: a, secs: 61, from: noon - 9000, at: noon });
+  assert.deepEqual([talksOf(t.days![D], false).map((x) => x.id), talksOf(t.days![D], true).map((x) => x.id)], [[a], [b]]);
+  assert.equal(say(base, a, undefined as unknown as boolean).days![D].talks![a].mine, true, "anything unclear is his alone");
+  assert.ok(say(base, a, false, londonMs(addDays(D, 2), "15:00")).days![D].talks![a], "no signal until the day had closed");
+  for (const bad of [{ file: "../x" }, { secs: 0 }, { day: addDays(D, 1) }]) assert.equal(run(base, noon, { do: "talk", day: D, file: a, secs: 5, from: noon, mine: false, heard: false, ...bad }), "bad");
+  const ten = londonMs(D, "22:00");
+  assert.deepEqual([submitsItself(say(base, a, false), D, ten), submitsItself(say(base, b, true), D, ten)], [ten, null]);
+  assert.ok(must(run(base, noon, { do: "submit", day: D, text: "", mine: "", talked: true })).days![D].submitted);
 });
 
 test("the S he draws: big, small, slanted and shaky ones count, and swipes, lines, other letters and backwards ones don't", () => {

@@ -36,6 +36,8 @@ export type DayBody = {
   exercise?: Record<string, { what: string; mins: number; at: number }>;
 };
 
+/** `from` is when he started it, `at` when it got here. `heard`: it was already written down as he spoke. `wrote`: Claude wrote it down overnight. */
+export type DayTalk = { id: string; secs: number; from: number; at: number; mine?: boolean; heard?: boolean; wrote?: number };
 export type Day = {
   /** Habit id → when it was ticked (a time), or unticked (the time, negative). The later one wins between two devices. */
   ticks?: Record<string, number>;
@@ -44,6 +46,8 @@ export type Day = {
   /** What he said just for himself. Nothing Claude is given ever has it: see `withoutPrivate`. */
   private?: string;
   privateAt?: number;
+  /** What he said out loud about the day, by file, to play back. The ones marked `mine` are only his: see `withoutPrivate`. */
+  talks?: Record<string, DayTalk>;
   /** When he pressed Submit day. */
   submitted?: number;
   /** Only when he said so himself; otherwise it is worked out from the weekday and the holidays. */

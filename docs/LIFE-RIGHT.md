@@ -146,6 +146,9 @@ He asked for research on how to improve the app (`reports/Making Life Right bett
 ## His change on 1 January 2027
 
 - **What he did today comes off tomorrow's list** (`tickTodo` in `rules/ops.ts`), also when he wrote the list before he ticked it, and from a list still half written (`act` in `ui/store.ts`). What he didn't do stays. Unticking puts it back. It only happens at the tick, so one he writes again for tomorrow after doing it today stays.
+- **What he says about his day is kept as sound**, both parts, and plays back on that day's page ("What you said" and "Personal"). `days/*/talks` holds them, one for each go, and the files are locked like the photos. Pressing Personal ends one recording and starts another, so no file holds both. They wait locked on the phone without signal (`talkKeeper`, `talk:<time>`).
+  - **iPhones can't record and turn speech into words at once** (WebKit bug 321436), so on an iPhone and in Safari it only records (`canDoBoth` in `ui/talk.ts`), and no words appear as he speaks. Chrome does both.
+  - Overnight `get_night` tells Claude to write down his part first (`get_talk`, `save_talk`), and then mark the day. **Personal is never written down**: `withoutPrivate` takes those recordings out, and `tests/life/server.mjs` checks it. Never open or play one when working on the app.
 
 ## YouTube
 

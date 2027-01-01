@@ -285,39 +285,48 @@ export function keepDraft(d: Draft) { draft = d.text.trim() || d.mine?.trim() ||
 
 /* ---------- a recording is kept on the phone until the server has it ---------- */
 
-type Talk = { day: string; q: number; follow?: string; secs: number; type: string };
-/** Taken when he starts talking, so the recording can still be locked away if the phone locks in the middle. */
-export function talkKeeper(): (blob: Blob, about: Omit<Talk, "type">) => Promise<boolean> {
+type Talk = { day: string; secs: number; type: string } & ({ q: number; follow?: string } | { from: number; mine: boolean; heard: boolean });
+type About<T> = T extends unknown ? Omit<T, "type"> : never;
+/** Taken when he starts talking, so the recording can still be locked away if the phone locks in the middle. His Oxford answer has one place; each recording about his day has its own. */
+export function talkKeeper(): (blob: Blob, about: About<Talk>, place?: string) => Promise<boolean> {
   const k = key, s = salt;
-  return async (blob, about) => {
+  return async (blob, about, place = "talk") => {
     if (!k || !s) return false;
     try {
-      const head = new TextEncoder().encode(JSON.stringify({ ...about, type: blob.type.split(";")[0] } satisfies Talk)), sound = new Uint8Array(await blob.arrayBuffer()), all = new Uint8Array(2 + head.length + sound.length);
+      const head = new TextEncoder().encode(JSON.stringify({ ...about, type: blob.type.split(";")[0] })), sound = new Uint8Array(await blob.arrayBuffer()), all = new Uint8Array(2 + head.length + sound.length);
       new DataView(all.buffer).setUint16(0, head.length);
       all.set(head, 2);
       all.set(sound, 2 + head.length);
       const iv = crypto.getRandomValues(new Uint8Array(12)), ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, all);
-      await idb("readwrite", (st) => st.put({ salt: s, iv, ct } satisfies Sealed, "talk"));
-      if (snap.phase === "open") set({ talk: true });
+      await idb("readwrite", (st) => st.put({ salt: s, iv, ct } satisfies Sealed, place));
+      if (place === "talk" && snap.phase === "open") set({ talk: true });
       return true;
     } catch { return false; }
   };
 }
 let carrying: Promise<boolean> | null = null;
-/** Sends the one on the phone. True when there is nothing left to send. */
-export const sendTalk = () => (carrying ??= carry().finally(() => { carrying = null; }));
+/** Sends what is on the phone. True when there is nothing left to send. One kept while others are going waits for them and goes next. */
+export const sendTalk = (): Promise<boolean> => carrying ? carrying.then(() => sendTalk()) : (carrying = carry().finally(() => { carrying = null; }));
 async function carry(): Promise<boolean> {
-  const k = key, held = await idb<Sealed | undefined>("readonly", (s) => s.get("talk")).catch(() => undefined), done = async () => { await idb("readwrite", (s) => s.delete("talk")).catch(() => undefined); set({ talk: false }); return true; };
-  if (!held) { if (snap.talk) set({ talk: false }); return true; }
+  const places = (await idb<IDBValidKey[]>("readonly", (s) => s.getAllKeys()).catch((): IDBValidKey[] => [])).filter((p): p is string => typeof p === "string" && p.startsWith("talk"));
+  if (!places.includes("talk") && snap.talk) set({ talk: false });
+  let all = true;
+  for (const p of places) if (!(await carryOne(p))) all = false;
+  return all;
+}
+async function carryOne(place: string): Promise<boolean> {
+  const k = key, answer = place === "talk", held = await idb<Sealed | undefined>("readonly", (s) => s.get(place)).catch(() => undefined), done = async () => { await idb("readwrite", (s) => s.delete(place)).catch(() => undefined); if (answer) set({ talk: false }); return true; };
+  if (!held) return true;
   if (!k) return false;
   let all: Uint8Array<ArrayBuffer>;
   // Locked with a passcode that has changed since: nothing can open it any more.
   try { all = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: held.iv }, k, held.ct)); } catch { return done(); }
-  set({ talk: true });
+  if (answer) set({ talk: true });
   const n = new DataView(all.buffer).getUint16(0), about = JSON.parse(new TextDecoder().decode(all.subarray(2, 2 + n))) as Talk;
   const id = await upload(new Blob([all.subarray(2 + n)], { type: about.type }));
   if (!id || snap.phase !== "open" || key !== k) return false;
-  act({ do: "answer", day: about.day, q: about.q, ...(about.follow ? { follow: about.follow } : {}), file: id, secs: about.secs });
+  if ("q" in about) act({ do: "answer", day: about.day, q: about.q, ...(about.follow ? { follow: about.follow } : {}), file: id, secs: about.secs });
+  else act({ do: "talk", day: about.day, file: id, secs: about.secs, from: about.from, mine: about.mine, heard: about.heard });
   return done();
 }
 

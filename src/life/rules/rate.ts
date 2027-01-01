@@ -1,12 +1,12 @@
 import { addDays, autoAt, type DayKey } from "./days.ts";
-import { habitsOn, isLogged, isTicked, progressOn } from "./habits.ts";
+import { habitsOn, isLogged, isTicked, progressOn, talksOf } from "./habits.ts";
 import { SUBJECTS, type Tree } from "./types.ts";
 
 /** Too little was put in to say anything fair about the day. */
 export function isThin(tree: Tree, day: DayKey): boolean {
   const record = tree.days?.[day];
   if (!isLogged(record)) return true;
-  if (record?.submitted || record?.journal?.trim()) return false;
+  if (record?.submitted || record?.journal?.trim() || talksOf(record, false).length) return false;
   return habitsOn(tree, day).filter((h) => isTicked(record, h.id)).length < 3;
 }
 

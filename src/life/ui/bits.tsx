@@ -8,6 +8,7 @@ export const Tick = () => <svg className="tk" viewBox="0 0 24 24" aria-hidden><p
 export const Mic = () => <svg className="ic" viewBox="0 0 24 24" width={28} height={28} aria-hidden><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3" /></svg>;
 export const Lock = () => <svg className="ic" viewBox="0 0 24 24" width={15} height={15} aria-hidden><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
 export const Cross = () => <svg className="ic" viewBox="0 0 24 24" width={22} height={22} aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>;
+export const minsSecs = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
 /** Three quick taps on a heading: how he opens the things that have no button. */
 export function useTriple(then: () => void) {
   const taps = useRef<number[]>([]);

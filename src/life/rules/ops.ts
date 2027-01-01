@@ -1,5 +1,5 @@
 import { addDays, dayAt, isDay, isOpen, type DayKey } from "./days.ts";
-import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn } from "./habits.ts";
+import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn, talksOf } from "./habits.ts";
 import { MAX_MOVES, MAX_SETS, minutes, setsDone } from "./gym.ts";
 import { EMPTY, TEN, afterAgain, answered, misses, setOf, tally, wrongIn } from "./tara.ts";
 import { submitsItself } from "./rate.ts";
@@ -13,7 +13,9 @@ export type Op = { id: string; t: number } & (
   | { do: "tick"; day: DayKey; habit: string; on: boolean }
   | { do: "journal"; day: DayKey; text: string; mine?: string }
   | { do: "auto"; day: DayKey }
-  | { do: "submit"; day: DayKey; text: string; mine?: string; kind?: DayKind }
+  /** `talked`: there is a recording, which may still be on its way here. */
+  | { do: "submit"; day: DayKey; text: string; mine?: string; kind?: DayKind; talked?: boolean }
+  | { do: "talk"; day: DayKey; file: string; secs: number; from: number; mine: boolean; heard: boolean }
   | { do: "todo"; day: DayKey; slot: Slot; text: string }
   | { do: "todo-tick"; day: DayKey; slot: Slot; on: boolean }
   | { do: "todo-triple"; day: DayKey; slot: Slot; on: boolean }
@@ -128,11 +130,16 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
         writes[`days/${op.day}/privateAt`] = mine.at;
       }
       if (op.do === "submit") {
-        if (!(next ? next.text : (day?.journal ?? "")).trim() && !(mine ? mine.text : (day?.private ?? "")).trim()) return no("empty");
+        if (op.talked !== true && !talksOf(day, false).length && !talksOf(day, true).length && !(next ? next.text : (day?.journal ?? "")).trim() && !(mine ? mine.text : (day?.private ?? "")).trim()) return no("empty");
         writes[`days/${op.day}/submitted`] = t;
         if (op.kind === "school" || op.kind === "rest") writes[`days/${op.day}/kind`] = op.kind;
       }
       return { writes };
+    }
+    // Kept whenever it gets here: he may have been without signal until after the day closed.
+    case "talk": {
+      if (!isDay(op.day) || op.day > dayAt(t) || !/^[a-f0-9]{24}$/.test(op.file) || !(op.secs > 0 && op.secs <= 7200) || !Number.isFinite(op.from)) return no("bad");
+      return { writes: { [`days/${op.day}/talks/${op.file}`]: { id: op.file, secs: Math.max(1, Math.round(op.secs)), from: Math.min(Math.round(op.from), t), at: t, ...(op.mine !== false ? { mine: true } : {}), ...(op.heard === true ? { heard: true } : {}) } } };
     }
     case "auto": {
       if (!isDay(op.day)) return no("bad");

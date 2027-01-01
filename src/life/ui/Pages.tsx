@@ -1,21 +1,21 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { dateName, longName, dayAt, isOpen, type DayKey } from "../rules/days.ts";
-import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn, isTicked, latestHabits, nextChange, progressOn } from "../rules/habits.ts";
+import { MAX_HABITS, MAX_NAME, canChangeHabits, habitsOn, isTicked, latestHabits, nextChange, progressOn, talksOf } from "../rules/habits.ts";
 import { ICON_IDS, iconFor } from "../rules/icons.ts";
 import type { LookChoice } from "../rules/look.ts";
 import { todosOn } from "../rules/ops.ts";
 import { isThin } from "../rules/rate.ts";
 import { stillToDo } from "../rules/tonight.ts";
-import type { Habit, Tree } from "../rules/types.ts";
+import type { DayTalk, Habit, Tree } from "../rules/types.ts";
 import { Tests, testsAhead } from "./Academics.tsx";
-import { Cross, Icon, Tick, Lock } from "./bits.tsx";
+import { Cross, Icon, Tick, Lock, minsSecs } from "./bits.tsx";
 import { DrawS } from "./Draw.tsx";
 import { isQuiet, setQuiet } from "./sound.ts";
 import { HabitRows, TodoRows } from "./Habits.tsx";
 import { Picture } from "./Health.tsx";
-import { act, ask, canBadge, isBadged, setBadged, uid } from "./store.ts";
+import { act, ask, canBadge, forgetLink, isBadged, links, setBadged, uid } from "./store.ts";
 import { Goals } from "./Kill.tsx";
 import { Projects } from "./Oxford.tsx";
 
@@ -26,12 +26,13 @@ export function DayPage({ tree, day, now, onClose, onSubmit }: { tree: Tree; day
     <main className="page">
       <header><h1>{longName(day)}</h1><button type="button" className="x" aria-label="Close" onClick={onClose}><Cross /></button></header>
       <div className="scroll">
-        {!p.logged && !d?.photos && !open ? <p className="big">Nothing written on this one.</p> : (
+        {!p.logged && !d?.photos && !d?.talks && !open ? <p className="big">Nothing written on this one.</p> : (
           <>
             <p className="score">{typeof r?.score === "number" && !isThin(tree, day) && !isOpen(day, now) && <b>{r.score.toFixed(2)}</b>}{p.logged && <span>{p.done} of {p.total}</span>}</p>
             {d?.photos && <div className="strip2">{Object.entries(d.photos).map(([k, f]) => <Picture key={k} id={f.id} alt={f.cap ?? k} />)}</div>}
             {d?.journal && <p className="journal">{d.journal}</p>}
             {d?.private && <p className="journal mine"><Lock />{d.private}</p>}
+            {d?.talks && <div className="card talks"><Listen list={talksOf(d, false)} name="What you said" /><Listen list={talksOf(d, true)} name="Personal" mine /></div>}
             {open ? <HabitRows tree={tree} day={day} now={now} /> : <div className="card">{habitsOn(tree, day).map((h) => <div key={h.id} className="line still"><Icon id={iconFor(h)} size={19} /><span>{h.name}</span><i className={`k${isTicked(d, h.id) ? " on" : ""}`}>{isTicked(d, h.id) && <Tick />}</i></div>)}</div>}
             {todos.length > 0 && <><h2>To do</h2>{open ? <TodoRows tree={tree} day={day} now={now} /> : <div className="card">{todos.map((t) => <div key={t.slot} className="line still"><span>{t.text}</span><i className={`k${t.done ? " on" : ""}`}>{t.done && <Tick />}</i></div>)}</div>}</>}
           </>
@@ -39,6 +40,35 @@ export function DayPage({ tree, day, now, onClose, onSubmit }: { tree: Tree; day
       </div>
       {open && <><DrawS onDone={onSubmit} /><button type="button" className="quiet" onClick={onSubmit}>Write about the day</button></>}
     </main>
+  );
+}
+
+/** One part of what he said that day, to hear again. Said in a few goes, it plays them one after another. */
+function Listen({ list, name, mine }: { list: DayTalk[]; name: string; mine?: boolean }) {
+  const [at, setAt] = useState<number | null>(null), [on, setOn] = useState(false), [done, setDone] = useState(0), [note, setNote] = useState("");
+  const el = useRef<HTMLAudioElement>(null), here = useRef(true);
+  const url = useRef("");
+  const put = (blob?: Blob) => { if (url.current) URL.revokeObjectURL(url.current); url.current = blob ? URL.createObjectURL(blob) : ""; return url.current; };
+  useEffect(() => { here.current = true; return () => { here.current = false; if (url.current) URL.revokeObjectURL(url.current); }; }, []);
+  if (!list.length) return null;
+  const total = list.reduce((n, t) => n + t.secs, 0), before = list.slice(0, at ?? 0).reduce((n, t) => n + t.secs, 0), so = at === null ? 0 : Math.min(total, before + done);
+  const load = async (i: number) => {
+    setNote(""); setAt(i); setDone(0);
+    const id = list[i].id, l = await links([id]), r = l[id] ? await fetch(l[id]).catch(() => null) : null;
+    const blob = r?.ok ? await r.blob().catch(() => null) : null, a = el.current;
+    if (!here.current || !a) return;
+    if (!blob) { forgetLink(id); setAt(null); setNote("Needs signal"); return; }
+    a.src = put(blob);
+    // If the phone won't start it by itself, the button still says play, and the next tap does it.
+    void a.play().catch(() => undefined);
+  };
+  const press = () => { const a = el.current; if (at === null) { /* Inside the tap, so an iPhone lets it play once it has arrived. */ a?.load(); void load(0); } else if (a?.paused) void a.play().catch(() => undefined); else a?.pause(); };
+  return (
+    <button type="button" className="line talk" onClick={press} aria-label={`${on ? "Pause" : "Play"} ${name}`}>
+      <svg className="pp" viewBox="0 0 24 24" aria-hidden>{on ? <path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z" /> : <path d="M8 5v14l11-7z" />}</svg>
+      <span>{mine && <Lock />}{name}</span><em>{note || (at === null ? minsSecs(total) : `${minsSecs(so)} / ${minsSecs(total)}`)}</em>
+      <audio ref={el} onPlay={() => setOn(true)} onPause={() => setOn(false)} onTimeUpdate={(e) => setDone(e.currentTarget.currentTime)} onEnded={() => { setOn(false); if (at !== null && at + 1 < list.length) void load(at + 1); else { setAt(null); setDone(0); } }} />
+    </button>
   );
 }
 

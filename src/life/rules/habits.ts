@@ -1,5 +1,5 @@
 import { START, addDays, dayAt, isOpen, isWeekend, type DayKey } from "./days.ts";
-import type { Day, DayKind, Habit, HabitList, Tree } from "./types.ts";
+import type { Day, DayTalk, DayKind, Habit, HabitList, Tree } from "./types.ts";
 
 export const MAX_HABITS = 15;
 export const MAX_NAME = 60;
@@ -44,9 +44,12 @@ export function weights(tree: Tree, day: DayKey): { habits: number; ofHabits: nu
 export const isTicked = (day: Day | undefined, habit: string) => (day?.ticks?.[habit] ?? 0) > 0;
 
 /** Did he put anything in at all? A day with nothing stays white, and is never called 0%. */
+/** His recordings of a day, oldest first: the ones for Claude, or the ones only for him. */
+export const talksOf = (day: Day | undefined, mine: boolean): DayTalk[] => Object.values(day?.talks ?? {}).filter((x) => Boolean(x.mine) === mine).sort((a, b) => a.from - b.from);
+
 export function isLogged(day: Day | undefined): boolean {
   if (!day) return false;
-  return Boolean(day.submitted) || Boolean(day.journal?.trim()) || Object.values(day.ticks ?? {}).some((t) => t > 0);
+  return Boolean(day.submitted) || Boolean(day.journal?.trim()) || talksOf(day, false).length > 0 || Object.values(day.ticks ?? {}).some((t) => t > 0);
 }
 
 /**

@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { addDays, clock24, dateName, dayAt, inDays, isDay, isOpen, longName, type DayKey } from "../rules/days.ts";
-import { habitsOn, isTicked, isTriple, kindOf, progressOn } from "../rules/habits.ts";
+import { habitsOn, isTicked, isTriple, kindOf, progressOn, talksOf } from "../rules/habits.ts";
 import { tickTodo, todosOn } from "../rules/ops.ts";
 import { BODY_SIGNS, FACE_SIGNS, POSTURE_SIGNS, faceMark, holdMark, postureMark, weekPhoto, type Signs } from "../rules/face.ts";
 import { isThin, submitsItself } from "../rules/rate.ts";
@@ -96,6 +96,8 @@ export const TOOLS = [
   }, [], { again: true }),
   tool("get_posture_photo", "Open last week's standing photo", "The newest front-on standing photo from the week that ended on Sunday, if it hasn't been marked, for counting signs with rate_posture and nothing else. No other can be opened.", {}, [], { read: true }),
   tool("rate_posture", "Count the signs in last week's standing photo", "Say how strong each sign is in the photo get_posture_photo gave you. The app works out posture from the first six and body from the last four. Look only at how he stands and holds himself. Never judge or mention muscle, fat, build, weight, size or looks. Leave out what the photo doesn't show.", signs({ head_tilt: "Head tipped to one side.", head_forward: "Head held forward of the shoulders.", shoulders_uneven: "One shoulder higher than the other.", shoulders_rounded: "Shoulders rolled forward.", hips_uneven: "One hip higher than the other.", leaning: "Weight leaning to one side.", slumped: "Upper body sunk down rather than standing tall.", shoulders_raised: "Shoulders held up towards the ears.", stiff: "Arms or hands held stiff or clenched rather than loose.", worn_out: "Standing as if worn out: heavy, sagging, hardly holding himself up." }), [], { again: true }),
+  tool("get_talk", "Get what he said about a day", "The oldest recording from the last three days that he made for you about his day and that hasn't been written down yet, as audio. What he says only for himself is never here. Call it again after save_talk, in case there is another.", {}, [], { read: true }),
+  tool("save_talk", "Write down what he said", "Put the words from the recording get_talk gave you into that day's journal, exactly as he said them. Never add, sum up or tidy.", { id: { type: "string", description: "The id get_talk named." }, said: { type: "string", description: "His words, in full." } }, ["id", "said"]),
   tool("get_answer", "Get his spoken answer", "The oldest two-minute answer from the last three days that hasn't been marked yet: the question, and the recording as audio. Call it again after marking one, in case there is another.", {}, [], { read: true }),
   tool("mark_answer", "Mark his spoken answer", "Save your mark for the answer get_answer gave you. He reads it the next morning.", {
     date: { ...DATE, description: "The date get_answer named, YYYY-MM-DD." },
@@ -174,7 +176,7 @@ function getDay(args: Args, { tree, now, today }: Ctx): string {
   const out = [`# ${longName(day)} ${day.slice(0, 4)}${day === today ? " (today, still going)" : ""}`, `${dayWords(tree, day)} ${d.submitted ? `He submitted it at ${clock24(d.submitted)} on ${dateName(dayAt(d.submitted))}.` : "He hasn't submitted it."}`, "", `## Habits: ${habits.filter((h) => isTicked(d, h.id)).length} of ${habits.length}`];
   if (!p.logged) out.push("Nothing was logged on this day.");
   else if (habits.length) out.push(`Top habit, ${habits[0].name}: ${p.topDone ? "kept" : "not ticked"}.`, ...habits.filter(isTriple).map((h) => `${h.name} counts three times every day.`), `With the triples counted he did ${p.pct}% of the day.`, `Done: ${names(true)}`, `Not ticked: ${names(false)}`);
-  out.push("", "## Journal", d.journal?.trim() ? d.journal.trim().split("\n").map((l) => `> ${l}`).join("\n") : "Nothing written.");
+  out.push("", "## Journal", d.journal?.trim() ? d.journal.trim().split("\n").map((l) => `> ${l}`).join("\n") : talksOf(d, false).some((t) => !t.heard && !t.wrote) ? "He talked about it, and that isn't written down yet. Don't count it as nothing." : "Nothing written.");
   out.push("", "## To-dos", ...orNone(todosOn(tree, day).map((t) => `- [${t.done ? "x" : " "}] ${t.text}${t.triple ? " (he made this one count three times)" : ""}`)));
   const b = d.body ?? {};
   const facts = [b.slept && `slept ${hours(b.slept)}`, b.heart && `resting heart rate ${b.heart}`, b.steps && `${b.steps} steps`, ...Object.values(b.exercise ?? {}).map((e) => `${e.what} for ${e.mins} minutes`)].filter(Boolean);
@@ -203,13 +205,19 @@ function getProgress(args: Args, { tree, now, today }: Ctx): string {
 }
 
 type Part = { type: "text"; text: string } | { type: "image" | "audio"; data: string; mimeType: string };
-/** The only files Claude can open: last week's newest two photos, and an answer waiting for its mark. */
+/** What he said to Claude about his last three days that isn't in words yet. His own recordings are already out of this tree. */
+const toWrite = (tree: Tree, today: DayKey) => [3, 2, 1].flatMap((n) => { const day = addDays(today, -n); return talksOf(tree.days?.[day], false).filter((t) => !t.heard && !t.wrote).map((t) => ({ ...t, day })); });
+/** The only files Claude can open: last week's newest two photos, an answer waiting for its mark, and what he said to Claude about his day. */
 async function open(name: string, { tree, today }: Ctx): Promise<Part[]> {
   const with_ = async (id: string, kind: "image" | "audio", text: string): Promise<Part[]> => {
     const f = await readFile(id);
     if (!f?.type.startsWith(`${kind}/`)) throw new Fix("That file isn't there any more.");
     return [{ type: "text", text }, { type: kind, data: f.bytes.toString("base64"), mimeType: f.type }];
   };
+  if (name === "get_talk") {
+    const t = toWrite(tree, today)[0];
+    return t ? with_(t.id, "audio", `Id ${t.id}. What he said about ${t.day}, ${t.secs} seconds.`) : [{ type: "text", text: "No recording is waiting to be written down." }];
+  }
   if (name !== "get_answer") {
     const face = name === "get_face_photo", w = weekPhoto(tree, today, face ? "face" : "body");
     if (!w) return [{ type: "text", text: "Photos are only marked in the three days after a Sunday. Nothing to do today." }];
@@ -264,6 +272,12 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       const hold = face ? undefined : holdMark(found);
       return { say: `Marked the week to ${day}: ${key}${hold === undefined ? "" : " and body"}. He sees a number the app works out from the signs.`, writes: { [`faces/${day}/${key}`]: mark, ...(hold === undefined ? {} : { [`faces/${day}/body`]: hold }), [`faces/${day}/at`]: now, ...Object.fromEntries(Object.entries(found).map(([k, v]) => [`faces/${day}/signs/${k}`, v])) } };
     }
+    case "save_talk": {
+      const t = toWrite(tree, today).find((x) => x.id === args.id);
+      if (!t) throw new Fix("No recording with that id is waiting. Use the one get_talk gave you.");
+      const said = words(args, "said", 20_000), was = tree.days?.[t.day]?.journal?.trim() ?? "";
+      return { say: `Written down for ${t.day}.`, writes: { [`days/${t.day}/talks/${t.id}/wrote`]: now, ...(said ? { [`days/${t.day}/journal`]: was ? `${was}\n\n${said}` : said, [`days/${t.day}/journalAt`]: now } : {}) } };
+    }
     case "mark_answer": {
       const day = dateOf(args, ""), a = tree.oxford?.answers?.[day];
       if (!a) throw new Fix("There is no answer from that day. Use the date get_answer gave you.");
@@ -311,8 +325,10 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
     }
     case "get_night": {
       const past = [3, 2, 1].map((n) => addDays(today, -n)), out = [`# Tonight, ${longName(today)}`];
-      const rate = past.filter((d) => !isThin(tree, d) && (typeof tree.ratings?.[d]?.score !== "number" || (tree.days?.[d]?.submitted ?? 0) > tree.ratings[d].at));
-      out.push("", "## Days to rate", ...orNone(rate.map((d) => `- ${d}${tree.ratings?.[d] ? " (he submitted it after your last mark, so mark it again)" : ""}`)));
+      const rate = past.filter((d) => !isThin(tree, d) && (typeof tree.ratings?.[d]?.score !== "number" || (tree.days?.[d]?.submitted ?? 0) > tree.ratings[d].at || talksOf(tree.days?.[d], false).some((t) => !t.heard && t.at > tree.ratings![d].at)));
+      const say = toWrite(tree, today);
+      if (say.length) out.push("", "## Write down what he said, before you rate anything", ...say.map((t) => `- ${t.day}: ${t.secs} seconds`), "He talks about his day out loud, and his words belong in the journal before you mark it. For each one: call get_talk, turn the audio into text the same way as his spoken answers, and call save_talk with its id and every word, as he said it. Never put any of it in your output. If it can't be turned into text, say so at the end and rate the day on the rest, without holding it against him.");
+      out.push("", "## Days to rate", ...orNone(rate.map((d) => `- ${d}${tree.ratings?.[d] ? " (there is more since your last mark, so mark it again)" : ""}`)));
       if (rate.length) out.push("He asked on 31 December 2026 for brutal marks. This replaces any softer scale you were given: an ordinary day is around 4 to 6, 7 is a good day, 8.5 and above is rare, and a missed top habit keeps it under 5. Be fair, just never kind: only what he logged counts against him.")
       const wants = (which: "face" | "body") => { const w = weekPhoto(tree, today, which); return Boolean(w?.id) && tree.faces?.[w!.sunday]?.[which === "face" ? "face" : "posture"] === undefined; };
       out.push("", "## Last week's photos", ...orNone([...(wants("face") ? ["- The face photo needs marking: get_face_photo, then rate_face."] : []), ...(wants("body") ? ["- The standing photo needs marking: get_posture_photo, then rate_posture."] : [])]));
@@ -322,7 +338,7 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       const d = tree.oxford?.dates, look = today >= "2027-05-01" && today <= "2027-09-30" && (!d || now - d.at > 7 * 86_400_000);
       out.push("", "## This year's TARA dates", look ? `Look at https://esat-tmua.ac.uk/deadlines/ and ${d ? "check the saved ones are still right" : "save them with set_tara_dates if the dates for autumn 2027 are out"}.` : "Nothing to do.");
       // On a night with nothing owed the list is the whole job, so it counts as done here. Once it was left to `finish_night` and Claude never called it.
-      const owed = rate.length > 0 || wants("face") || wants("body") || Boolean(ans) || !setIsFresh(tree, today) || look;
+      const owed = rate.length > 0 || say.length > 0 || wants("face") || wants("body") || Boolean(ans) || !setIsFresh(tree, today) || look;
       out.push("", owed ? "When all of that is done or tried, call finish_night. Without it he is told the night didn't run." : "Nothing is owed, and tonight is already noted as done.");
       // Days that submitted themselves while his phone was shut are written down now.
       const shut = Object.fromEntries(past.flatMap((d) => { const at = submitsItself(tree, d, now); return at === null ? [] : [[`days/${d}/submitted`, at]]; })), writes = { ...shut, ...(owed ? {} : { "settings/night": today }) };
@@ -380,7 +396,7 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
 export const hasTool = (name: string) => TOOLS.some((t) => t.name === name);
 
 /** What he said just for himself is taken out before anything here can see the day. This is the only way a tool gets the tree. */
-const withoutPrivate = (tree: Tree): Tree => ({ ...tree, days: Object.fromEntries(Object.entries(tree.days ?? {}).map(([k, d]) => { const rest = { ...d }; delete rest.private; delete rest.privateAt; return [k, rest]; })) });
+const withoutPrivate = (tree: Tree): Tree => ({ ...tree, days: Object.fromEntries(Object.entries(tree.days ?? {}).map(([k, d]) => { const rest = { ...d }; delete rest.private; delete rest.privateAt; if (rest.talks) rest.talks = Object.fromEntries(Object.entries(rest.talks).filter(([, t]) => t.mine !== true)); return [k, rest]; })) });
 
 export async function callTool(name: string, given: unknown): Promise<{ content: Part[]; isError?: true }> {
   try {
@@ -390,7 +406,7 @@ export async function callTool(name: string, given: unknown): Promise<{ content:
     if (extra.length) throw new Fix(`Unknown argument: ${extra.join(", ")}. Allowed: ${known.join(", ") || "none"}.`);
     const now = Date.now();
     const ctx = { tree: withoutPrivate(await load()), now, today: dayAt(now) };
-    if (["get_face_photo", "get_posture_photo", "get_answer"].includes(name)) return { content: await open(name, ctx) };
+    if (["get_face_photo", "get_posture_photo", "get_answer", "get_talk"].includes(name)) return { content: await open(name, ctx) };
     const { say, writes } = act(name, args, ctx);
     if (writes) await write(writes);
     return { content: [{ type: "text", text: say }] };
