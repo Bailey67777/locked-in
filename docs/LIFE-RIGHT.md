@@ -143,6 +143,10 @@ He asked for research on how to improve the app (`reports/Making Life Right bett
     - Submit is **one talk**: Claude's part first, then he presses Personal and carries on. What was heard before the press stays Claude's, and nothing after it can get there.
     - Without WHOOP, Health uses **Apple Health**: the sleep score is hours slept out of eight and a half, and resting heart rate stands in for recovery. It needs his Shortcut (Settings, "Sleep and steps from your iPhone").
 
+## His change on 1 January 2027
+
+- **What he did today comes off tomorrow's list** (`tickTodo` in `rules/ops.ts`), also when he wrote the list before he ticked it, and from a list still half written (`act` in `ui/store.ts`). What he didn't do stays. Unticking puts it back. It only happens at the tick, so one he writes again for tomorrow after doing it today stays.
+
 ## YouTube
 
 - Views come from each channel's About page (its full total), or its list of the last 15 videos when that page is having a moment. They are looked up when he opens the tab, at most once an hour, and kept once a day in `youtube/views`. A day he doesn't open it has no bar; its views land on the next day he does.

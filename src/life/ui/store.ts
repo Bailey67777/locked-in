@@ -1,7 +1,7 @@
 "use client";
 
 import { dayAt } from "../rules/days.ts";
-import { applyWrites, writesFor, type Op } from "../rules/ops.ts";
+import { applyWrites, sameWords, writesFor, type Op } from "../rules/ops.ts";
 import type { Story } from "../rules/news.ts";
 import type { Tree } from "../rules/types.ts";
 
@@ -242,6 +242,12 @@ export function act(what: NoId<Op>): string | null {
   const r = writesFor(snap.tree, op, op.t);
   if ("refused" in r) return r.refused;
   if (!Object.keys(r.writes).length) return null;
+  // Tomorrow's list may still be half written: what he has just done comes off that too.
+  const did = op.do === "todo-tick" && op.on && draft?.day === op.day ? snap.tree.todos?.[op.day]?.[op.slot]?.text : undefined;
+  if (did && draft?.todos) {
+    const left = draft.todos.map((text, i) => ({ text, triple: Boolean(draft?.triple?.[i]) })).filter((x) => !sameWords(x.text, did));
+    draft = { ...draft, todos: left.map((x) => x.text), triple: left.map((x) => x.triple) };
+  }
   out = [...out, op];
   set({ tree: applyWrites(snap.tree, r.writes), unsent: out.length });
   save();

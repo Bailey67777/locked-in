@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { addDays, clock24, dateName, dayAt, inDays, isDay, isOpen, longName, type DayKey } from "../rules/days.ts";
 import { habitsOn, isTicked, isTriple, kindOf, progressOn } from "../rules/habits.ts";
-import { todosOn } from "../rules/ops.ts";
+import { tickTodo, todosOn } from "../rules/ops.ts";
 import { BODY_SIGNS, FACE_SIGNS, POSTURE_SIGNS, faceMark, holdMark, postureMark, weekPhoto, type Signs } from "../rules/face.ts";
 import { isThin, submitsItself } from "../rules/rate.ts";
 import { GRADES, SUBJECTS, isSubject, subjectName, type SubjectId, type TaraQ, type Tree, type Writes } from "../rules/types.ts";
@@ -307,7 +307,7 @@ function act(name: string, args: Args, ctx: Ctx): { say: string; writes?: Writes
       const t = isDay(day) ? todosOn(tree, day).find((x) => x.slot === slot) : undefined;
       if (!t || !isOpen(day, now)) throw new Fix("There is no open to-do with that id. Call list_todos for the current ones.");
       const done = args.done !== false;
-      return { say: `${done ? "Ticked" : "Unticked"}: "${t.text}".`, writes: { [`todos/${day}/${slot}/done`]: done ? now : null } };
+      return { say: `${done ? "Ticked" : "Unticked"}: "${t.text}".`, writes: tickTodo(tree, day, t.slot, done, now) };
     }
     case "get_night": {
       const past = [3, 2, 1].map((n) => addDays(today, -n)), out = [`# Tonight, ${longName(today)}`];

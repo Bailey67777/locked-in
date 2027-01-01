@@ -62,6 +62,28 @@ export function todosOn(tree: Tree, day: DayKey): (Todo & { slot: Slot })[] {
   });
 }
 
+/** The same words, however he spaced them or used capitals. */
+export const sameWords = (a: string, b: string) => clean(a, 200).toLowerCase() === clean(b, 200).toLowerCase();
+
+/**
+ * Ticking a to-do. One he had already carried over to the next day is done now, so it comes off that day's list, and goes back
+ * if he unticks it. Only at the tick: if he writes the same thing for tomorrow afterwards, he means it, and it stays.
+ */
+export function tickTodo(tree: Tree, day: DayKey, slot: Slot, on: boolean, at: number): Writes {
+  const t = tree.todos?.[day]?.[slot], next = addDays(day, 1), list = todosOn(tree, next), writes: Writes = { [`todos/${day}/${slot}/done`]: on ? at : null };
+  if (!t) return {};
+  if (on) {
+    const copies = list.filter((x) => !x.done && sameWords(x.text, t.text));
+    for (const x of copies) writes[`todos/${next}/${x.slot}`] = null;
+    if (copies.length) writes[`todos/${day}/${slot}/carried`] = true;
+  } else if (t.carried) {
+    const free = SLOTS.find((s) => !tree.todos?.[next]?.[s]?.text);
+    if (free && !list.some((x) => sameWords(x.text, t.text))) writes[`todos/${next}/${free}`] = { text: t.text, ...(t.triple ? { triple: true } : {}) };
+    writes[`todos/${day}/${slot}/carried`] = null;
+  }
+  return writes;
+}
+
 /** He writes to-dos for today (or a day still open) and for tomorrow, and no further ahead. */
 const canPlan = (day: DayKey, at: number) => isOpen(day, at) || day === addDays(dayAt(at), 1);
 
@@ -134,7 +156,7 @@ export function writesFor(tree: Tree, op: Op, now: number): Outcome {
     case "todo-tick": {
       if (!isDay(op.day) || !SLOTS.includes(op.slot) || !tree.todos?.[op.day]?.[op.slot]) return no("bad");
       if (!isOpen(op.day, t)) return no("closed");
-      return { writes: { [`todos/${op.day}/${op.slot}/done`]: op.on ? t : null } };
+      return { writes: tickTodo(tree, op.day, op.slot, op.on, t) };
     }
     case "habits": {
       if (!Array.isArray(op.list)) return no("bad");

@@ -93,6 +93,22 @@ test("to-dos: up to fifteen lines, for today and tomorrow only", () => {
   assert.equal(todosOn(must(run(base, noon, { do: "todo", day: next, slot: "o", text: "Fifteenth" })), next).length, 1);
 });
 
+test("what he did today comes off tomorrow, and what he didn't stays", () => {
+  const next = addDays(D, 1), names = (t: Tree) => todosOn(t, next).map((x) => x.text);
+  let t = base;
+  for (const [day, slot, text] of [[D, "a", "Essay"], [D, "b", "Pack"], [next, "a", "essay"], [next, "b", "Pack"], [next, "c", "Run"]] as const) t = must(run(t, noon, { do: "todo", day, slot, text }));
+  const did = must(run(t, noon, { do: "todo-tick", day: D, slot: "a", on: true }));
+  assert.deepEqual(names(did), ["Pack", "Run"]);
+  const undone = must(run(did, noon, { do: "todo-tick", day: D, slot: "a", on: false }));
+  assert.deepEqual(names(undone).sort(), ["Essay", "Pack", "Run"], "a tick by mistake gives it back");
+  assert.equal(undone.todos![D].a!.carried, undefined);
+  // Written for tomorrow after doing it today: he wants it again.
+  assert.deepEqual(names(must(run(did, noon, { do: "todo", day: next, slot: "a", text: "Essay" }))), ["Essay", "Pack", "Run"]);
+  // Yesterday's ticked late, when today's copy is already done: that one counts, so it stays.
+  const both = must(run(t, londonMs(next, "09:00"), { do: "todo-tick", day: next, slot: "a", on: true }));
+  assert.deepEqual(names(must(run(both, londonMs(next, "09:30"), { do: "todo-tick", day: D, slot: "a", on: true }))), ["essay", "Pack", "Run"]);
+});
+
 test("habits change only on the 1st, except before the year starts and the first time", () => {
   const op = { do: "habits" as const, list: list.slice(0, 3) };
   assert.equal(run(base, noon, op), "not-the-first");
